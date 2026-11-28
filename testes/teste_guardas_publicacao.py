@@ -85,6 +85,21 @@ class GuardasPublicacao(AmbientePublicacao):
             with self.assertRaisesRegex(m6.ErroPublicacao, "edição|anterior|pendente"):
                 orq.aprovar(p, publicar=False)
 
+    def test_legenda_obsoleta_e_recusada_antes_de_gravar(self):
+        p = self.projeto(estado="pendente_revisao")
+        p.salvar("shorts/shorts.json", [{"indice": 1, "duracao": 30}])
+        p.salvar("analise/cortes.json", [{"indice": 1, "inicio": 0, "fim": 30}])
+        antiga = versoes.versao_previa(p)
+        p.salvar("analise/cortes.json", [{"indice": 1, "inicio": 100, "fim": 130}])
+        srv = SimpleNamespace(_projeto=lambda *a: p, _canal_cortes=lambda *a: self.canal, _envios={})
+        with patch.object(rotas_legenda, "_srv", return_value=srv):
+            with self.assertRaises(HTTPException) as erro:
+                rotas_legenda.salvar_legenda("teste", "live", 1, {
+                    "versao_previa": antiga, "frases": [{"inicio": 1, "fim": 2, "texto": "antigo"}]})
+        self.assertEqual(erro.exception.status_code, 409)
+        self.assertFalse(p.p("cortes/corte_1_legenda_editada.json").exists())
+        self.assertFalse(p.status.get("edicoes_pendentes"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

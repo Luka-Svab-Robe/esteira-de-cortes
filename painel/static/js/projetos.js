@@ -161,7 +161,8 @@ function cardProjeto(p) {
     botao.addEventListener("click", () => {
       estado.abertos.set(p.id, etapa.id);
       trilha.querySelectorAll(".etapa-botao").forEach((b) => { b.classList.toggle("aberta", b === botao); b.setAttribute("aria-pressed", String(b === botao)); });
-      abrirEtapa(painel, p, etapa.id);
+      const atual = estado.dados?.projetos.find((projeto) => projeto.id === p.id) || p;
+      abrirEtapa(painel, atual, etapa.id);
     });
     return el("li", {}, botao);
   }));
@@ -177,6 +178,8 @@ function cardProjeto(p) {
 }
 
 async function abrirEtapa(painel, p, etapa) {
+  const pedido = Symbol("etapa");
+  painel.pedido = pedido;
   const editavel = EDITAVEIS.includes(p.estado) && !p.trabalhando;
   const aoMudar = (proxima) => { if (proxima) estado.abertos.set(p.id, proxima); recarregar(); };
   painel.replaceChildren(el("div", { class: "esqueleto", style: "height:80px" }));
@@ -189,6 +192,7 @@ async function abrirEtapa(painel, p, etapa) {
     ["pendente_revisao", "reprovado", "erro_publicacao"].includes(p.estado) && !p.cancelamento && !p.shorts.some((s) => s.youtube?.id), aoMudar);
   else if (etapa === "revisao") conteudo = await painelRevisao(p);
   else conteudo = painelPublicar(p, aoMudar);
+  if (painel.pedido !== pedido) return;
   painel.replaceChildren(conteudo);
 }
 

@@ -12,7 +12,7 @@ Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commi
 | B04 | Serialização, intenção, recuperação de IDs/datas, reserva de canal incerto e vigia independente no painel | Descoberta assistida do ID nunca salvo; operação da vigia com painel fechado e produção pausada |
 | B05 | Preservação de vídeo/manifesto e cache com opções efetivas | Medição audiovisual curta e ampliação do cache de suboperações |
 | B06 | Recursos encerrados, propagação de falhas do instalador verificada | Instalação limpa, segunda plataforma e atualização/reversão ensaiada |
-| B07 | Rascunhos de textos/vídeo por usuário, prévia/erro atualizados e recuperação | Rascunhos de momentos e legenda; revisão completa por teclado |
+| B07 | Rascunhos de textos/vídeo/legenda, navegação assíncrona e prévia conferida | Rascunhos de momentos; revisão completa por teclado |
 | B08 | Pendências de tradução/legenda persistidas e aprovação bloqueada quando necessário | Checklist humano completo e piloto autorizado/bilíngue |
 | B09 | Worker e copiloto usam conexões isoladas; dono ativo e cache de tradução conferidos | Exibir pendência de configuração na interface; testes com provedores reais não realizados |
 | B10 | Inventário/retenção, medições e subtotal com tarifas explícitas | Rede/tempo humano automáticos, limpeza efetiva e restauração isolada |
@@ -70,6 +70,12 @@ Gancho, ajuste de início/fim, música e modelo persistem por usuário/projeto/S
 O player continua recebendo a versão atual enquanto o formulário está em uso. Se a mídia mudar, refazer fica bloqueado até conferir a nova prévia. O pedido inclui a versão vista, conferida pelo servidor sob a guarda existente antes de iniciar qualquer edição.
 
 Verificação: a regressão DOM falhou antes ao trocar de etapa. Depois passou o roteiro de troca/recarga, falha HTTP, atualização da mídia, recuperação explícita e limpeza após aceite em 360 px. Os outros dois roteiros DOM continuam passando; JavaScript sem erros de sintaxe; plataforma 18/18, incluindo recusa de prévia obsoleta. Rascunhos de momentos/legenda e verificação abrangente por teclado continuam pendentes.
+
+### B07 — Legenda e navegação entre etapas
+
+Texto, tempos e linhas da legenda agora têm rascunho por usuário/projeto/Short. Troca de etapa/Short e recarga preservam a edição. Uma prévia diferente mostra o rascunho anterior para recuperação/conferência explícita, sem aplicar os tempos automaticamente. O servidor confere a versão antes de salvar. Respostas antigas de legenda ou etapa não substituem a tela escolhida depois; abrir uma etapa usa o retrato mais recente do projeto, mesmo quando o cartão foi mantido durante uma atualização.
+
+Verificação: regressões de perda na troca de etapa e resposta atrasada foram reproduzidas e corrigidas. O roteiro DOM passou em 360 px, incluindo dois Shorts, recarga, versão divergente, recuperação e resposta fora de ordem. A guarda HTTP recusou legenda de intervalo antigo sem escrever o arquivo. Suíte conjunta: 125 testes; plataforma 18/18. Os outros roteiros DOM permanecem passando. Rascunho de momentos e revisão completa por teclado seguem abertos.
 
 ## B01 — Identidade da fonte
 

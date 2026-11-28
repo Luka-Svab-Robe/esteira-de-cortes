@@ -8,6 +8,7 @@ from fastapi import APIRouter, Body, HTTPException
 from esteira.cortes.traducao import distribuir_palavras, frases_da_fala
 from esteira.guarda_edicao import exigir_sem_publicacao, tem_publicacao_ativa
 from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
+from esteira.versoes_publicacao import versao_previa
 
 router = APIRouter()
 
@@ -58,6 +59,7 @@ def ver_legenda(canal: str, pasta: str, indice: int):
               for f in frases_da_fala(atual["palavras"], max_palavras=PALAVRAS_POR_FRASE)]
     return {"indice": int(s["indice"]), "video": srv._url(p, s.get("arquivo")), "duracao": s.get("duracao"),
             "frases": frases, "editada": bool(atual.get("editada")), "traduzida_de": atual.get("traduzida_de"),
+            "versao_previa": versao_previa(p),
             "editavel": p.estado not in BLOQUEADOS and not tem_publicacao_ativa(p) and not _ocupado(p.id)}
 
 
@@ -102,6 +104,8 @@ def salvar_legenda(canal: str, pasta: str, indice: int, corpo: dict = Body(...))
 
 
 def _salvar_legenda(srv, p, canal, indice, corpo):
+    if corpo.get("versao_previa") is not None and corpo["versao_previa"] != versao_previa(p):
+        _erro(409, "A prévia mudou. Reabra a legenda e confira o rascunho antes de salvar.")
     if p.estado in BLOQUEADOS:
         _erro(409, "Este Short já foi para o YouTube: cancele o agendamento antes de mudar a legenda.")
     if _ocupado(p.id):
