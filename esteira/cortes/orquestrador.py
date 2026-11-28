@@ -696,6 +696,9 @@ def _reeditar_corte(projeto: Projeto, indice: int, gancho: str | None = None, in
             novos.append(velhos.get(n) or _meta_short(x, {}, fonte.texto_credito, live, canal, status))
     meta["shorts"] = novos
     projeto.salvar("metadados.json", meta)
+    from ..versoes_publicacao import sincronizar
+
+    sincronizar(projeto, canal)
     projeto.definir_estado("pendente_revisao", f"Short {indice} refeito")
     projeto.progresso(100, f"Short {indice} refeito")
     log.ok(f"Short {indice} refeito")

@@ -284,7 +284,7 @@ def reagendar_poe_um_short_por_dia_no_mesmo_horario():
             shorts = [{"indice": n, "id": f"v{n}", "publicar_em": h} for n, h in
                       enumerate([em(20), em(10, 1), em(13, 1), em(17, 1)], 1)]
             (pasta / "status.json").write_text(json.dumps({"estado": "agendado", "youtube": {"shorts": shorts}}))
-            canal = SimpleNamespace(id="canal_a", caminho_db=Path(tmp) / "h.db", publicacao={
+            canal = SimpleNamespace(id="canal_a", pasta=Path(tmp), caminho_db=Path(tmp) / "h.db", publicacao={
                 "horarios_shorts": ["20:00"], "dias_semana": ["seg", "ter", "qua", "qui", "sex", "sab", "dom"],
                 "fuso_horario": fuso, "antecedencia_min_horas": 3, "intervalo_min_minutos": 60})
             yt = YouTubeFalso()

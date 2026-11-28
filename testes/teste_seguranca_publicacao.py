@@ -102,7 +102,7 @@ def _processo_com_trava(pasta, pronto, finalizar):
         finalizar.wait(30)
 
 
-class SegurancaPublicacao(unittest.TestCase):
+class AmbientePublicacao(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="publicacao_offline_")
         self.addCleanup(self.tmp.cleanup)
@@ -137,6 +137,9 @@ class SegurancaPublicacao(unittest.TestCase):
             for i in range(1, shorts + 1)]})
         for i in range(1, shorts + 1):
             projeto.p("shorts", f"corte_{i}.mp4").write_bytes(b"video falso")
+        from esteira.versoes_publicacao import sincronizar
+
+        sincronizar(projeto, self.canal, aprovar=True)
         return projeto
 
     def iniciar_upload(self, projeto, direto=False):
@@ -162,6 +165,7 @@ class SegurancaPublicacao(unittest.TestCase):
         self.assertTrue(self.youtube.entrou.wait(10), f"upload não iniciou: {erros}")
         return thread
 
+class SegurancaPublicacao(AmbientePublicacao):
     def test_segundo_envio_mesmo_projeto_e_recusado_sem_duplicar_upload(self):
         projeto = self.projeto()
         thread = self.iniciar_upload(projeto)
@@ -184,6 +188,7 @@ class SegurancaPublicacao(unittest.TestCase):
     def test_cancelar_durante_segundo_envio_privatiza_todos_e_nao_inicia_terceiro(self):
         projeto = self.projeto(shorts=3)
         projeto.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "ja-enviado",
+                                                     "versao": projeto.status["versoes_shorts"]["1"]["aprovada"],
                                                      "publicar_em": "2099-01-01T12:00:00+00:00"}]})
         thread = self.iniciar_upload(projeto)
         resultado = m6.cancelar_agendamento(projeto, self.canal)
@@ -218,6 +223,7 @@ class SegurancaPublicacao(unittest.TestCase):
     def test_reagendar_durante_envio_recusa_antes_de_alterar_agenda(self):
         projeto = self.projeto(shorts=2)
         projeto.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "ja-enviado",
+                                                     "versao": projeto.status["versoes_shorts"]["1"]["aprovada"],
                                                      "publicar_em": "2099-01-01T12:00:00+00:00"}]})
         self.iniciar_upload(projeto)
         antes = projeto.status

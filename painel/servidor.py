@@ -219,7 +219,9 @@ def salvar_metadados(canal: str, pasta: str, edicoes: dict = Body(...)):
 
 def _publicar(p: Projeto) -> None:
     try:
-        orquestrador.aprovar(p, publicar=True)
+        from esteira.modulos import m6_publicacao
+
+        m6_publicacao.publicar(p, Canal.carregar(p.canal_id))
     except Exception as exc:  # o estado de erro fica registrado no status.json
         log.erro(f"Publicação de {p.id} falhou: {exc}")
         if p.estado in ("aprovado", "publicando"):
@@ -247,6 +249,10 @@ def aprovar(canal: str, pasta: str, edicoes: dict = Body(default={})):
         raise HTTPException(409, "O vídeo final ainda não existe.")
     if edicoes:
         orquestrador.salvar_edicoes(p, edicoes)
+    try:
+        orquestrador.aprovar(p, publicar=False)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(409, {"mensagem": str(exc)})
     p.evento("Aprovado no painel")
     _iniciar_publicacao(p)
     return {"ok": True, "estado": "aprovado", "publicando": True}

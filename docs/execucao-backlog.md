@@ -26,6 +26,14 @@ Verificação: oito testes de segurança passaram. O caso concorrente suspende o
 
 Limitação: queda entre aceite remoto e gravação do ID ainda exige o contrato de intenção/resultado desconhecido de B04. Não se declara reconciliação automática desse caso. O registro de versão aprovada por Short é o próximo incremento de B03.
 
+## B03 — Versão aprovada (segundo incremento)
+
+Cada Short registra assinatura dos bytes, textos finais, seleção e intervalo em `versoes_shorts` (`editada`/`aprovada`); cada ID enviado leva sua `versao`. Arquivo/texto/seleção divergente exige nova aprovação. Edição de texto de projeto parcialmente enviado é recusada até o cancelamento, preservando ID e histórico. A aprovação é registrada no ato explícito; a thread de retomada do painel apenas publica e não aprova novamente.
+
+Compatibilidade conservadora: aprovação antiga sem assinatura exige nova revisão. Envio antigo sem versão exige cancelar antes de substituir/retomar; dados antigos não são reescritos automaticamente. Metadados de um envio ativo ainda não são atualizados remotamente: o fluxo implementado é cancelar, editar e aprovar. O contrato é específico dos Shorts de cortes; vídeos narrados mantêm seu fluxo anterior de aprovação.
+
+Verificação: oito testes novos de versão passaram, além dos oito de segurança, 28/28 da suíte de cortes e três de retomada. O teste antigo de reagendamento recebeu a pasta temporária do canal necessária à trava já existente. Suíte de plataforma: 17/17. Os scripts de teste foram executados com UTF-8 porque a saída redirecionada do Windows usa CP1252 por padrão.
+
 ## Próximos incrementos
 
 Infraestrutura dos testes de B04/B06: corrigida uma trava no próprio teste de queda de processo no Windows. Após `terminate()`, não se pode sinalizar o `Event` cujo semáforo o processo morto pode ter adquirido. As duas execuções presas foram encerradas; a suíte de segurança passou seus seis testes em nova execução, inclusive recuperação da trava abandonada.

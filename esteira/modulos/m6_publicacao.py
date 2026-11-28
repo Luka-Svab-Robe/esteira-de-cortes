@@ -534,6 +534,10 @@ def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> di
     """Canal de cortes: publica só os Shorts selecionados no painel, cada um com seus próprios textos."""
     if not simular and (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
         return cancelado
+    from .. import versoes_publicacao as versoes
+
+    if not simular:
+        versoes.validar(projeto, canal)
     cfg = canal.publicacao
     meta = projeto.ler("metadados.json", {}) or {}
     selecionados = [s for s in meta.get("shorts", []) if s.get("selecionado")]
@@ -561,8 +565,6 @@ def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> di
     fuso = ZoneInfo(cfg["fuso_horario"])
     if simular:
         for short, quando in zip(selecionados, horarios):
-            if (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
-                return cancelado
             log.ok(f"Short {short['indice']} seria publicado em {quando.astimezone(fuso):%d/%m/%Y %H:%M}: {short['titulo']}")
         return {"simulado": True, "shorts": [{"indice": s["indice"], "publicar_em": q.isoformat()}
                                              for s, q in zip(selecionados, horarios)]}
@@ -572,6 +574,9 @@ def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> di
     enviados = {s["indice"] for s in status_yt["shorts"]}
     try:
         for short, quando in zip(selecionados, horarios):
+            if (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
+                return cancelado
+            versoes_atuais = versoes.validar(projeto, canal)
             if short["indice"] in enviados:
                 continue
             arquivo = projeto.p("shorts", f"corte_{short['indice']}.mp4")
@@ -581,7 +586,8 @@ def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> di
             corpo = _corpo(titulo, descricao, metadados.limitar_tags(tags),
                            meta.get("categoria", 24), quando, {**cfg, "declarar_conteudo_sintetico": False})
             sid = _enviar_video(youtube, arquivo, corpo, f"Short {short['indice']}")
-            status_yt["shorts"].append({"indice": short["indice"], "id": sid, "publicar_em": quando.isoformat(),
+            status_yt["shorts"].append({"indice": short["indice"], "id": sid,
+                                        "versao": versoes_atuais[str(short["indice"])], "publicar_em": quando.isoformat(),
                                         "url": f"https://youtube.com/shorts/{sid}"})
             projeto.atualizar_status(youtube=status_yt)
             historico.registrar_agendamento(projeto.id, "short", sid, short["titulo"], _iso_utc(quando))

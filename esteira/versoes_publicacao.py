@@ -1,0 +1,55 @@
+"""Aprovação explícita dos bytes e textos de cada Short de cortes."""
+from __future__ import annotations
+
+from . import util
+from .cortes import hashtags as hashtags_cortes
+from .trava_publicacao import ErroPublicacao
+
+
+def descrever(projeto, canal, meta=None) -> dict:
+    meta = meta if meta is not None else (projeto.ler("metadados.json", {}) or {})
+    saida = {}
+    for short in meta.get("shorts", []):
+        indice = str(int(short["indice"]))
+        arquivo = projeto.p("shorts", f"corte_{indice}.mp4")
+        titulo, descricao, tags = hashtags_cortes.finalizar(
+            short.get("titulo", ""), short.get("descricao", ""), short.get("tags", []), canal.cfg.get("cortes", {}))
+        saida[indice] = util.hash_dados({
+            "arquivo": util.hash_arquivo(arquivo) if arquivo.is_file() else None,
+            "titulo": titulo, "descricao": descricao, "tags": tags, "categoria": meta.get("categoria", 24),
+            "selecionado": bool(short.get("selecionado")), "inicio": short.get("inicio"), "fim": short.get("fim"),
+        })
+    return saida
+
+
+def sincronizar(projeto, canal, *, aprovar=False) -> dict:
+    if aprovar:
+        for s in (projeto.ler("metadados.json", {}) or {}).get("shorts", []):
+            arquivo = projeto.p("shorts", f"corte_{int(s['indice'])}.mp4")
+            if s.get("selecionado") and (not arquivo.is_file() or arquivo.stat().st_size == 0):
+                raise ErroPublicacao(f"O arquivo do Short {s['indice']} está ausente ou vazio. Refaça o vídeo antes de aprovar.")
+    atuais = descrever(projeto, canal)
+    anteriores = projeto.status.get("versoes_shorts", {})
+    registros = {n: {"editada": versao, "aprovada": versao if aprovar else
+                    (anteriores.get(n, {}).get("aprovada") if anteriores.get(n, {}).get("editada") == versao else None)}
+                 for n, versao in atuais.items()}
+    projeto.atualizar_status(versoes_shorts=registros)
+    if not aprovar and registros != anteriores and projeto.estado in ("aprovado", "erro_publicacao"):
+        projeto.definir_estado("pendente_revisao", "Os Shorts mudaram e precisam de nova aprovação.")
+    return registros
+
+
+def validar(projeto, canal) -> dict:
+    if projeto.estado not in ("aprovado", "erro_publicacao", "publicando", "agendado"):
+        raise ErroPublicacao("Os Shorts precisam de aprovação no painel antes do envio.")
+    atuais = descrever(projeto, canal)
+    aprovadas = projeto.status.get("versoes_shorts", {})
+    if not aprovadas:
+        raise ErroPublicacao("Este projeto não tem versão aprovada dos Shorts. Revise e aprove novamente no painel.")
+    if set(atuais) != set(aprovadas) or any(v != aprovadas[n].get("aprovada") for n, v in atuais.items()):
+        sincronizar(projeto, canal)
+        raise ErroPublicacao("A versão dos Shorts mudou após a aprovação. Revise e aprove novamente no painel.")
+    for remoto in (projeto.status.get("youtube") or {}).get("shorts", []):
+        if remoto.get("id") and remoto.get("versao") != atuais.get(str(remoto["indice"])):
+            raise ErroPublicacao("Um envio antigo não corresponde à versão atual. Cancele o agendamento antes de substituir.")
+    return atuais
