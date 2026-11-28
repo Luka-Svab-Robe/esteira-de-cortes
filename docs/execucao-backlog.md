@@ -20,4 +20,6 @@ Verificação: `teste_fontes_janelas.py`, 23 testes passaram; o teste novo de tr
 
 ## Próximos incrementos
 
+Infraestrutura dos testes de B04/B06: corrigida uma trava no próprio teste de queda de processo no Windows. Após `terminate()`, não se pode sinalizar o `Event` cujo semáforo o processo morto pode ter adquirido. As duas execuções presas foram encerradas; a suíte de segurança passou seus seis testes em nova execução, inclusive recuperação da trava abandonada.
+
 Revisar B02 e avançar nos contratos de B03/B04: versão aprovada, cancelamento persistente e envio com resultado incerto. Depois, revisar as entregas existentes de B05/B06 e seguir os demais itens dentro do orçamento disponível. Tarefas grandes permanecem parciais até cumprir os seus critérios; não confundir travas locais com reconciliação de upload após queda.

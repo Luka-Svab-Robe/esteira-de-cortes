@@ -242,7 +242,8 @@ class SegurancaPublicacao(unittest.TestCase):
                 with trava_publicacao(self.canal):
                     pass  # reentrância e trava abandonada não bloqueiam retomada
         finally:
-            finalizar.set()
+            # terminate() pode interromper Event.wait() com o semáforo adquirido
+            # no Windows. Não toque nesse Event após a morte do processo.
             if processo.is_alive():
                 processo.terminate()
             processo.join(10)
