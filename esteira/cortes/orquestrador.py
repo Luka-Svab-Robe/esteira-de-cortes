@@ -632,7 +632,10 @@ def reeditar_corte(projeto: Projeto, indice: int, gancho: str | None = None, ini
     with trava_publicacao(canal):
         if projeto.tem_envios_youtube():
             raise ValueError("Este projeto tem envios no YouTube: cancele o agendamento antes de editar.")
-        return _reeditar_corte(projeto, indice, gancho, inicio, fim, trilha, modelo, layout)
+        try:
+            return _reeditar_corte(projeto, indice, gancho, inicio, fim, trilha, modelo, layout)
+        finally:
+            log.remover_arquivo(projeto.p("logs", "execucao.log"))
 
 
 def _reeditar_corte(projeto: Projeto, indice: int, gancho: str | None = None, inicio: float | None = None,

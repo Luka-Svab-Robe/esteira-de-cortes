@@ -2,6 +2,27 @@
 
 Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commit `b24e70f` a pedido do usuário. Trabalho na árvore atual, com testes locais simples e commits por evolução; sem push, publicação, contas reais ou API paga.
 
+## Situação ao encerrar esta rodada
+
+| Item | Entrega nesta rodada | O que continua aberto |
+|---|---|---|
+| B01 | Conflitos de identidade, plataformas e cadastros antigos recusados | Migração/reconfirmação assistida de cadastros ambíguos; identidade por login pode mudar |
+| B02 | Janela, deslocamento, intervalos inválidos, valores extremos e ausência de mapa cobertos localmente | Sem pendência conhecida nos casos locais especificados |
+| B03 | Aprovação por versão/prévia, cancelamento persistente e guardas comuns | Atualização remota de texto preservando ID; UX de reconciliação de resultado desconhecido |
+| B04 | Serialização, intenção, recuperação de IDs/datas, reserva de canal incerto e vigia independente no painel | Descoberta assistida do ID nunca salvo; operação da vigia com painel fechado e produção pausada |
+| B05 | Preservação de vídeo/manifesto e cache com opções efetivas | Medição audiovisual curta e ampliação do cache de suboperações |
+| B06 | Recursos encerrados, propagação de falhas do instalador verificada | Instalação limpa, segunda plataforma e atualização/reversão ensaiada |
+| B07 | Rascunho de textos por usuário, prévia/erro atualizados, campos acessíveis e recuperação | Rascunhos completos dos formulários de vídeo, momentos e legenda; revisão completa por teclado |
+| B08 | Pendências de tradução/legenda persistidas e aprovação bloqueada quando necessário | Checklist humano completo e piloto autorizado/bilíngue |
+| B09 | Inspeção do caminho do worker e conexões | Implementação e provas de contexto do proprietário; não se declara isolamento do worker resolvido |
+| B10 | Nenhuma implementação | Instrumentação de custo, relatório de espaço e restauração isolada |
+
+Prioridade mantida nas garantias de publicação: a revisão independente trouxe casos reproduzíveis adicionais, corrigidos antes de ampliar B09/B10. O backlog completo permanece em execução; as notas abaixo registram cada incremento e seus testes no momento da entrega.
+
+Verificação final: 91 testes `unittest` juntos; suíte original de cortes 28/28; plataforma 17/17; dois roteiros DOM em Chromium, incluindo larguras de 360 e 1280 px. JavaScript passou na verificação de sintaxe. Sem publicação ou chamada paga. Não houve validação audiovisual real.
+
+Ambiente observado: Windows, Python 3.13.7, yt-dlp 2026.11.23, OpenCV headless 4.14.0.94, FastAPI 0.165.0, google-api-python-client 2.202.0, Playwright 1.65.2, Faster-Whisper 1.2.1 e cryptography 50.0.2. É evidência deste ambiente, não um novo conjunto fixado de dependências.
+
 ## B01 — Identidade da fonte
 
 O estado inicial já separa plataformas, IDs fortes e endereços canônicos de nomes livres. A regressão existente de IDs contraditórios do YouTube falhava: uma interseção com qualquer um dos IDs era suficiente para autorizar.
@@ -34,7 +55,9 @@ Compatibilidade conservadora: aprovação antiga sem assinatura exige nova revis
 
 Verificação: oito testes novos de versão passaram, além dos oito de segurança, 28/28 da suíte de cortes e três de retomada. O teste antigo de reagendamento recebeu a pasta temporária do canal necessária à trava já existente. Suíte de plataforma: 17/17. Os scripts de teste foram executados com UTF-8 porque a saída redirecionada do Windows usa CP1252 por padrão.
 
-## Próximos incrementos
+## Registro dos incrementos e da revisão
+
+Na execução conjunta, o teste de retradução revelou que o ponto público de reedição conservava a assinatura do log após retornar. O encerramento agora acontece em `finally`, liberando o log inclusive após erro; os 91 testes passaram juntos após a correção.
 
 ## Segunda revisão — reedição assíncrona e nova tradução
 

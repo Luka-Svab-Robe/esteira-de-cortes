@@ -126,6 +126,7 @@ class RetomadaEdicao(unittest.TestCase):
              patch.object(orq, "Navegador", return_value=nullcontext(None)), \
              patch.object(orq.edicao, "renderizar", return_value=resultado):
             orq.reeditar_corte(self.p, 1)
+        self.assertNotIn(str(self.p.p("logs", "execucao.log").resolve()), orq.log._arquivos)
         titulo = self.p.ler("metadados.json")["shorts"][0]["titulo"]
         self.assertTrue(titulo.startswith("Título traduzido"))
         self.assertNotIn("English", titulo)
