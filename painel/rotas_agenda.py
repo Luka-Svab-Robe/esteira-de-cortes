@@ -149,6 +149,16 @@ def retirar(canal: str, pasta: str, indice: int):
 
     srv = _srv()
     p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
+
+    try:
+        with trava_publicacao(c):
+            return _retirar_short(p, c, indice, m6, restricoes)
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from exc
+
+
+def _retirar_short(p, c, indice, m6, restricoes):
     short = next((s for s in (p.status.get("youtube") or {}).get("shorts", [])
                   if int(s.get("indice", 0)) == indice and s.get("id") and not s.get("restricao")), None)
     if short is None:

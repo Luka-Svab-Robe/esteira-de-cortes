@@ -6,6 +6,17 @@ from .cortes import hashtags as hashtags_cortes
 from .trava_publicacao import ErroPublicacao
 
 
+def versao_previa(projeto):
+    """Precondição leve do que foi mostrado; aprovar calcula os hashes dos bytes."""
+    arquivos = []
+    for p in sorted(projeto.p("shorts").glob("*.mp4")):
+        st = p.stat()
+        arquivos.append([p.name, st.st_size, st.st_mtime_ns])
+    return util.hash_dados({"arquivos": arquivos, "meta": projeto.ler("metadados.json", {}),
+                           "shorts": projeto.ler("shorts/shorts.json", []),
+                           "opcoes": projeto.status.get("opcoes"), "desatualizada": projeto.status.get("edicao_desatualizada")})
+
+
 def descrever(projeto, canal, meta=None) -> dict:
     meta = meta if meta is not None else (projeto.ler("metadados.json", {}) or {})
     resultados = {int(r["indice"]): r for r in (projeto.ler("shorts/shorts.json", []) or [])}

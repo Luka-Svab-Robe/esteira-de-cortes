@@ -247,10 +247,11 @@ def aprovar(canal: str, pasta: str, edicoes: dict = Body(default={})):
             raise HTTPException(409, "Nenhum Short pronto neste projeto.")
     elif not p.video_final.exists():
         raise HTTPException(409, "O vídeo final ainda não existe.")
-    if edicoes:
-        orquestrador.salvar_edicoes(p, edicoes)
+    versao_previa = edicoes.get("versao_previa")
+    if p.status.get("tipo") == "cortes" and not isinstance(versao_previa, str):
+        raise HTTPException(409, {"mensagem": "Atualize a prévia antes de aprovar esta versão."})
     try:
-        orquestrador.aprovar(p, publicar=False)
+        orquestrador.aprovar(p, edicoes=edicoes, publicar=False, versao_previa=versao_previa)
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(409, {"mensagem": str(exc)})
     p.evento("Aprovado no painel")
@@ -292,6 +293,8 @@ def _canal_cortes(canal_id: str) -> Canal:
 
 
 def _resumo_cortes(p: Projeto) -> dict:
+    from esteira.versoes_publicacao import versao_previa
+
     st = p.status
     meta = p.ler("metadados.json", {}) or {}
     textos = {int(s["indice"]): s for s in meta.get("shorts", [])}
@@ -319,6 +322,7 @@ def _resumo_cortes(p: Projeto) -> dict:
     rodando = sorted((e for e in _envios.values() if e.get("projeto") == p.id and e["proc"].poll() is None),
                      key=lambda e: e["inicio"])
     return {"id": p.id, "canal": p.canal_id, "estado": p.estado, "estado_texto": ESTADOS.get(p.estado, p.estado),
+            "versao_previa": versao_previa(p), "tem_envios": p.tem_envios_youtube(),
             "detalhe": progresso.mensagem_de_erro(st.get("detalhe_estado")) if p.estado == "erro"
                         else st.get("detalhe_estado", ""), "criado_em": st.get("criado_em", ""),
             "erro_tecnico": progresso.detalhes_do_erro(st.get("detalhe_estado")) if p.estado == "erro" else "",
@@ -672,7 +676,10 @@ def descartar_projeto(canal: str, pasta: str):
     p = _projeto(canal, pasta)
     if p.estado in ("publicando", "agendado"):
         raise HTTPException(409, {"mensagem": "Cancele o agendamento antes de descartar."})
-    orquestrador.descartar(p)
+    try:
+        orquestrador.descartar(p)
+    except RuntimeError as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from exc
     return {"ok": True}
 
 

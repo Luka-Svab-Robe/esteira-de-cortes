@@ -6,6 +6,8 @@ import re
 from fastapi import APIRouter, Body, HTTPException
 
 from esteira.cortes.traducao import distribuir_palavras, frases_da_fala
+from esteira.guarda_edicao import exigir_sem_publicacao, tem_publicacao_ativa
+from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
 
 router = APIRouter()
 
@@ -56,7 +58,7 @@ def ver_legenda(canal: str, pasta: str, indice: int):
               for f in frases_da_fala(atual["palavras"], max_palavras=PALAVRAS_POR_FRASE)]
     return {"indice": int(s["indice"]), "video": srv._url(p, s.get("arquivo")), "duracao": s.get("duracao"),
             "frases": frases, "editada": bool(atual.get("editada")), "traduzida_de": atual.get("traduzida_de"),
-            "editavel": p.estado not in BLOQUEADOS and not _ocupado(p.id)}
+            "editavel": p.estado not in BLOQUEADOS and not tem_publicacao_ativa(p) and not _ocupado(p.id)}
 
 
 def _validar_frases(bruto, duracao: float) -> list[dict]:
@@ -90,7 +92,16 @@ def salvar_legenda(canal: str, pasta: str, indice: int, corpo: dict = Body(...))
     """Grava a legenda corrigida (ou volta à automática) e refaz só este Short."""
     srv = _srv()
     p = srv._projeto(canal, pasta)
-    srv._canal_cortes(canal)
+    c = srv._canal_cortes(canal)
+    try:
+        with trava_publicacao(c):
+            exigir_sem_publicacao(p)
+            return _salvar_legenda(srv, p, canal, indice, corpo)
+    except ErroPublicacao as exc:
+        _erro(409, str(exc))
+
+
+def _salvar_legenda(srv, p, canal, indice, corpo):
     if p.estado in BLOQUEADOS:
         _erro(409, "Este Short já foi para o YouTube: cancele o agendamento antes de mudar a legenda.")
     if _ocupado(p.id):

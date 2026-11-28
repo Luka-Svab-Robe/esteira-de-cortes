@@ -1,0 +1,68 @@
+"""Guardas comuns dos caminhos de edição, descarte e revisão obsoleta."""
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from teste_seguranca_publicacao import AmbientePublicacao, HistoricoFalso
+from esteira import orquestrador as orq, versoes_publicacao as versoes
+from esteira.modulos import m6_publicacao as m6
+from painel import rotas_legenda, rotas_agenda
+from fastapi import HTTPException
+
+
+class GuardasPublicacao(AmbientePublicacao):
+    def test_descarte_recusa_envio_parcial_e_resultado_incerto(self):
+        for incerto in (False, True):
+            p = self.projeto(nome=str(incerto), estado="erro_publicacao")
+            if incerto:
+                p.salvar("publicacao/intencoes.json", {"short_1": {"estado": "enviando"}})
+            else:
+                p.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "antigo"}]})
+            with patch.object(orq.Canal, "carregar", return_value=self.canal), patch.object(orq, "Historico", HistoricoFalso):
+                with self.assertRaisesRegex(m6.ErroPublicacao, "cancele|cancelamento"):
+                    orq.descartar(p)
+            self.assertEqual(p.estado, "erro_publicacao")
+
+    def test_edicao_de_legenda_recusa_envio_parcial_antes_de_gravar(self):
+        p = self.projeto(estado="erro_publicacao")
+        p.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "antigo"}]})
+        p.salvar("shorts/shorts.json", [{"indice": 1, "duracao": 30}])
+        p.salvar("analise/cortes.json", [{"indice": 1, "inicio": 0, "fim": 30}])
+        srv = SimpleNamespace(_projeto=lambda *a: p, _canal_cortes=lambda *a: self.canal, _envios={},
+                              _url=lambda *a: None, _iniciar_processo=lambda *a, **k: {"id": "falso"})
+        with patch.object(rotas_legenda, "_srv", return_value=srv):
+            self.assertFalse(rotas_legenda.ver_legenda("teste", "live", 1)["editavel"])
+            with self.assertRaises(HTTPException) as erro:
+                rotas_legenda.salvar_legenda("teste", "live", 1, {"automatica": True})
+        self.assertEqual(erro.exception.status_code, 409)
+        self.assertNotIn("legenda_editada", p.ler("analise/cortes.json")[0])
+
+    def test_aprovacao_de_previa_obsoleta_e_recusada(self):
+        p = self.projeto(estado="pendente_revisao")
+        versao = versoes.versao_previa(p)
+        meta = p.ler("metadados.json")
+        meta["shorts"][0]["titulo"] = "Texto alterado em outra aba"
+        p.salvar("metadados.json", meta)
+        with patch.object(orq.Canal, "carregar", return_value=self.canal), patch.object(orq, "Historico", HistoricoFalso):
+            with self.assertRaisesRegex(m6.ErroPublicacao, "prévia|atualiz"):
+                orq.aprovar(p, publicar=False, versao_previa=versao)
+        self.assertEqual(p.estado, "pendente_revisao")
+
+    def test_retirada_individual_recusa_operacao_concorrente(self):
+        p = self.projeto("agendado", estado="agendado")
+        p.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "antigo"}]})
+        self.iniciar_upload(self.projeto("em-envio"))
+        srv = SimpleNamespace(_projeto=lambda *a: p, _canal_cortes=lambda *a: self.canal)
+        with patch.object(rotas_agenda, "_srv", return_value=srv):
+            with self.assertRaises(HTTPException) as erro:
+                rotas_agenda.retirar("teste", "agendado", 1)
+        self.assertEqual(erro.exception.status_code, 409)
+        self.assertEqual(self.youtube.alteracoes, [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

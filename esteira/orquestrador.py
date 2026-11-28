@@ -133,15 +133,18 @@ def _salvar_edicoes(projeto: Projeto, edicoes: dict, canal: Canal) -> dict:
     return resultado
 
 
-def aprovar(projeto: Projeto, edicoes: dict | None = None, publicar: bool = True) -> dict:
+def aprovar(projeto: Projeto, edicoes: dict | None = None, publicar: bool = True,
+            versao_previa: str | None = None) -> dict:
     canal = Canal.carregar(projeto.canal_id)
     with trava_publicacao(canal):
-        return _aprovar(projeto, canal, edicoes, publicar)
+        return _aprovar(projeto, canal, edicoes, publicar, versao_previa)
 
 
-def _aprovar(projeto: Projeto, canal: Canal, edicoes: dict | None, publicar: bool) -> dict:
+def _aprovar(projeto: Projeto, canal: Canal, edicoes: dict | None, publicar: bool, versao_previa: str | None) -> dict:
     from . import versoes_publicacao as versoes
 
+    if versao_previa is not None and versao_previa != versoes.versao_previa(projeto):
+        raise ErroPublicacao("A prévia foi alterada desde que você abriu esta tela. Atualize e revise antes de aprovar.")
     if projeto.ler("cancelamento.json"):
         raise ErroPublicacao("Conclua o cancelamento pendente antes de aprovar uma nova versão.")
     if edicoes:
@@ -174,9 +177,13 @@ def reprovar(projeto: Projeto, motivo: str, etapas: list[str] | None = None, blo
 
 
 def descartar(projeto: Projeto) -> None:
+    from .guarda_edicao import exigir_sem_publicacao
+
     canal = Canal.carregar(projeto.canal_id)
-    projeto.definir_estado("descartado")
-    Historico(canal.caminho_db).atualizar(projeto.id, estado="descartado")
+    with trava_publicacao(canal):
+        exigir_sem_publicacao(projeto)
+        projeto.definir_estado("descartado")
+        Historico(canal.caminho_db).atualizar(projeto.id, estado="descartado")
 
 
 # ---------------------------------------------------------------- painel

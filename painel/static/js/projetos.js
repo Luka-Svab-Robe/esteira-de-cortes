@@ -168,7 +168,8 @@ function cardProjeto(p) {
   card.append(trilha, painel);
   abrirEtapa(painel, p, aberta);
   const rodape = el("div", { class: "acoes rodape" });
-  if (p.estado !== "agendado" && !sit.rodando) {
+  if (!p.tem_envios && !p.cancelamento && !["agendado", "publicacao_incerta", "cancelamento_pendente"].includes(p.estado)
+      && !p.shorts.some((s) => s.youtube?.id) && !sit.rodando) {
     rodape.append(el("button", { class: "botao pequeno perigo", type: "button", text: "Descartar esta live", onclick: () => descartar(p) }));
   }
   card.append(rodape);
@@ -311,7 +312,7 @@ function painelPublicar(p, aoMudar) {
     await comCarregando(aprovar, "Enviando…", async () => {
       try {
         if (p.estado === "erro_publicacao" && !temRascunho(p)) { await postar(`${projetoUrl(p)}/publicar`); }
-        else { await postar(`${projetoUrl(p)}/aprovar`, { shorts: edicoes(p) }); limparRascunho(p); }
+        else { await postar(`${projetoUrl(p)}/aprovar`, { shorts: edicoes(p), versao_previa: p.versao_previa }); limparRascunho(p); }
         avisar("Enviando ao YouTube…", "ok");
         aoMudar("publicar");
       } catch (e) { avisar(e.message, "erro"); }

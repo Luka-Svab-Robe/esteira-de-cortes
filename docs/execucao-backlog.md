@@ -36,6 +36,14 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## Revisão independente — guardas e aprovação atômica
+
+A revisão identificou caminhos auxiliares sem a proteção comum. Descarte agora recusa ID/intenção ativa, resultado incerto ou cancelamento pendente sob a trava do canal. Retirada individual e alteração de legenda adquirem a mesma trava antes de ler/gravar; a legenda de envio parcial aparece como não editável. O painel omite descarte nesses casos.
+
+A aprovação pelo painel salva as edições e assina os arquivos na mesma operação. O pedido inclui a versão da prévia; se outra aba ou edição alterou o material, a aprovação é recusada até atualizar/revisar. A aprovação explícita pela CLI conserva seu fluxo de decisão sobre o projeto atual.
+
+Verificação: regressões novas de descarte, legenda, prévia obsoleta e retirada concorrente, com fornecedor falso. Achados restantes da revisão estão sendo corrigidos em incrementos separados.
+
 ## B08 — Pendências editoriais persistentes (primeiro incremento)
 
 Cada edição nova registra idioma detectado/destino, tradução pedida/necessária, resultado da tradução de legenda e textos, disponibilidade/aplicação da legenda, pendências e conclusão da renderização. Falha de tradução deixa aviso persistente no Short e bloqueia aprovação. Texto automático que não foi traduzido conserva os originais e a marca automática para poder repetir a tradução; cache de edição não pula um resultado com pendência. Ausência de palavras/filtro de legendas também aparece como pendência.
