@@ -191,6 +191,60 @@ class ContextoWorker(unittest.TestCase):
         self.assertEqual(sugestoes, ["Título local"])
         self.assertEqual(consultas, ["http://ana.invalid:11434/api/tags"])
 
+    def test_cabecalhos_efetivos_do_sdk_nao_herdam_autorizacao_global(self):
+        import anthropic
+        from anthropic._base_client import httpx2
+
+        contas.salvar_conexoes(self.usuarios[0]["id"], {"ANTHROPIC_API_KEY": "chave-ana-ficticia"})
+        enviados = []
+        def transporte(request):
+            enviados.append(dict(request.headers))
+            return httpx2.Response(200, json={"id": "msg_ficticio", "type": "message", "role": "assistant",
+                "model": "ficticio", "content": [{"type": "text", "text": '{"ok":true}'}],
+                "stop_reason": "end_turn", "usage": {"input_tokens": 1, "output_tokens": 1}})
+        fabrica = anthropic.Anthropic
+        def cliente(**kwargs):
+            return fabrica(**kwargs, http_client=httpx2.Client(transport=httpx2.MockTransport(transporte)))
+        def resposta(sdk, parametros):
+            return sdk.messages.create(model="ficticio", max_tokens=10, messages=[{"role": "user", "content": "sintético"}],
+                                       extra_headers=parametros.get("extra_headers", {}))
+        with patch.dict(os.environ, {"ANTHROPIC_CUSTOM_HEADERS": "aUtHoRiZaTiOn: Bearer global-ficticio\nX-Tenant: global-ficticio"}), \
+             patch.object(anthropic, "Anthropic", side_effect=cliente), \
+             patch.object(llm.ClienteLLM, "_anthropic_stream", side_effect=resposta):
+            self.rodar("ana", lambda _: llm.obter_cliente().gerar_json("s", "u", {}))
+        self.assertEqual(len(enviados), 1)
+        self.assertNotIn("global-ficticio", str(enviados))
+        self.assertIn("chave-ana-ficticia", str(enviados))
+
+    def test_gerador_filho_recebe_conexoes_do_job(self):
+        from esteira import midia
+
+        contas.salvar_conexoes(self.usuarios[0]["id"], {"OPENAI_API_KEY": "chave-ana"})
+        ambientes = []
+        def gerador(*args, **kwargs):
+            ambientes.append(kwargs.get("env", os.environ))
+        with config.ambiente_execucao({"IMAGEM_IA_PROVEDOR": "comando", "IMAGEM_IA_COMANDO": "gerador-ficticio"}), \
+             patch.object(midia, "_desativada", return_value=False), \
+             patch.object(midia.subprocess, "run", side_effect=gerador):
+            self.rodar("ana", lambda _: midia.gerar_imagem_ia("sintético", self.raiz / "imagem"))
+        self.assertEqual(ambientes[0]["OPENAI_API_KEY"], "chave-ana")
+        self.assertFalse(ambientes[0].get("ANTHROPIC_AUTH_TOKEN"))
+
+    def test_ffmpeg_nao_recebe_chaves_do_dono_ou_globais(self):
+        from esteira import ffmpeg
+
+        contas.salvar_conexoes(self.usuarios[0]["id"], {"OPENAI_API_KEY": "chave-ana"})
+        ambientes = []
+        def processo(*args, **kwargs):
+            ambientes.append(kwargs["env"])
+            return SimpleNamespace(returncode=0, stderr=b"")
+        with patch.object(ffmpeg, "ffmpeg_bin", return_value="ffmpeg-ficticio"), \
+             patch.object(ffmpeg.subprocess, "run", side_effect=processo):
+            self.rodar("ana", lambda _: ffmpeg.rodar(["-version"]))
+        self.assertFalse(ambientes[0].get("OPENAI_API_KEY"))
+        self.assertFalse(ambientes[0].get("ANTHROPIC_AUTH_TOKEN"))
+        self.assertEqual(ambientes[0]["LLM_PROVEDOR"], "off")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

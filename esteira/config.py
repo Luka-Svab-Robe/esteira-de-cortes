@@ -32,6 +32,18 @@ def ambiente_execucao(valores: dict[str, str]):
         _ambiente_execucao.reset(token)
 
 
+def ambiente_subprocesso(conexoes: bool = True) -> dict[str, str]:
+    """Materializa o contexto para filhos; auxiliares de mídia não precisam de credenciais de IA."""
+    carregar_env()
+    ambiente = {**os.environ, **_ambiente_execucao.get()}
+    if not conexoes:
+        for nome in ambiente:
+            if nome.endswith(("_API_KEY", "_AUTH_TOKEN", "_TOKEN", "_SECRET", "_PASSWORD")) or nome == "ANTHROPIC_CUSTOM_HEADERS":
+                ambiente[nome] = ""
+        ambiente["LLM_PROVEDOR"] = "off"
+    return ambiente
+
+
 def _limpar_valor(valor: str) -> str:
     valor = valor.strip()
     if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in ("'", '"'):

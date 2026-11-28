@@ -10,6 +10,7 @@ outro agente escreve o roteiro) ou o gerador heurístico.
 from __future__ import annotations
 
 import json
+import os
 import re
 
 import requests
@@ -52,6 +53,7 @@ class ClienteLLM:
         self.base_url = base_url
         self.chave = chave
         self.token = env("ANTHROPIC_AUTH_TOKEN") if provedor == "anthropic" else ""
+        self.isolado = bool(env("ESTEIRA_CONTEXTO_USUARIO"))
         self.esforco = env("LLM_ESFORCO", "medium")
 
     @property
@@ -79,6 +81,12 @@ class ClienteLLM:
             thinking={"type": "adaptive"},
             output_config={"effort": self.esforco, "format": {"type": "json_schema", "schema": esquema}},
         )
+        if self.isolado:
+            # O SDK também lê cabeçalhos globais. A camada final omite todos eles e repõe só a autenticação do cliente.
+            cabecalhos = {linha.split(":", 1)[0].strip().lower(): anthropic.omit
+                          for linha in os.environ.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines() if ":" in linha}
+            cabecalhos.update({k.lower(): v for k, v in cliente.auth_headers.items()})
+            parametros["extra_headers"] = cabecalhos
         try:
             mensagem = self._anthropic_stream(cliente, parametros)
         except anthropic.AuthenticationError as exc:

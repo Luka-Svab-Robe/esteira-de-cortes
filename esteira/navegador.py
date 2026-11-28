@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import subprocess
 from pathlib import Path
+from .config import ambiente_subprocesso
 
 from . import log
 from .ffmpeg import ErroFFmpeg, args_video, ffmpeg_bin
@@ -32,7 +33,7 @@ class Navegador:
         try:
             self.browser = self._pw.chromium.launch(
                 args=["--allow-file-access-from-files", "--hide-scrollbars", "--font-render-hinting=none",
-                      "--disable-dev-shm-usage"])
+                      "--disable-dev-shm-usage"], env=ambiente_subprocesso(False))
         except Exception as exc:
             self._pw.stop()
             raise ErroNavegador(
@@ -112,7 +113,8 @@ class Navegador:
                    "-t", f"{duracao:.3f}", *args_video("cena"), "-an", str(saida)]
         contexto, pagina = self._abrir(html, largura, altura)
         capturar = self._capturador(contexto, pagina)
-        proc = subprocess.Popen(comando, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        proc = subprocess.Popen(comando, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                env=ambiente_subprocesso(False))
         try:
             for i in range(quadros):
                 pagina.evaluate("t => window.__setTime(t)", i / fps)

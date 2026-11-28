@@ -384,7 +384,8 @@ def ambiente_do_usuario(usuario_id: int) -> dict:
     from esteira.llm import PROVEDORES_COMPATIVEIS
 
     valores = conexoes_do_usuario(usuario_id)
-    chaves = set(CONEXOES) | {"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "LLM_ESFORCO", "ANTHROPIC_FALLBACK"}
+    chaves = set(CONEXOES) | {"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS",
+                             "LLM_ESFORCO", "ANTHROPIC_FALLBACK"}
     for chave, url, _, modelo, _ in PROVEDORES_COMPATIVEIS.values():
         chaves.update(k for k in (chave, url, modelo) if k)
     extra = {k: valores.get(k, "") for k in chaves}

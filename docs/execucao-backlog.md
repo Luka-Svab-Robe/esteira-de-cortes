@@ -77,6 +77,12 @@ Texto, tempos e linhas da legenda agora têm rascunho por usuário/projeto/Short
 
 Verificação: regressões de perda na troca de etapa e resposta atrasada foram reproduzidas e corrigidas. O roteiro DOM passou em 360 px, incluindo dois Shorts, recarga, versão divergente, recuperação e resposta fora de ordem. A guarda HTTP recusou legenda de intervalo antigo sem escrever o arquivo. Suíte conjunta: 125 testes; plataforma 18/18. Os outros roteiros DOM permanecem passando. Rascunho de momentos e revisão completa por teclado seguem abertos.
 
+## Revisão desta continuação — fronteiras de conexão
+
+A revisão independente encontrou duas fronteiras que ainda escapavam do contexto. O SDK Anthropic incorporava cabeçalhos globais, apesar da credencial explícita; o comando externo de imagens herdava `os.environ`. Ambas as regressões foram reproduzidas com valores fictícios. Agora cada requisição Anthropic no contexto de conta omite os cabeçalhos globais e repõe apenas sua autenticação; o processo gerador recebe o ambiente materializado do trabalho. FFmpeg/probe, análise de áudio, downloader e navegador recebem ambiente sem as credenciais de IA que não usam.
+
+Verificação: transporte HTTP simulado inspecionou os cabeçalhos efetivamente enviados pelo SDK, incluindo variação de maiúsculas em `Authorization`; nenhuma autorização global chegou ao transporte. O gerador falso recebeu a chave do dono e o FFmpeg falso recebeu as chaves vazias. Suíte conjunta: 128 testes passaram. Nenhum fornecedor real foi acionado. Isso cobre as conexões suportadas pela conta, não configurações arbitrárias de programas externos definidos pelo operador.
+
 ## B01 — Identidade da fonte
 
 O estado inicial já separa plataformas, IDs fortes e endereços canônicos de nomes livres. A regressão existente de IDs contraditórios do YouTube falhava: uma interseção com qualquer um dos IDs era suficiente para autorizar.

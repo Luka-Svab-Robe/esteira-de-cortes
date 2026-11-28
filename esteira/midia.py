@@ -375,7 +375,10 @@ def gerar_imagem_ia(prompt: str, destino_base: Path, semente: int = 1, largura: 
         comando = modelo.format(prompt=prompt.replace('"', "'"), saida=str(destino), largura=largura, altura=altura,
                                 semente=semente)
         try:
-            subprocess.run(shlex.split(comando, posix=platform.system() != "Windows"), check=True, timeout=900)
+            from .config import ambiente_subprocesso
+
+            subprocess.run(shlex.split(comando, posix=platform.system() != "Windows"), check=True, timeout=900,
+                           env=ambiente_subprocesso())
         except Exception as exc:
             log.aviso(f"Gerador local de imagens falhou: {exc}")
             return None

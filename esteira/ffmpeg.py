@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import log
-from .config import env, env_int
+from .config import ambiente_subprocesso, env, env_int
 
 
 class ErroFFmpeg(RuntimeError):
@@ -62,7 +62,7 @@ def rodar(args: list, cwd: Path | None = None, descricao: str = "FFmpeg") -> str
     comando = [ffmpeg_bin(), "-hide_banner", "-y", *[str(a) for a in args]]
     log.debug("ffmpeg " + " ".join(comando[1:]))
     proc = subprocess.run(comando, cwd=str(cwd) if cwd else None, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=ambiente_subprocesso(False))
     saida = proc.stderr.decode("utf-8", "replace")
     if proc.returncode != 0:
         raise ErroFFmpeg(f"{descricao} falhou:\n{_cauda(saida)}")
@@ -81,13 +81,13 @@ def duracao(caminho: Path) -> float:
     if probe:
         proc = subprocess.run([probe, "-v", "error", "-show_entries", "format=duration", "-of",
                                "default=noprint_wrappers=1:nokey=1", str(caminho)],
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=ambiente_subprocesso(False))
         try:
             return float(proc.stdout.decode().strip())
         except ValueError:
             pass
     proc = subprocess.run([ffmpeg_bin(), "-hide_banner", "-i", str(caminho)], stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE)
+                          stderr=subprocess.PIPE, env=ambiente_subprocesso(False))
     m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr.decode("utf-8", "replace"))
     if not m:
         raise ErroFFmpeg(f"Não foi possível medir a duração de {caminho}")
@@ -99,7 +99,7 @@ def info_midia(caminho: Path) -> dict:
     if not probe:
         return {"duracao": duracao(caminho)}
     proc = subprocess.run([probe, "-v", "error", "-print_format", "json", "-show_streams", "-show_format",
-                           str(caminho)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                           str(caminho)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=ambiente_subprocesso(False))
     try:
         dados = json.loads(proc.stdout.decode("utf-8", "replace") or "{}")
     except json.JSONDecodeError:
@@ -116,7 +116,7 @@ def info_midia(caminho: Path) -> dict:
 @lru_cache(maxsize=1)
 def filtros_disponiveis() -> frozenset:
     proc = subprocess.run([ffmpeg_bin(), "-hide_banner", "-filters"], stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE)
+                          stderr=subprocess.PIPE, env=ambiente_subprocesso(False))
     nomes = set()
     for linha in proc.stdout.decode("utf-8", "replace").splitlines():
         partes = linha.split()
@@ -132,7 +132,7 @@ def tem_filtro(nome: str) -> bool:
 def _testar_encoder(codec: str) -> bool:
     proc = subprocess.run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
                            "color=c=black:s=320x240:d=0.3:r=30", "-c:v", codec, "-f", "null", "-"],
-                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=ambiente_subprocesso(False))
     return proc.returncode == 0
 
 

@@ -18,7 +18,7 @@ import subprocess
 from pathlib import Path
 
 from .. import ffmpeg, log, util
-from ..config import PASTA_MODELOS, env
+from ..config import PASTA_MODELOS, ambiente_subprocesso, env
 
 REACOES = ("kkk", "haha", "hahaha", "risos", "laughter", "meu deus", "caramba", "nossa", "não acredito",
            "nao acredito", "olha isso", "socorro", "mano", "gente", "sério", "serio", "absurdo", "inacreditável",
@@ -107,7 +107,7 @@ def transcrever(video: Path, idioma: str | None, inicio: float = 0.0, fim: float
     log.info("Transcrevendo a live para a análise (pode levar um tempo em lives longas)…")
     bruto = subprocess.run([ffmpeg.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", *_janela_ffmpeg(inicio, fim),
                             "-i", str(video), "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
-                           stdout=subprocess.PIPE, check=True).stdout
+                           stdout=subprocess.PIPE, check=True, env=ambiente_subprocesso(False)).stdout
     audio = np.frombuffer(bruto, dtype="<i2").astype(np.float32) / 32768.0
     segmentos, _ = modelo.transcribe(audio, language=idioma or None, vad_filter=True, beam_size=1,
                                      condition_on_previous_text=False)
@@ -121,7 +121,7 @@ def energia_por_segundo(video: Path, inicio: float = 0.0, fim: float | None = No
     taxa = 4000
     proc = subprocess.Popen([ffmpeg.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", *_janela_ffmpeg(inicio, fim),
                              "-i", str(video), "-vn", "-ac", "1", "-ar", str(taxa), "-f", "s16le", "-"],
-                            stdout=subprocess.PIPE)
+                            stdout=subprocess.PIPE, env=ambiente_subprocesso(False))
     valores = []
     while True:
         bloco = proc.stdout.read(taxa * 2)
