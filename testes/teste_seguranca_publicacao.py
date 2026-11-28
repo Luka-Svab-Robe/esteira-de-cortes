@@ -38,6 +38,7 @@ class YouTubeFalso:
         self.envios = []
         self.alteracoes = []
         self.restritos = set()
+        self.canal_remoto_id = "canal-falso"
 
     def channels(self):
         return self
@@ -46,6 +47,8 @@ class YouTubeFalso:
         return self
 
     def list(self, part, **kwargs):
+        if part == "id" and kwargs.get("mine"):
+            return Pedido({"items": [{"id": self.canal_remoto_id}]})
         if part == "contentDetails":
             return Pedido({"items": []})
         return Pedido({"items": [

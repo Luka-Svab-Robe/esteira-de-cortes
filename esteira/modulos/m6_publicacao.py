@@ -148,6 +148,15 @@ def _mensagem_http(erro) -> str:
     return explicacoes.get(motivo, f"YouTube recusou a operação ({motivo or erro.resp.status}): {mensagem}")
 
 
+def _recusa_confirmada(erro) -> bool:
+    try:
+        motivos = {e.get("reason") for e in json.loads(erro.content.decode("utf-8")).get("error", {}).get("errors", [])}
+    except (ValueError, AttributeError, UnicodeError):
+        return False
+    return bool(motivos & {"uploadLimitExceeded", "invalidPublishAt", "invalidTitle", "invalidDescription",
+                            "invalidTags", "invalidCategoryId", "invalidVideoMetadata", "youtubeSignupRequired"})
+
+
 # ------------------------------------------------------------- agenda
 def _parse_data(texto: str) -> dt.datetime | None:
     try:
@@ -249,7 +258,9 @@ def _enviar_midia(youtube, arquivo, corpo, rotulo, midia) -> str:
                 log.aviso("A API não aceitou o campo de mídia sintética; enviando sem ele.")
                 return _enviar_video(youtube, arquivo, corpo, rotulo)
             else:
-                raise intencoes.EnvioRecusado(_mensagem_http(exc)) from exc
+                if _recusa_confirmada(exc):
+                    raise intencoes.EnvioRecusado(_mensagem_http(exc)) from exc
+                raise intencoes.ResultadoIncerto("Resultado de envio desconhecido após falha na sessão; conferir o YouTube.") from exc
         except (OSError, ConnectionError) as exc:
             erros += 1
             log.aviso(f"{rotulo}: falha de rede; tentando novamente na mesma sessão…")
@@ -350,15 +361,18 @@ def _cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
     ids = ([status_yt["video"]["id"]] if status_yt.get("video", {}).get("id") else []) + \
           [s["id"] for s in status_yt.get("shorts", []) if s.get("id")]
     youtube = servico(canal) if ids else None
+    if youtube is not None:
+        intencoes.validar_canal(projeto, youtube)
     atuais = {}
     for lote in util.lotes(list(dict.fromkeys(ids)), 50):
-        atuais.update({i["id"]: i["status"] for i in
-                       youtube.videos().list(part="status", id=",".join(lote)).execute().get("items", [])})
+        resposta = youtube.videos().list(part="status", id=",".join(lote)).execute()
+        if not isinstance(resposta.get("items"), list):
+            raise ErroPublicacao("Não foi possível confirmar os vídeos no canal conectado: resposta incompleta.")
+        atuais.update({i["id"]: i["status"] for i in resposta["items"]})
     resultado = {"privados": [], "nao_encontrados": []}
     for vid in ids:
         if vid not in atuais:
-            resultado["nao_encontrados"].append(vid)
-            continue
+            raise ErroPublicacao("Um ID não foi encontrado no canal conectado. Conecte o canal original e confirme o cancelamento.")
         novo = {k: v for k, v in atuais[vid].items()
                 if k in ("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")}
         novo["privacyStatus"] = "private"  # sem publishAt = sai da agenda

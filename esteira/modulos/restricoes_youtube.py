@@ -122,6 +122,8 @@ def _conferir(canal: Canal, youtube, pendentes) -> list[dict]:
     retirados = []
     for projeto, short in pendentes:
         item = itens.get(short["id"])
+        if item is None:
+            raise ValueError("Um vídeo não foi encontrado na conta conectada; confirme o canal original antes de retirar seus registros.")
         razao = motivo(item)
         if not razao:
             continue

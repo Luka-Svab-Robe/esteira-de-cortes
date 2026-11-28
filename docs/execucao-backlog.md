@@ -36,6 +36,12 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## Revisão independente — confirmação do canal e do cancelamento
+
+Intenções novas registram o ID do canal remoto. Cancelamento confere essa identidade e conserva pendência se o canal mudou, um ID está ausente ou a resposta é incompleta. Ausência na consulta de restrições não apaga mais registros nem prova que o vídeo foi retirado. Erro de sessão 404/410 ou outro retorno sem motivo inequívoco de recusa permanece como resultado desconhecido; não libera um novo upload.
+
+Verificação: seis testes de intenções passaram, incluindo conta reconectada, ID ausente e falha 404 de sessão. Oito testes de segurança seguem passando. Intenções antigas sem identidade não ganham uma identidade inventada; a confirmação depende de encontrar seus IDs na conta conectada.
+
 ## Revisão independente — entradas e cache
 
 Regressões adicionais confirmaram conflito de ID dentro de URLs legadas, coleção inválida/valor extremo no mapa de repetição e cache que ignorava opções da live. Agora todo endereço de canal do YouTube contribui para a contagem de IDs conflitantes. O mapa aceita somente coleção de intervalos e valores normalizados entre zero e um. A chave de edição inclui opções efetivas da live (modelo/layout etc.) e o indicador de legenda manual.

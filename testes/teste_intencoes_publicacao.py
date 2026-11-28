@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from teste_seguranca_publicacao import AmbientePublicacao
+from teste_seguranca_publicacao import AmbientePublicacao, Pedido
 from esteira.modulos import m6_publicacao as m6
 from esteira.projeto import Projeto
 
@@ -53,6 +53,37 @@ class IntencoesPublicacao(AmbientePublicacao):
             m6.cancelar_agendamento(p, self.canal)
         self.assertTrue(p.ler("cancelamento.json"))
         self.assertNotEqual(p.estado, "pendente_revisao")
+
+    def test_id_ausente_no_canal_nao_confirma_cancelamento(self):
+        p = self.projeto()
+        p.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "na-conta-anterior"}]})
+        with patch.object(self.youtube, "list", return_value=Pedido({"items": []})):
+            with self.assertRaisesRegex(m6.ErroPublicacao, "canal|encontrad|confirm"):
+                m6.cancelar_agendamento(p, self.canal)
+        self.assertTrue(p.ler("cancelamento.json"))
+        self.assertTrue(p.status["youtube"]["shorts"])
+
+    def test_erro_404_da_sessao_nao_vira_permissao_de_novo_upload(self):
+        from googleapiclient.errors import HttpError
+        from httplib2 import Response
+
+        p = self.projeto()
+        erro = HttpError(Response({"status": "404"}), b'{"error":{"errors":[{"reason":"notFound"}]}}')
+        with patch.object(self.youtube, "next_chunk", side_effect=erro):
+            with self.assertRaisesRegex(m6.ErroPublicacao, "desconhecido|incerto"):
+                m6.publicar(p, self.canal)
+        with self.assertRaises(m6.ErroPublicacao):
+            m6.publicar(p, self.canal)
+        self.assertEqual(len(self.youtube.envios), 1)
+
+    def test_troca_de_canal_conectado_nao_cancela_ids_da_conta_anterior(self):
+        p = self.projeto()
+        m6.publicar(p, self.canal)
+        self.youtube.canal_remoto_id = "outro-canal"
+        with self.assertRaisesRegex(m6.ErroPublicacao, "canal original|canal conectado"):
+            m6.cancelar_agendamento(p, self.canal)
+        self.assertTrue(p.ler("cancelamento.json"))
+        self.assertEqual(self.youtube.alteracoes, [])
 
 
 if __name__ == "__main__":

@@ -26,6 +26,21 @@ def verificar(projeto):
         raise ResultadoIncerto(mensagem)
 
 
+def canal_remoto(youtube):
+    itens = youtube.channels().list(part="id", mine=True).execute().get("items", [])
+    if len(itens) != 1 or not itens[0].get("id"):
+        raise ErroPublicacao("Não foi possível confirmar a identidade do canal de publicação conectado.")
+    return itens[0]["id"]
+
+
+def validar_canal(projeto, youtube):
+    esperados = {i["canal_remoto_id"] for i in (projeto.ler(ARQUIVO, {}) or {}).values() if i.get("canal_remoto_id")}
+    atual = canal_remoto(youtube) if esperados else None
+    if esperados and esperados != {atual}:
+        raise ErroPublicacao("O canal conectado mudou desde o envio. Reconecte o canal original para reconciliar ou cancelar.")
+    return atual
+
+
 def enviar(projeto, youtube, arquivo, corpo, rotulo, chave, versao, enviar_video):
     intencoes = projeto.ler(ARQUIVO, {}) or {}
     anterior = intencoes.get(chave, {})
@@ -37,6 +52,7 @@ def enviar(projeto, youtube, arquivo, corpo, rotulo, chave, versao, enviar_video
     if not arquivo.is_file() or arquivo.stat().st_size == 0:
         raise ErroPublicacao(f"O arquivo de {rotulo} está ausente ou vazio.")
     registro = {"tentativa": uuid4().hex, "estado": "enviando", "versao": versao,
+                "canal_remoto_id": validar_canal(projeto, youtube) or canal_remoto(youtube),
                 "iniciado_em": util.agora_iso(), "publicar_em": corpo["status"].get("publishAt"),
                 "tipo": "video" if chave == "video" else "short",
                 "indice": int(chave.split("_")[-1]) if chave != "video" else None}
