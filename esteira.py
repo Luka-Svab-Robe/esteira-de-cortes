@@ -284,7 +284,10 @@ def cmd_custos(args) -> int:
     if args.json:
         print(json.dumps(dados, ensure_ascii=False, indent=2))
     else:
-        print(f"Subtotal conhecido: {dados['moeda']} {dados['subtotal_conhecido']:.6f}")
+        if dados["subtotal_conhecido"] is None:
+            print("Subtotal desconhecido: ainda não há componentes de custo calculáveis.")
+        else:
+            print(f"Subtotal conhecido: {dados['moeda']} {dados['subtotal_conhecido']:.6f}")
         print(f"Aprovados informados pelo operador: {dados['aprovados_informados']}")
         if dados["por_aprovado_subtotal"] is not None:
             print(f"Subtotal por aprovado: {dados['moeda']} {dados['por_aprovado_subtotal']:.6f}")

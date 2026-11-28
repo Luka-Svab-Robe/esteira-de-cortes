@@ -89,6 +89,12 @@ Cada mudança no estado da automação agora coordena a leitura, alteração e g
 
 Verificação: o teste com dois processos e uma leitura suspensa reproduziu a perda da pausa antes da correção e passou depois, preservando ambas as alterações. A suíte conjunta passou com 129 testes.
 
+### Revisão — custo desconhecido não equivale a zero
+
+O cálculo agora separa componentes com valor medido de componentes desconhecidos. Etapa iniciada sem duração não vira processamento de zero. Um contador de cache vazio não torna conhecida a cobrança dos tokens positivos sem tarifa. Quando nenhum componente é calculável, subtotal e valor por aprovado ficam ausentes; a saída textual diz que são desconhecidos. Zero continua permitido quando há duração/uso efetivamente medidos e tarifa aplicável.
+
+Verificação: regressão reproduzida antes da correção; oito testes de custos e 130 testes conjuntos passaram depois.
+
 ## B01 — Identidade da fonte
 
 O estado inicial já separa plataformas, IDs fortes e endereços canônicos de nomes livres. A regressão existente de IDs contraditórios do YouTube falhava: uma interseção com qualquer um dos IDs era suficiente para autorizar.

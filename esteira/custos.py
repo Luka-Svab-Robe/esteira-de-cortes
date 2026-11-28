@@ -41,6 +41,7 @@ def calcular(projetos, precos: dict, aprovados: int, minutos_humanos: float | No
         registros.extend(lista)
     segundos = Decimal(0)
     tem_etapa = False
+    duracao_conhecida = False
     ia, ia_conhecida = Decimal(0), False
     tem_llm = False
     for r in registros:
@@ -48,6 +49,7 @@ def calcular(projetos, precos: dict, aprovados: int, minutos_humanos: float | No
             tem_etapa = True
             try:
                 segundos += _numero(r.get("duracao_segundos"), "duracao_segundos")
+                duracao_conhecida = True
             except ValueError:
                 pendencias.append("Tentativa de etapa incompleta/sem duração: custo de processamento parcial.")
         elif r.get("tipo") == "llm":
@@ -70,12 +72,16 @@ def calcular(projetos, precos: dict, aprovados: int, minutos_humanos: float | No
                     pendencias.append(f"{modelo}: contador de uso inválido; cobrança parcial.")
                     continue
                 if tokens == 0:
-                    ia_conhecida = True
-                elif tarifa not in tarifas:
+                    continue
+                if tarifa not in tarifas:
                     pendencias.append(f"{modelo}: falta a tarifa {tarifa}; cobrança parcial.")
                 else:
                     ia += tokens * _numero(tarifas[tarifa], f"{modelo}/{tarifa}") / Decimal(1000000)
                     ia_conhecida = True
+            # Zero é conhecido apenas quando os contadores principais existem e todo o uso observado é zero.
+            if ({"entrada_tokens", "saida_tokens"}.issubset(uso)
+                    and all(type(uso[k]) is int and uso[k] == 0 for k in _TARIFAS_USO if k in uso)):
+                ia_conhecida = True
     if hora_maquina is None:
         pendencias.append("Falta a tarifa processamento_hora.")
     if not tem_etapa:
@@ -84,14 +90,15 @@ def calcular(projetos, precos: dict, aprovados: int, minutos_humanos: float | No
         pendencias.append("Tempo humano ativo ou tarifa humano_hora não informado.")
     if aprovados == 0:
         pendencias.append("Lote sem aprovados informados: custo por aprovado não calculável.")
-    custos = {"processamento": segundos / 3600 * hora_maquina if hora_maquina is not None and tem_etapa else None,
+    custos = {"processamento": segundos / 3600 * hora_maquina if hora_maquina is not None and duracao_conhecida else None,
               "humano": minutos / 60 * hora_humana if minutos is not None and hora_humana is not None else None,
-              "ia": ia if ia_conhecida or not tem_llm and registros else None}
-    subtotal = sum((v for v in custos.values() if v is not None), Decimal(0))
+              "ia": ia if ia_conhecida or not tem_llm and duracao_conhecida else None}
+    conhecidos = [v for v in custos.values() if v is not None]
+    subtotal = sum(conhecidos, Decimal(0)) if conhecidos else None
     return {"moeda": precos["moeda"], "projetos": [p.id for p in unicos.values()],
             "custos": {k: float(v) if v is not None else None for k, v in custos.items()},
-            "subtotal_conhecido": float(subtotal), "aprovados_informados": aprovados,
-            "por_aprovado_subtotal": float(subtotal / aprovados) if aprovados else None,
+            "subtotal_conhecido": float(subtotal) if subtotal is not None else None, "aprovados_informados": aprovados,
+            "por_aprovado_subtotal": float(subtotal / aprovados) if aprovados and subtotal is not None else None,
             "minutos_humanos_informados": minutos_humanos, "segundos_etapas_medidos": float(segundos),
             "precos_informados": precos, "parcial": True, "pendencias": list(dict.fromkeys(pendencias)),
             "formula": "(segundos das etapas / 3600 × processamento_hora) + "

@@ -54,6 +54,16 @@ class Custos(unittest.TestCase):
         self.assertTrue(any("uso" in x.lower() for x in r["pendencias"]))
         self.assertIsNone(r["custos"]["ia"])
 
+    def test_custo_desconhecido_nao_vira_zero_por_contador_de_cache_vazio(self):
+        self.registrar(tipo="etapa", etapa="analise", estado="iniciada")
+        self.registrar(tipo="llm", provedor="openai", modelo="sem-tarifa",
+                       uso={"entrada_tokens": 100, "saida_tokens": 10, "cache_leitura_tokens": 0})
+        r = self.calcular(aprovados=1)
+        self.assertIsNone(r["custos"]["processamento"])
+        self.assertIsNone(r["custos"]["ia"])
+        self.assertIsNone(r["subtotal_conhecido"])
+        self.assertIsNone(r["por_aprovado_subtotal"])
+
     def test_cache_exige_tarifa_propria_e_modelo_sem_preco_nao_e_zero(self):
         self.registrar(tipo="llm", provedor="anthropic", modelo="ficticio",
                        uso={"entrada_tokens": 10, "saida_tokens": 5, "cache_leitura_tokens": 100})
