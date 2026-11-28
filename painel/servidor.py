@@ -840,6 +840,10 @@ def refazer_short(canal: str, pasta: str, indice: int, corpo: dict = Body(defaul
 
 
 def _refazer_short(p, canal, indice, corpo):
+    from esteira.versoes_publicacao import versao_previa
+
+    if corpo.get("versao_previa") is not None and corpo["versao_previa"] != versao_previa(p):
+        raise HTTPException(409, {"mensagem": "A prévia mudou. Atualize e confira os ajustes antes de refazer o vídeo."})
     if p.estado in ("publicando", "agendado", "aprovado"):
         raise HTTPException(409, {"mensagem": "Este Short já foi para o YouTube: cancele o agendamento antes."})
     if any(e.get("projeto") == p.id and e["proc"].poll() is None for e in _envios.values()):

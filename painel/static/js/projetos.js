@@ -75,7 +75,7 @@ export function renderProjetos() {
     let card = lista.querySelector(`[data-projeto="${CSS.escape(p.id)}"]`);
     const assinatura = JSON.stringify({ ...p, progresso: null, atualizado_em: null,
       shorts: p.shorts.map((s) => ({ ...s, refazendo: false })) });
-    const emUso = card && (card.contains(document.activeElement) || temRascunho(p) || card.querySelector(".momentos-painel[data-sujo], .legenda-painel[data-sujo]"));
+    const emUso = card && (card.contains(document.activeElement) || temRascunho(p) || card.querySelector(".momentos-painel[data-sujo], .legenda-painel[data-sujo], .editor[data-sujo]"));
     if (!card || (assinaturas.get(p.id) !== assinatura && !emUso)) {
       const novo = cardProjeto(p);
       if (card) card.replaceWith(novo); else lista.append(novo);
@@ -125,7 +125,7 @@ function atualizarAoVivo(card, p) {
   for (const s of p.shorts) {
     const tela = card.querySelector(`.short[data-indice="${s.indice}"] .tela`);
     if (!tela) continue;
-    atualizarPrevia(tela.closest(".short"), s);
+    atualizarPrevia(tela.closest(".short"), s, p);
     const atual = tela.querySelector(".refazendo");
     if (s.refazendo && !atual) tela.append(sobreposicaoRefazendo());
     if (!s.refazendo && atual) atual.remove();

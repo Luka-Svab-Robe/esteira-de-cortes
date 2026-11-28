@@ -3,6 +3,7 @@
 import { IDIOMAS, MODELOS, api, avisar, comCarregando, dataCurta, el, nomeMusica, postar, projetoUrl } from "./base.js";
 import { campoComIA } from "./copiloto.js";
 import { estado } from "./estado.js";
+import { guardarFormulario, lerFormulario, limparFormulario } from "./rascunhos.js";
 
 export function rascunho(p, s) {
   if (!estado.rascunhos.has(p.id)) {
@@ -106,38 +107,84 @@ function atualizarAvisos(fig, s) {
   for (const pendencia of s.editorial?.pendencias || []) legenda.append(el("div", { class: "aviso erro pendencia-editorial", role: "alert", text: pendencia }));
 }
 
-export function atualizarPrevia(fig, s) {
+export function atualizarPrevia(fig, s, p) {
   const video = fig.querySelector("video");
   const src = s.video ? `${s.video}#t=1` : "";
   if (video && video.getAttribute("src") !== src) video.setAttribute("src", src);
   fig.querySelector(".meta")?.replaceWith(metaShort(s));
   atualizarAvisos(fig, s);
+  fig.querySelector(".editor")?.atualizarReferencia?.(p, s);
 }
+
+const referenciaVideo = (s) => JSON.stringify([s.video, s.inicio, s.duracao]);
 
 function editorVideo(p, s, fig, aoMudar) {
   const c = (estado.dados?.canais || []).find((c) => c.id === p.canal) || {};
-  const gancho = el("input", { type: "text", maxlength: 80, value: s.gancho || "" });
-  const ajusteIni = el("input", { type: "number", step: "0.5", value: "0", "aria-label": "Ajuste do começo em segundos" });
-  const ajusteFim = el("input", { type: "number", step: "0.5", value: "0", "aria-label": "Ajuste do fim em segundos" });
+  const referencia = referenciaVideo(s);
+  const inicial = { gancho: s.gancho || "", ajuste_inicio: "0", ajuste_fim: "0", trilha: s.trilha || "nenhuma", modelo: s.modelo || "padrao" };
+  let salvo = lerFormulario(p, "video", s.indice);
+  const valores = salvo?.referencia === referencia ? { ...inicial, ...salvo.valor } : inicial;
+  const aviso = el("div", { class: "aviso rascunho-video", role: "status", hidden: !salvo });
+  const editor = el("details", { class: "editor", open: Boolean(salvo) });
+  const gancho = el("input", { type: "text", maxlength: 80, value: valores.gancho });
+  const ajusteIni = el("input", { type: "number", step: "0.5", value: valores.ajuste_inicio, "aria-label": "Ajuste do começo em segundos" });
+  const ajusteFim = el("input", { type: "number", step: "0.5", value: valores.ajuste_fim, "aria-label": "Ajuste do fim em segundos" });
   const musica = el("select", { "aria-label": "Música" },
-    el("option", { value: "nenhuma", text: "Sem música", selected: s.trilha === "nenhuma" }),
-    (c.trilhas || []).map((t) => el("option", { value: t.nome, text: `${t.original ? "★ " : ""}${nomeMusica(t.nome)}`, selected: s.trilha === t.nome })));
+    el("option", { value: "nenhuma", text: "Sem música", selected: valores.trilha === "nenhuma" }),
+    (c.trilhas || []).map((t) => el("option", { value: t.nome, text: `${t.original ? "★ " : ""}${nomeMusica(t.nome)}`, selected: valores.trilha === t.nome })));
   const modelo = el("select", { "aria-label": "Modelo visual" },
-    MODELOS.map((m) => el("option", { value: m.id, text: `${m.nome} — ${m.dica}`, selected: (s.modelo || "padrao") === m.id })));
+    MODELOS.map((m) => el("option", { value: m.id, text: `${m.nome} — ${m.dica}`, selected: valores.modelo === m.id })));
+  const coletar = () => ({ gancho: gancho.value, ajuste_inicio: ajusteIni.value, ajuste_fim: ajusteFim.value,
+    trilha: musica.value, modelo: modelo.value });
+  const preencher = (v) => { gancho.value = v.gancho; ajusteIni.value = v.ajuste_inicio; ajusteFim.value = v.ajuste_fim;
+    musica.value = v.trilha; modelo.value = v.modelo; };
+  const descartar = () => {
+    limparFormulario(p, "video", s.indice); salvo = null; preencher(inicial);
+    delete editor.dataset.sujo; aviso.hidden = true;
+  };
+  const guardar = () => {
+    if (JSON.stringify(coletar()) === JSON.stringify(inicial)) { descartar(); return; }
+    guardarFormulario(p, "video", s.indice, referencia, coletar());
+    editor.dataset.sujo = "1";
+    aviso.hidden = false;
+    aviso.replaceChildren(el("p", { text: "Rascunho salvo nesta aba; ainda não foi aplicado ao vídeo." }),
+      el("button", { class: "botao pequeno", type: "button", text: "Descartar ajustes", onclick: descartar }));
+  };
+  editor.addEventListener("input", guardar);
+  editor.addEventListener("change", guardar);
+  if (salvo) {
+    editor.dataset.sujo = "1";
+    if (salvo.referencia === referencia) guardar();
+    else aviso.append(el("p", { text: "Há ajustes de uma prévia anterior. Confira os tempos antes de aplicá-los ao vídeo atual." }),
+      el("button", { class: "botao pequeno", type: "button", text: "Recuperar ajustes para conferir", onclick: () => { preencher({ ...inicial, ...salvo.valor }); guardar(); } }),
+      el("button", { class: "botao pequeno", type: "button", text: "Descartar ajustes", onclick: descartar }));
+  }
+  let versaoEsperada = p.versao_previa;
   const refazer = el("button", { class: "botao cta pequeno", type: "button", text: "↻ Refazer o vídeo" });
   refazer.addEventListener("click", () => comCarregando(refazer, "Enviando…", async () => {
     try {
       await postar(`${projetoUrl(p)}/shorts/${s.indice}/refazer`, { gancho: gancho.value.trim(),
         ajuste_inicio: Number(ajusteIni.value) || 0, ajuste_fim: Number(ajusteFim.value) || 0,
-        trilha: musica.value, modelo: modelo.value });
+        trilha: musica.value, modelo: modelo.value, versao_previa: versaoEsperada });
+      limparFormulario(p, "video", s.indice); delete editor.dataset.sujo; aviso.hidden = true;
       avisar(`Refazendo o Short ${s.indice}… leva cerca de 1 minuto.`, "ok");
       fig.querySelector(".tela").append(sobreposicaoRefazendo());
       aoMudar();
     } catch (e) { avisar(e.message, "erro"); }
   }));
+  editor.atualizarReferencia = (novoProjeto, novoShort) => {
+    if (referenciaVideo(novoShort) === referencia) { versaoEsperada = novoProjeto?.versao_previa; return; }
+    refazer.disabled = true;
+    aviso.hidden = false;
+    aviso.replaceChildren(el("p", { text: "A prévia mudou. Confira seus ajustes antes de refazer este vídeo." }),
+      el("button", { class: "botao pequeno", type: "button", text: "Conferir na nova prévia", onclick: () => {
+        editor.replaceWith(editorVideo(novoProjeto || p, novoShort, fig, aoMudar));
+      } }));
+  };
   const contexto = () => ({ canal: p.canal, projeto: p.id.split("/")[1], indice: s.indice, titulo: s.titulo });
-  return el("details", { class: "editor" },
+  editor.append(
     el("summary", { text: "✎ Mudar o vídeo deste Short" }),
+    aviso,
     campoComIA("Gancho (texto grande no topo)", gancho, "gancho", contexto, "Use *palavra* para pintar uma palavra na cor de destaque."),
     el("div", { class: "lado-a-lado" },
       el("label", { class: "campo" }, "Começo (± segundos)", ajusteIni),
@@ -145,4 +192,5 @@ function editorVideo(p, s, fig, aoMudar) {
     el("label", { class: "campo" }, "Música", musica),
     el("label", { class: "campo" }, "Modelo visual", modelo),
     el("div", { class: "acoes" }, refazer));
+  return editor;
 }

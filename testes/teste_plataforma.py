@@ -394,6 +394,21 @@ def cadastrar_canal_e_agenda_de_publicacao():
             caminho.write_text(original, encoding="utf-8")
 
 
+@teste
+def reedicao_recusa_previa_obsoleta():
+    from painel import servidor
+    from esteira.projeto import Projeto
+    from esteira.versoes_publicacao import versao_previa
+
+    with _ServidorIsolado() as raiz:
+        p = Projeto(_projeto_falso(raiz, "pendente_revisao"))
+        anterior = versao_previa(p)
+        p.salvar("metadados.json", {"shorts": [{"indice": 1, "titulo": "Texto alterado em outra aba"}]})
+        _espera_http(servidor._refazer_short, 409, p, "canal_teste", 1,
+                     {"gancho": "Ajuste antigo", "versao_previa": anterior})
+        assert not p.status.get("edicoes_pendentes"), "pedido obsoleto marcou reedição"
+
+
 def _pedido(host: str, cliente: str) -> SimpleNamespace:
     return SimpleNamespace(headers={"host": host}, client=SimpleNamespace(host=cliente), cookies={})
 

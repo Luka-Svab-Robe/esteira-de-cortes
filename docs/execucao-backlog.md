@@ -12,7 +12,7 @@ Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commi
 | B04 | Serialização, intenção, recuperação de IDs/datas, reserva de canal incerto e vigia independente no painel | Descoberta assistida do ID nunca salvo; operação da vigia com painel fechado e produção pausada |
 | B05 | Preservação de vídeo/manifesto e cache com opções efetivas | Medição audiovisual curta e ampliação do cache de suboperações |
 | B06 | Recursos encerrados, propagação de falhas do instalador verificada | Instalação limpa, segunda plataforma e atualização/reversão ensaiada |
-| B07 | Rascunho de textos por usuário, prévia/erro atualizados, campos acessíveis e recuperação | Rascunhos completos dos formulários de vídeo, momentos e legenda; revisão completa por teclado |
+| B07 | Rascunhos de textos/vídeo por usuário, prévia/erro atualizados e recuperação | Rascunhos de momentos e legenda; revisão completa por teclado |
 | B08 | Pendências de tradução/legenda persistidas e aprovação bloqueada quando necessário | Checklist humano completo e piloto autorizado/bilíngue |
 | B09 | Worker e copiloto usam conexões isoladas; dono ativo e cache de tradução conferidos | Exibir pendência de configuração na interface; testes com provedores reais não realizados |
 | B10 | Inventário/retenção, medições e subtotal com tarifas explícitas | Rede/tempo humano automáticos, limpeza efetiva e restauração isolada |
@@ -62,6 +62,14 @@ Formato do arquivo de preços: `moeda` (ex.: `BRL`), `processamento_hora`, `huma
 Fórmula: duração medida das etapas ÷ 3600 × tarifa de processamento + minutos humanos ativos ÷ 60 × tarifa humana + tokens retornados ÷ um milhão × tarifa correspondente. O tempo de serviços/cortes já contido na etapa não é somado novamente. Falhas e repetições permanecem no custo; projetos repetidos na entrada não duplicam o total. Sem aprovados, o valor por aprovado fica ausente. Uso/tarifa/duração ausentes geram pendência, e o relatório identifica sempre um subtotal parcial: rede, armazenamento, chamadas não instrumentadas e trabalho antigo não viram custo zero comprovado.
 
 Verificação: sete testes de custos e uma regressão de cache passaram. A entrada pública JSON foi exercitada com arquivos temporários e confirmou que o estado de aprovação não muda. Suíte conjunta: 124 testes; suítes originais: cortes 28/28 e plataforma 17/17. Nenhuma consulta a preços, cobrança real ou publicação.
+
+## Continuação — B07: rascunho dos ajustes de vídeo
+
+Gancho, ajuste de início/fim, música e modelo persistem por usuário/projeto/Short nesta aba do navegador. Trocar etapa ou recarregar restaura os valores; falha do pedido conserva o rascunho, e aceite do servidor o limpa. O formulário distingue rascunho de alteração já aplicada. O armazenamento usa uma referência da mídia; ajustes de uma prévia anterior não entram silenciosamente em vídeo novo. Há ações de conferência, recuperação e descarte, sem apagar o rascunho de textos.
+
+O player continua recebendo a versão atual enquanto o formulário está em uso. Se a mídia mudar, refazer fica bloqueado até conferir a nova prévia. O pedido inclui a versão vista, conferida pelo servidor sob a guarda existente antes de iniciar qualquer edição.
+
+Verificação: a regressão DOM falhou antes ao trocar de etapa. Depois passou o roteiro de troca/recarga, falha HTTP, atualização da mídia, recuperação explícita e limpeza após aceite em 360 px. Os outros dois roteiros DOM continuam passando; JavaScript sem erros de sintaxe; plataforma 18/18, incluindo recusa de prévia obsoleta. Rascunhos de momentos/legenda e verificação abrangente por teclado continuam pendentes.
 
 ## B01 — Identidade da fonte
 
