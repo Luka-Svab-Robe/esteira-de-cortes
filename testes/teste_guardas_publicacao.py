@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from teste_seguranca_publicacao import AmbientePublicacao, HistoricoFalso, Pedido
 from esteira import orquestrador as orq, versoes_publicacao as versoes
 from esteira.modulos import m6_publicacao as m6
-from painel import rotas_legenda, rotas_agenda
+from painel import rotas_legenda, rotas_agenda, rotas_etapas
 from fastapi import HTTPException
 
 
@@ -99,6 +99,23 @@ class GuardasPublicacao(AmbientePublicacao):
         self.assertEqual(erro.exception.status_code, 409)
         self.assertFalse(p.p("cortes/corte_1_legenda_editada.json").exists())
         self.assertFalse(p.status.get("edicoes_pendentes"))
+
+    def test_momentos_obsoletos_ou_com_envio_ativo_nao_sao_gravados(self):
+        p = self.projeto(estado="pendente_revisao")
+        p.salvar("analise/cortes.json", [{"indice": 1, "inicio": 0, "fim": 30}])
+        antiga = versoes.versao_previa(p)
+        atuais = [{"indice": 1, "inicio": 100, "fim": 130}]
+        p.salvar("analise/cortes.json", atuais)
+        srv = SimpleNamespace(_projeto=lambda *a: p, _canal_cortes=lambda *a: self.canal, _envios={})
+        with patch.object(rotas_etapas, "_srv", return_value=srv):
+            with self.assertRaises(HTTPException) as erro:
+                rotas_etapas.salvar_momentos("teste", "live", {"versao_previa": antiga, "cortes": []})
+            self.assertEqual(erro.exception.status_code, 409)
+            p.atualizar_status(estado="erro", youtube={"shorts": [{"indice": 1, "id": "ja-enviado"}]})
+            with self.assertRaises(HTTPException) as erro:
+                rotas_etapas.salvar_momentos("teste", "live", {"cortes": []})
+            self.assertEqual(erro.exception.status_code, 409)
+        self.assertEqual(p.ler("analise/cortes.json"), atuais)
 
 
 if __name__ == "__main__":

@@ -12,14 +12,14 @@ Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commi
 | B04 | Serialização, intenção, recuperação de IDs/datas, reserva de canal incerto e vigia independente no painel | Descoberta assistida do ID nunca salvo; operação da vigia com painel fechado e produção pausada |
 | B05 | Preservação de vídeo/manifesto e cache com opções efetivas | Medição audiovisual curta e ampliação do cache de suboperações |
 | B06 | Recursos encerrados, propagação de falhas do instalador verificada | Instalação limpa, segunda plataforma e atualização/reversão ensaiada |
-| B07 | Rascunhos de textos/vídeo/legenda, navegação assíncrona e prévia conferida | Rascunhos de momentos; revisão completa por teclado |
+| B07 | Rascunhos dos quatro formulários, navegação assíncrona e prévia conferida | Revisão completa por teclado e acessibilidade além das amostras DOM |
 | B08 | Pendências de tradução/legenda persistidas e aprovação bloqueada quando necessário | Checklist humano completo e piloto autorizado/bilíngue |
 | B09 | Worker e copiloto usam conexões isoladas; dono ativo e cache de tradução conferidos | Exibir pendência de configuração na interface; testes com provedores reais não realizados |
 | B10 | Inventário/retenção, medições e subtotal com tarifas explícitas | Rede/tempo humano automáticos, limpeza efetiva e restauração isolada |
 
 Prioridade mantida nas garantias de publicação: a revisão independente trouxe casos reproduzíveis adicionais, corrigidos antes de ampliar B09/B10. O backlog completo permanece em execução; as notas abaixo registram cada incremento e seus testes no momento da entrega.
 
-Verificação final: 91 testes `unittest` juntos; suíte original de cortes 28/28; plataforma 17/17; dois roteiros DOM em Chromium, incluindo larguras de 360 e 1280 px. JavaScript passou na verificação de sintaxe. Sem publicação ou chamada paga. Não houve validação audiovisual real.
+Verificação desta continuação: 131 testes `unittest` juntos; cortes 28/28 na verificação anterior deste pedido; plataforma 18/18. Cinco roteiros DOM em Chromium cobrem textos, vídeo, legenda, momentos e erros, com amostras de 360 e 1280 px. JavaScript passou na verificação de sintaxe. Sem publicação ou chamada paga. Não houve validação audiovisual real.
 
 Ambiente observado: Windows, Python 3.13.7, yt-dlp 2026.11.23, OpenCV headless 4.14.0.94, FastAPI 0.165.0, google-api-python-client 2.202.0, Playwright 1.65.2, Faster-Whisper 1.2.1 e cryptography 50.0.2. É evidência deste ambiente, não um novo conjunto fixado de dependências.
 
@@ -102,6 +102,12 @@ Aceitar um pedido de refazer não limpa mais um rascunho escrito depois do envio
 Verificação: a perda do gancho posterior foi reproduzida antes da correção. Os quatro roteiros DOM passaram depois, incluindo resposta suspensa enquanto se escreve novo gancho/título/legenda e posterior recarga. JavaScript passou na checagem de sintaxe. Os 130 testes conjuntos da etapa anterior permanecem como verificação de backend; este incremento mudou somente JavaScript e testes DOM.
 
 A revisão independente desta continuação cobriu conexões, subprocessos, concorrência do estado, medições/custo e rascunhos. Os cinco achados acionáveis foram reproduzidos e corrigidos. Não avaliou exclusão efetiva, restauração, cobrança real, agendamento real, qualidade audiovisual nem contas reais — continuam fora da evidência desta rodada, conforme escopo parcial do backlog.
+
+### B07 — Rascunho dos momentos
+
+Os momentos também preservam os tempos digitados (inclusive frações), gancho, título e opções por projeto/conta. Troca de etapa e recarga restauram o rascunho; mudança na versão exige recuperação/conferência explícita. O aceite do salvamento limpa somente os valores enviados, conservando edições feitas enquanto a resposta estava pendente. A rota confere a versão e a ausência de envios ativos sob a mesma guarda antes de gravar.
+
+Verificação: a perda do tempo digitado na navegação foi reproduzida antes da correção. O roteiro DOM passou com recarga, versão diferente, recuperação e edição durante o envio; o pedido preservou `62.5` segundos. A regressão de backend recusou momentos obsoletos e envio ativo sem modificar os cortes. Suíte conjunta: 131 testes; plataforma 18/18. A revisão desse incremento posterior foi local, sem nova rodada de subagente.
 
 ## B01 — Identidade da fonte
 

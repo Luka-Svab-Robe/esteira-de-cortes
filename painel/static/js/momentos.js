@@ -2,6 +2,7 @@
    sugestões do analista (candidatos) e o copiloto para gancho e título. */
 import { api, avisar, comCarregando, el, gravar, postar, projetoUrl, relogio, segundos } from "./base.js";
 import { campoComIA } from "./copiloto.js";
+import { guardarFormulario, lerFormulario, limparFormulario, limparFormularioEnviado } from "./rascunhos.js";
 
 /* mesmo momento = dividem mais da metade do tempo do menor (a mesma regra da esteira: analise.repete) */
 const REPETIDO_FRACAO = 0.5;
@@ -18,7 +19,6 @@ function avisoDeSalvo(resposta, texto) {
 
 export async function painelMomentos(p, aoMudar) {
   const raiz = el("div", { class: "momentos-painel" }, el("div", { class: "esqueleto", style: "height:160px" }));
-  raiz.addEventListener("input", () => (raiz.dataset.sujo = "1"));  // você está mexendo: o painel não se redesenha
   let dados;
   try {
     dados = await api(`${projetoUrl(p)}/momentos`);
@@ -34,6 +34,9 @@ export async function painelMomentos(p, aoMudar) {
     video.scrollIntoView({ block: "nearest" });
   };
   const lista = el("div", { class: "momentos" });
+  const referencia = dados.versao_previa || JSON.stringify([dados.arquivo_inicio, dados.video, dados.cortes]);
+  let salvo = lerFormulario(p, "momentos", "live");
+  const aviso = el("div", { class: "aviso rascunho-momentos", role: "status", hidden: !salvo });
   const linhas = [];
   const itensSugestao = [];  // {c: candidato, no: elemento}; preenchido mais abaixo
   let resumoSugestoes = null;
@@ -61,10 +64,14 @@ export async function painelMomentos(p, aoMudar) {
   const contexto = (linha) => () => ({ canal: p.canal, projeto: p.id.split("/")[1], inicio: segundos(linha.ini.value),
     fim: segundos(linha.fim.value), gancho: linha.gancho.value, titulo: linha.titulo.value });
 
-  function adicionar(m) {
+  const formatarTempo = (v) => {
+    const n = Math.round(Number(v) * 100) / 100;
+    return relogio(Math.floor(n)) + (n % 1 ? `.${String(n).split(".")[1]}` : "");
+  };
+  function adicionar(m, bruto = false) {
     const linha = {
-      ini: el("input", { type: "text", value: relogio(m.inicio), "aria-label": "Começo", inputmode: "numeric" }),
-      fim: el("input", { type: "text", value: relogio(m.fim), "aria-label": "Fim", inputmode: "numeric" }),
+      ini: el("input", { type: "text", value: bruto ? m.inicio : formatarTempo(m.inicio), "aria-label": "Começo", inputmode: "decimal" }),
+      fim: el("input", { type: "text", value: bruto ? m.fim : formatarTempo(m.fim), "aria-label": "Fim", inputmode: "decimal" }),
       gancho: el("input", { type: "text", maxlength: "60", value: m.gancho || "", placeholder: "Texto grande no topo" }),
       titulo: el("input", { type: "text", maxlength: "90", value: m.titulo || "", placeholder: "Título no YouTube" }),
       extra: { descricao: m.descricao || "", tags: m.tags || [], trilha: m.trilha, modelo: m.modelo },
@@ -85,7 +92,7 @@ export async function painelMomentos(p, aoMudar) {
         el("button", { class: "botao pequeno", type: "button", text: "▶", title: "Ver este trecho", onclick: () => tocar(segundos(linha.ini.value) || 0) }),
         linha.ini, el("span", { class: "pequeno", text: "até" }), linha.fim, duracao, linha.repetido,
         el("button", { class: "botao pequeno perigo", type: "button", text: "Tirar", onclick: () => {
-          linhas.splice(linhas.indexOf(linha), 1); no.remove(); raiz.dataset.sujo = "1"; atualizarRepetidos(); } })),
+          linhas.splice(linhas.indexOf(linha), 1); no.remove(); atualizarRepetidos(); guardar(); } })),
       m.texto ? el("p", { class: "fala", text: `“${m.texto.slice(0, 220)}${m.texto.length > 220 ? "…" : ""}”` }) : null,
       el("div", { class: "lado-a-lado" },
         campoComIA("Gancho", linha.gancho, "gancho", contexto(linha), "Use *palavra* para destacar."),
@@ -94,10 +101,9 @@ export async function painelMomentos(p, aoMudar) {
     linhas.push(linha);
     lista.append(no);
     atualizarDuracao();  // já com a linha na lista: confere repetição e esconde a sugestão usada
-    if (m.manual_novo) raiz.dataset.sujo = "1";
   }
 
-  (dados.cortes.length ? dados.cortes : []).forEach(adicionar);
+  (dados.cortes.length ? dados.cortes : []).forEach((m) => adicionar(m));
   if (!dados.cortes.length) lista.append(el("p", { class: "pequeno vazio-momentos", text: "Nenhum momento ainda. Peça à IA ou escolha nas sugestões abaixo." }));
 
   for (const c of dados.candidatos) {
@@ -108,6 +114,7 @@ export async function painelMomentos(p, aoMudar) {
       el("button", { class: "botao pequeno turquesa", type: "button", text: "＋ Usar", onclick: () => {
         lista.querySelector(".vazio-momentos")?.remove();
         adicionar({ inicio: c.inicio, fim: c.fim, gancho: "", titulo: "", texto: c.texto, manual_novo: true });
+        guardar();
       } })) });
   }
   resumoSugestoes = el("summary");
@@ -117,14 +124,47 @@ export async function painelMomentos(p, aoMudar) {
 
   const coletar = () => linhas.map((l) => ({ inicio: segundos(l.ini.value), fim: segundos(l.fim.value),
     gancho: l.gancho.value.trim(), titulo: l.titulo.value.trim(), ...l.extra }));
+  const coletarRascunho = () => linhas.map((l) => ({ inicio: l.ini.value, fim: l.fim.value,
+    gancho: l.gancho.value, titulo: l.titulo.value, ...l.extra }));
+  const inicial = coletarRascunho();
+  function preencher(momentos) {
+    linhas.splice(0); lista.replaceChildren();
+    momentos.forEach((m) => adicionar(m, true));
+    atualizarRepetidos();
+  }
+  function descartar() {
+    limparFormulario(p, "momentos", "live"); salvo = null; preencher(inicial);
+    delete raiz.dataset.sujo; aviso.hidden = true;
+  }
+  function guardar() {
+    const valor = coletarRascunho();
+    if (JSON.stringify(valor) === JSON.stringify(inicial)) {
+      limparFormulario(p, "momentos", "live"); delete raiz.dataset.sujo; aviso.hidden = true; return;
+    }
+    guardarFormulario(p, "momentos", "live", referencia, valor);
+    raiz.dataset.sujo = "1"; aviso.hidden = false;
+    aviso.replaceChildren(el("p", { text: "Rascunho dos momentos mantido nesta aba; ainda não foi salvo na live." }),
+      el("button", { class: "botao pequeno", type: "button", text: "Descartar rascunho dos momentos", onclick: descartar }));
+  }
+  lista.addEventListener("input", guardar);
+  lista.addEventListener("change", guardar);
+  if (salvo) {
+    raiz.dataset.sujo = "1";
+    if (salvo.referencia === referencia) { preencher(salvo.valor); guardar(); }
+    else aviso.append(el("p", { text: "Há momentos de uma versão anterior. Confira os tempos antes de recuperar." }),
+      el("button", { class: "botao pequeno", type: "button", text: "Recuperar momentos para conferir", onclick: () => { preencher(salvo.valor); guardar(); } }),
+      el("button", { class: "botao pequeno", type: "button", text: "Descartar rascunho dos momentos", onclick: descartar }));
+  }
   const salvar = el("button", { class: "botao", type: "button", text: "💾 Salvar momentos" });
   const editar = el("button", { class: "botao cta", type: "button", text: "🎬 Salvar e editar os Shorts" });
   const ia = el("button", { class: "botao ia", type: "button", text: "✨ IA escolhe os momentos" });
   const salvarMomentos = async () => {
     const cortes = coletar();
+    const enviado = coletarRascunho();
     if (cortes.some((c) => c.inicio === null || c.fim === null)) throw new Error("Confira os tempos (formato 12:30 ou 1:02:30).");
-    const resposta = await gravar(`${projetoUrl(p)}/momentos`, { cortes });
-    delete raiz.dataset.sujo;  // salvo: o painel pode se atualizar de novo
+    const resposta = await gravar(`${projetoUrl(p)}/momentos`, { cortes, versao_previa: dados.versao_previa });
+    if (resposta.versao_previa) dados.versao_previa = resposta.versao_previa;
+    if (limparFormularioEnviado(p, "momentos", "live", referencia, enviado)) { delete raiz.dataset.sujo; aviso.hidden = true; }
     return resposta;
   };
   salvar.addEventListener("click", () => comCarregando(salvar, "Salvando…", async () => {
@@ -151,7 +191,7 @@ export async function painelMomentos(p, aoMudar) {
     el("div", { class: "momentos-topo" },
       el("p", { class: "pequeno", text: `Cada Short entre ${dados.limites.duracao_min} e ${dados.limites.duracao_max} s (até ${dados.limites.maximo}). Ajuste o começo e o fim, escreva o gancho ou peça ✨ à IA.` }),
       ia),
-    video, lista, sugestoes,
+    video, aviso, lista, sugestoes,
     el("div", { class: "acoes" }, salvar, editar));
   return raiz;
 }

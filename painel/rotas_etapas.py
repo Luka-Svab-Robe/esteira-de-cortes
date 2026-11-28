@@ -10,6 +10,9 @@ from fastapi.responses import FileResponse
 
 from esteira.canal import Canal
 from esteira.config import RAIZ
+from esteira.guarda_edicao import exigir_sem_publicacao, tem_publicacao_ativa
+from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
+from esteira.versoes_publicacao import versao_previa
 from painel import copiloto, sessao
 
 router = APIRouter()
@@ -111,7 +114,8 @@ def ver_momentos(canal: str, pasta: str):
     candidatos = [{"id": c["id"], "inicio": c["inicio"], "fim": c["fim"], "pontuacao": c.get("pontuacao", 0),
                    "texto": _CENSURA.sub("", str(c.get("texto", "")))[:400].strip()}
                   for c in orq.sem_os_usados(p, p.ler("analise/candidatos.json", []) or [])]
-    return {"estado": p.estado, "editavel": p.estado in EDITAVEIS and not _ocupado(p.id),
+    return {"estado": p.estado, "editavel": p.estado in EDITAVEIS and not _ocupado(p.id) and not tem_publicacao_ativa(p),
+            "versao_previa": versao_previa(p),
             "arquivo_inicio": orq._arquivo_inicio(p.status), "video": _video_da_live(p),
             "live": {"titulo": live.get("titulo", ""), "duracao": live.get("duracao"), "url": live.get("url", "")},
             "limites": {"duracao_min": float(cfg.get("duracao_min", 20)), "duracao_max": float(cfg.get("duracao_max", 58)),
@@ -157,6 +161,18 @@ def _momento(p, item: dict, n: int, duracao_live: float | None) -> dict:
 def salvar_momentos(canal: str, pasta: str, corpo: dict = Body(...)):
     """Grava os momentos escolhidos/ajustados à mão; depois é só mandar a etapa de edição."""
     p = _srv()._projeto(canal, pasta)
+    c = _srv()._canal_cortes(canal)
+    try:
+        with trava_publicacao(c):
+            exigir_sem_publicacao(p)
+            return _salvar_momentos(p, corpo)
+    except ErroPublicacao as exc:
+        _erro(409, str(exc))
+
+
+def _salvar_momentos(p, corpo):
+    if corpo.get("versao_previa") is not None and corpo["versao_previa"] != versao_previa(p):
+        _erro(409, "Os momentos mudaram. Reabra esta etapa e confira o rascunho antes de salvar.")
     if p.estado not in EDITAVEIS:
         _erro(409, "Esta live não pode ser editada agora (já foi para o YouTube ou está sendo processada).")
     if _ocupado(p.id):
@@ -185,7 +201,7 @@ def salvar_momentos(canal: str, pasta: str, corpo: dict = Body(...)):
     p.marcar_etapa("analise", True, cortes=len(momentos), origem="manual")
     p.atualizar_status(edicao_desatualizada=True)
     p.definir_estado("aguardando_etapa", "momentos editados: mande editar os Shorts")
-    return {"ok": True, "cortes": momentos, "repetidos": len(repetidos)}
+    return {"ok": True, "cortes": momentos, "repetidos": len(repetidos), "versao_previa": versao_previa(p)}
 
 
 # ------------------------------------------------------------------ executar uma etapa
