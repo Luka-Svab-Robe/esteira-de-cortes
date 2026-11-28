@@ -12,6 +12,12 @@ Compatibilidade: IDs fortes antigos e endereços canônicos da mesma plataforma 
 
 Verificação: `teste_fontes_janelas.py`, 21 testes passaram, incluindo três falhas observadas antes da correção. Abrange também os limites do mapa de repetição do B02 já presentes no estado inicial.
 
+## B02 — Mapa de repetição
+
+Concentrado o deslocamento no combinador de sinais: registros malformados não derrubam mais a análise antes de chegar à validação. O chamador passa o mapa original e o início da janela, evitando subtração duplicada. Intervalos sem interseção são ignorados; os fracionários afetam os segundos intersectados; duração zero produz saída vazia. Mapa ausente/descartado conserva o peso dos demais sinais.
+
+Verificação: `teste_fontes_janelas.py`, 23 testes passaram; o teste novo de trecho deslocado falhou antes da implementação. Sem mídia, rede ou fornecedor.
+
 ## Próximos incrementos
 
 Revisar B02 e avançar nos contratos de B03/B04: versão aprovada, cancelamento persistente e envio com resultado incerto. Depois, revisar as entregas existentes de B05/B06 e seguir os demais itens dentro do orçamento disponível. Tarefas grandes permanecem parciais até cumprir os seus critérios; não confundir travas locais com reconciliação de upload após queda.

@@ -479,10 +479,9 @@ def analisar(projeto: Projeto, canal: Canal, modo_agente: bool = False, sem_llm:
     chat = [t - deslocamento for t in analise.ler_chat(next(iter(pasta.glob("chat*.json")), None))]
     chat = [t for t in chat if 0 <= t < duracao]
     info = util.ler_json(pasta / "info.json", {}) or {}
-    heatmap = [{**h, "start_time": h["start_time"] - deslocamento, "end_time": h["end_time"] - deslocamento}
-               for h in info.get("heatmap") or []]
+    heatmap = info.get("heatmap") or []
     energia = analise.energia_por_segundo(video, ja, jb)
-    sinais = analise.montar_sinais(duracao, chat, heatmap, energia)
+    sinais = analise.montar_sinais(duracao, chat, heatmap, energia, deslocamento=deslocamento)
     projeto.progresso(47, "Escolhendo os melhores momentos")
     log.info("Sinais usados: " + (", ".join(sinais["disponiveis"]) or "só a transcrição") + f" | chat: {len(chat)} mensagens")
     cfg = cfg_cortes(canal, projeto)

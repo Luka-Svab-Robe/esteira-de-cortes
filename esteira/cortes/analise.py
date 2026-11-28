@@ -157,7 +157,9 @@ def _zscore(valores: list[float]) -> list[float]:
     return [max(-2.0, min(4.0, (v - media) / desvio)) for v in valores]
 
 
-def montar_sinais(duracao: int, chat: list[float], heatmap: list[dict], energia: list[float]) -> dict:
+def montar_sinais(duracao: int, chat: list[float], heatmap: list[dict], energia: list[float],
+                  *, deslocamento: float = 0.0) -> dict:
+    """Recorta o mapa à janela; deslocamento é o início da janela no tempo da live."""
     sinais: dict[str, list[float]] = {}
     if len(chat) >= 30:
         contagem = [0.0] * duracao
@@ -173,6 +175,8 @@ def montar_sinais(duracao: int, chat: list[float], heatmap: list[dict], energia:
                 continue
             try:
                 inicio, fim, valor = (float(h[campo]) for campo in ("start_time", "end_time", "value"))
+                inicio -= deslocamento
+                fim -= deslocamento
             except (KeyError, TypeError, ValueError, OverflowError):
                 continue
             if not all(math.isfinite(v) for v in (inicio, fim, valor)):

@@ -136,6 +136,17 @@ class FontesIdentidade(unittest.TestCase):
 
 
 class JanelasHeatmap(unittest.TestCase):
+    def test_trecho_deslocado_uma_vez_com_intervalos_invalidos(self):
+        mapa = [None, {}, {"start_time": "inválido", "end_time": 3604, "value": 1},
+                {"start_time": 10, "end_time": 20, "value": 1},
+                {"start_time": 3599.5, "end_time": 3602.2, "value": 1}]
+        sinais = analise.montar_sinais(10, [], mapa, [], deslocamento=3600)
+        self.assertEqual([i for i, valor in enumerate(sinais["combinado"]) if valor > 0], [0, 1, 2])
+
+    def test_duracao_nula_nao_cria_pontuacao(self):
+        sinais = analise.montar_sinais(0, [], [{"start_time": -1, "end_time": 2, "value": 1}], [])
+        self.assertEqual(sinais, {"combinado": [], "disponiveis": []})
+
     def test_intervalos_fora_da_janela_nao_pontuam(self):
         for inicio, fim in [(-3600, -3500), (-5, 0), (-0.5, -0.1), (10, 20), (20, 30), (5, 2), (3, 3)]:
             with self.subTest(inicio=inicio, fim=fim):
