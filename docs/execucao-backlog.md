@@ -2,6 +2,8 @@
 
 Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commit `b24e70f` a pedido do usuário. Trabalho na árvore atual, com testes locais simples e commits por evolução; sem push, publicação, contas reais ou API paga.
 
+Nova continuação a partir de `200d4cd`: [plano e evidências incrementais](continuacao-backlog-2026-11-28.md). B03/B04 já contam com [procedimento assistido para associar ID perdido](reconciliacao-envios.md), sem iniciar uploads nem aprovar conteúdo. As limitações históricas abaixo descrevem o estado de cada rodada no momento de sua entrega.
+
 ## Situação ao encerrar esta rodada
 
 | Item | Entrega nesta rodada | O que continua aberto |

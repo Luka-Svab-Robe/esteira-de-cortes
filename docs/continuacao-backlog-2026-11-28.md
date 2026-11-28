@@ -20,3 +20,4 @@ Referência: [backlog aprovado](backlog-melhorias.md), principalmente B03/B04, e
 
 - Preparação: diagnóstico rápido sem falhas obrigatórias. Avisos opcionais de voz, IA, bancos de mídia e conexão YouTube conservados. Nenhuma instalação ou chamada paga.
 - Decisão: manter a árvore e a branch atuais, conforme pedido de continuar e commitar o trabalho existente; não criar worktree.
+- B03/B04: reconciliação assistida disponível pela entrada pública, com consulta e confirmação separadas. Doze testes sintéticos passam, mais 40 testes existentes de publicação. A regressão de segundo ID no mesmo índice foi reproduzida e corrigida. Ajuda do comando e `git diff --check` passaram. Procedimento em [reconciliacao-envios.md](reconciliacao-envios.md). A evidência não inclui conta real nem comparação audiovisual automática.

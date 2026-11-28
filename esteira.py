@@ -404,7 +404,36 @@ def cmd_youtube(args) -> int:
     from esteira.modulos import m6_publicacao
 
     canal = Canal.carregar(args.canal)
-    if args.acao == "autenticar":
+    if args.acao == "reconciliar":
+        from esteira import reconciliacao_publicacao as reconciliacao
+
+        if not args.projeto:
+            raise ValueError("Informe o projeto do envio com resultado desconhecido.")
+        projeto = _projeto(args.projeto)
+        if projeto.canal_id != canal.id:
+            raise ValueError("O projeto não pertence ao canal informado.")
+        if bool(args.envio) != bool(args.video_id) or (args.confirmar and not args.envio):
+            raise ValueError("Para conferir um vídeo, informe --envio e --video-id juntos; confirme só após a consulta.")
+        resultado = (reconciliacao.conferir(projeto, canal, args.envio, args.video_id, confirmacao=args.confirmar)
+                     if args.envio else reconciliacao.pendencias(projeto))
+        if args.json:
+            print(json.dumps(resultado, ensure_ascii=False, indent=2))
+        elif isinstance(resultado, list):
+            print(f"{len(resultado)} envio(s) com resultado desconhecido:")
+            for envio in resultado:
+                print(f"  - {envio['envio']} | tentativa {envio['tentativa']} | versão {envio['versao']}")
+            if resultado:
+                print("Confira o vídeo no YouTube Studio e informe o envio e o ID para consultar antes de confirmar.")
+        elif resultado["confirmado"]:
+            print("ID associado. Confira a revisão ou o cancelamento pendente no painel. Nenhum vídeo foi enviado ou alterado no YouTube.")
+        else:
+            remoto = resultado["remoto"]
+            print(f"Vídeo: {remoto['titulo']} — https://www.youtube.com/watch?v={remoto['id']}")
+            print(f"Canal: {remoto['canal_id']} | privacidade: {remoto['privacidade']} | data: {remoto['publicar_em'] or 'sem agendamento'}")
+            print(f"Versão da tentativa: {resultado['versao']}")
+            print(resultado["aviso"])
+            print(f"CONFIRMACAO={resultado['confirmacao']}")
+    elif args.acao == "autenticar":
         info = m6_publicacao.autenticar(canal, abrir_navegador=not args.sem_navegador)
         log.ok(f"Canal '{canal.id}' conectado ao YouTube: {info.get('titulo', '?')} ({info.get('id', '?')})")
     elif args.acao == "perfil":
@@ -701,10 +730,15 @@ def construir_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_trilhas)
 
     s = sub.add_parser("youtube", help="conexão com o YouTube (autenticar | agenda | perfil | restricoes)")
-    s.add_argument("acao", choices=["autenticar", "agenda", "perfil", "restricoes", "reagendar"],
+    s.add_argument("acao", choices=["autenticar", "agenda", "perfil", "restricoes", "reagendar", "reconciliar"],
                    help="restricoes: confere os Shorts enviados e tira da agenda (privado) os que tiverem restrição")
     s.add_argument("--canal", required=True)
     s.add_argument("--sem-navegador", action="store_true")
+    s.add_argument("--projeto", help="projeto com envio incerto (reconciliar)")
+    s.add_argument("--envio", help="tentativa: short_1, short_2 ou video (reconciliar)")
+    s.add_argument("--video-id", help="ID encontrado no YouTube Studio (reconciliar)")
+    s.add_argument("--confirmar", help="código da consulta após conferência humana do conteúdo e da versão")
+    s.add_argument("--json", action="store_true", help="resultado estruturado da reconciliação")
     s.set_defaults(func=cmd_youtube)
 
     s = sub.add_parser("worker", help="consome o próximo tema da fila (usado pelo agendador)")

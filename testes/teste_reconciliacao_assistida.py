@@ -1,0 +1,196 @@
+"""Conferência humana de IDs perdidos: só consultas remotas e dados temporários."""
+import copy
+import importlib
+import io
+import json
+import runpy
+from pathlib import Path
+import sys
+import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from teste_seguranca_publicacao import AmbientePublicacao, Pedido
+from esteira import intencoes_publicacao as intencoes
+from esteira.modulos import m6_publicacao as m6
+
+
+class ReconciliacaoAssistida(AmbientePublicacao):
+    def setUp(self):
+        super().setUp()
+        self.r = importlib.import_module("esteira.reconciliacao_publicacao")
+        self.p = self.projeto(estado="publicacao_incerta")
+        self.registro = {"estado": "resultado_desconhecido", "tentativa": "tentativa-ficticia",
+                         "tipo": "short", "indice": 1, "canal_remoto_id": "canal-falso",
+                         "versao": self.p.status["versoes_shorts"]["1"]["aprovada"],
+                         "publicar_em": "2099-01-01T12:00:00Z"}
+        self.p.salvar(intencoes.ARQUIVO, {"short_1": self.registro})
+        self.item = {"id": "id-ficticio", "snippet": {"channelId": "canal-falso", "title": "Corte 1"},
+                     "status": {"privacyStatus": "private", "publishAt": "2099-01-02T12:00:00Z",
+                                "uploadStatus": "processed"}}
+        listar = self.youtube.list
+
+        def resposta(part, **kwargs):
+            if part == "snippet,status":
+                return Pedido({"items": [copy.deepcopy(self.item)] if self.item else []})
+            return listar(part, **kwargs)
+
+        p = patch.object(self.youtube, "list", side_effect=resposta)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def conferir(self, confirmacao=None):
+        return self.r.conferir(self.p, self.canal, "short_1", "id-ficticio", confirmacao=confirmacao)
+
+    def test_consulta_mostra_versao_e_agenda_real_sem_alterar_arquivos(self):
+        antes = {f: f.read_bytes() for f in self.p.pasta.rglob("*.json")}
+        resultado = self.conferir()
+        self.assertFalse(resultado["confirmado"])
+        self.assertEqual(resultado["remoto"]["publicar_em"], self.item["status"]["publishAt"])
+        self.assertEqual(resultado["versao"], self.registro["versao"])
+        self.assertTrue(resultado["confirmacao"])
+        self.assertEqual(antes, {f: f.read_bytes() for f in self.p.pasta.rglob("*.json")})
+
+    def test_confirmar_conserva_id_e_historico_sem_aprovar_ou_alterar_youtube(self):
+        previa = self.conferir()
+        resultado = self.conferir(previa["confirmacao"])
+        self.assertTrue(resultado["confirmado"])
+        registro = self.p.ler(intencoes.ARQUIVO)["short_1"]
+        self.assertEqual(registro["id"], "id-ficticio")
+        self.assertEqual(registro["tentativa"], "tentativa-ficticia")
+        self.assertEqual(registro["publicar_em_planejado"], self.registro["publicar_em"])
+        self.assertEqual(registro["publicar_em"], self.item["status"]["publishAt"])
+        self.assertEqual(self.p.status["youtube"]["shorts"][0]["id"], "id-ficticio")
+        self.assertEqual(self.p.estado, "pendente_revisao")
+        self.assertIsNone(self.p.status["versoes_shorts"]["1"]["aprovada"])
+        self.assertEqual(self.youtube.envios, [])
+        self.assertEqual(self.youtube.alteracoes, [])
+        self.conferir(previa["confirmacao"])
+        self.assertEqual(len(self.p.status["youtube"]["shorts"]), 1)
+
+    def test_recusa_canal_alterado_video_alheio_e_id_ausente(self):
+        for variacao in ("conectado", "alheio", "ausente", "incompleto"):
+            with self.subTest(variacao=variacao):
+                original = copy.deepcopy(self.item)
+                self.youtube.canal_remoto_id = "outro" if variacao == "conectado" else "canal-falso"
+                if variacao == "alheio":
+                    self.item["snippet"]["channelId"] = "outro"
+                elif variacao == "ausente":
+                    self.item = None
+                elif variacao == "incompleto":
+                    self.item.pop("status")
+                with self.assertRaises(m6.ErroPublicacao):
+                    self.conferir()
+                self.assertEqual(self.p.ler(intencoes.ARQUIVO)["short_1"], self.registro)
+                self.item = original
+
+    def test_confirmacao_antiga_nao_aplica_em_outra_agenda_versao_ou_tentativa(self):
+        for variacao in ("agenda", "versao", "tentativa", "cancelamento"):
+            with self.subTest(variacao=variacao):
+                previa = self.conferir()
+                if variacao == "agenda":
+                    self.item["status"]["publishAt"] = "2099-01-03T12:00:00Z"
+                elif variacao == "versao":
+                    self.p.p("shorts/corte_1.mp4").write_bytes(b"video novo")
+                elif variacao == "tentativa":
+                    self.registro["tentativa"] = "outra-tentativa"
+                    self.p.salvar(intencoes.ARQUIVO, {"short_1": self.registro})
+                else:
+                    self.p.salvar("cancelamento.json", {"pedido_em": "agora"})
+                with self.assertRaisesRegex(m6.ErroPublicacao, "mudou|nova|confer"):
+                    self.conferir(previa["confirmacao"])
+                self.assertNotIn("id", self.p.ler(intencoes.ARQUIVO)["short_1"])
+
+    def test_id_ja_associado_a_outro_projeto_e_recusado(self):
+        outro = self.projeto("outro")
+        outro.atualizar_status(youtube={"shorts": [{"id": "id-ficticio", "indice": 1}]})
+        with self.assertRaisesRegex(m6.ErroPublicacao, "associado|outro"):
+            self.conferir()
+
+    def test_indice_com_outro_id_nao_ganha_segundo_vinculo(self):
+        self.p.atualizar_status(youtube={"shorts": [{"id": "outro-id", "indice": 1}]})
+        with self.assertRaisesRegex(m6.ErroPublicacao, "outro|associado"):
+            self.conferir()
+
+    def test_sem_agenda_nao_recria_data_planejada(self):
+        self.item["status"].pop("publishAt")
+        previa = self.conferir()
+        self.conferir(previa["confirmacao"])
+        self.assertIsNone(self.p.status["youtube"]["shorts"][0]["publicar_em"])
+
+    def test_cancelamento_permanece_pendente_depois_de_descobrir_id(self):
+        self.p.salvar("cancelamento.json", {"pedido_em": "agora"})
+        previa = self.conferir()
+        self.conferir(previa["confirmacao"])
+        self.assertEqual(self.p.estado, "cancelamento_pendente")
+        self.assertTrue(self.p.ler("cancelamento.json"))
+        self.assertEqual(self.youtube.alteracoes, [])
+        m6.cancelar_agendamento(self.p, self.canal)
+        self.assertEqual(self.p.estado, "pendente_revisao")
+        self.assertEqual([a["id"] for a in self.youtube.alteracoes], ["id-ficticio"])
+
+    def test_outro_envio_desconhecido_continua_bloqueando_canal(self):
+        self.p.salvar(intencoes.ARQUIVO, {"short_1": self.registro,
+                                          "short_2": {**self.registro, "indice": 2}})
+        previa = self.conferir()
+        self.conferir(previa["confirmacao"])
+        self.assertEqual(self.p.estado, "publicacao_incerta")
+        with self.assertRaises(intencoes.ResultadoIncerto):
+            intencoes.verificar_canal(self.canal)
+
+    def test_queda_apos_id_duravel_exige_revisao_ao_recuperar(self):
+        previa = self.conferir()
+        atualizar = self.p.atualizar_status
+
+        def cair(**campos):
+            if campos.get("youtube"):
+                raise OSError("queda sintética antes do status")
+            return atualizar(**campos)
+
+        with patch.object(self.p, "atualizar_status", side_effect=cair):
+            with self.assertRaises(OSError):
+                self.conferir(previa["confirmacao"])
+        m6.recuperar_canal(self.canal)
+        self.assertEqual(self.p.status["youtube"]["shorts"][0]["id"], "id-ficticio")
+        self.assertEqual(self.p.estado, "pendente_revisao")
+        with self.assertRaises(m6.ErroPublicacao):
+            m6.publicar(self.p, self.canal)
+        self.assertEqual(self.youtube.envios, [])
+
+    def test_listagem_local_nao_usa_servico_nem_expoe_campos_arbitrarios(self):
+        self.p.salvar(intencoes.ARQUIVO, {"short_1": {**self.registro, "segredo": "nao-exibir"}})
+        with patch.object(m6, "servico", side_effect=AssertionError("listagem é local")):
+            lista = self.r.pendencias(self.p)
+        self.assertEqual(lista[0]["envio"], "short_1")
+        self.assertNotIn("nao-exibir", str(lista))
+
+    def test_comando_lista_consulta_e_confirma_com_dados_temporarios(self):
+        with patch.dict("os.environ", {"ESTEIRA_SEM_VENV": "1"}):
+            cli = runpy.run_path(str(Path(__file__).resolve().parents[1] / "esteira.py"))
+        from esteira.canal import Canal
+        from esteira import log
+
+        self.addCleanup(log._limpar_arquivos)
+        with patch.object(Canal, "carregar", return_value=self.canal):
+            def executar(*argumentos):
+                saida = io.StringIO()
+                with redirect_stdout(saida):
+                    codigo = cli["main"](["youtube", "reconciliar", "--canal", self.canal.id,
+                                          "--projeto", self.p.id, "--json", *argumentos])
+                self.assertEqual(codigo, 0, saida.getvalue())
+                return json.loads(saida.getvalue())
+
+            with patch.object(m6, "servico", side_effect=AssertionError("listagem é local")):
+                lista = executar()
+            self.assertEqual(lista[0]["envio"], "short_1")
+            previa = executar("--envio", "short_1", "--video-id", "id-ficticio")
+            resultado = executar("--envio", "short_1", "--video-id", "id-ficticio",
+                                 "--confirmar", previa["confirmacao"])
+            self.assertTrue(resultado["confirmado"])
+            self.assertEqual(self.youtube.envios, [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
