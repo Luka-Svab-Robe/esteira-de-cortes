@@ -1,0 +1,73 @@
+"""Registro local de intenção de envio, sem URLs de sessão ou credenciais."""
+from __future__ import annotations
+
+from uuid import uuid4
+
+from . import util
+from .trava_publicacao import ErroPublicacao
+
+ARQUIVO = "publicacao/intencoes.json"
+PENDENTES = ("enviando", "resultado_desconhecido")
+
+
+class ResultadoIncerto(ErroPublicacao):
+    pass
+
+
+class EnvioRecusado(ErroPublicacao):
+    """Resposta remota explícita de recusa, que permite tentar novamente depois."""
+
+
+def verificar(projeto):
+    if any(i.get("estado") in PENDENTES for i in (projeto.ler(ARQUIVO, {}) or {}).values()):
+        mensagem = ("Resultado de envio desconhecido. É necessário conferir o YouTube e reconciliar o ID "
+                    "antes de enviar novamente ou confirmar o cancelamento.")
+        projeto.definir_estado("publicacao_incerta", mensagem)
+        raise ResultadoIncerto(mensagem)
+
+
+def enviar(projeto, youtube, arquivo, corpo, rotulo, chave, versao, enviar_video):
+    intencoes = projeto.ler(ARQUIVO, {}) or {}
+    anterior = intencoes.get(chave, {})
+    verificar(projeto)
+    if anterior.get("estado") == "concluido":
+        if anterior.get("versao") != versao:
+            raise ErroPublicacao("Envio anterior de outra versão: cancele o agendamento antes de substituir.")
+        return anterior
+    if not arquivo.is_file() or arquivo.stat().st_size == 0:
+        raise ErroPublicacao(f"O arquivo de {rotulo} está ausente ou vazio.")
+    registro = {"tentativa": uuid4().hex, "estado": "enviando", "versao": versao,
+                "iniciado_em": util.agora_iso(), "publicar_em": corpo["status"].get("publishAt"),
+                "tipo": "video" if chave == "video" else "short",
+                "indice": int(chave.split("_")[-1]) if chave != "video" else None}
+    intencoes[chave] = registro
+    projeto.salvar(ARQUIVO, intencoes)
+    try:
+        video_id = enviar_video(youtube, arquivo, corpo, rotulo)
+    except EnvioRecusado:
+        registro["estado"] = "recusado"
+        projeto.salvar(ARQUIVO, intencoes)
+        raise
+    except Exception as exc:
+        # A falha pode ocorrer depois do aceite. Não persistir mensagem/URL de sessão.
+        registro["estado"] = "resultado_desconhecido"
+        projeto.salvar(ARQUIVO, intencoes)
+        raise ResultadoIncerto("Resultado de envio desconhecido; conferir o YouTube antes de tentar novamente.") from exc
+    registro.update(estado="concluido", id=video_id, concluido_em=util.agora_iso())
+    projeto.salvar(ARQUIVO, intencoes)
+    return registro
+
+
+def incorporar_ids(projeto, youtube_status):
+    """Recupera resultados duráveis mesmo se status.json não recebeu o ID antes da queda."""
+    intencoes = projeto.ler(ARQUIVO, {}) or {}
+    for i in intencoes.values():
+        if i.get("estado") != "concluido" or not i.get("id"):
+            continue
+        if i.get("tipo") == "video":
+            youtube_status.setdefault("video", {"id": i["id"], "publicar_em": i.get("publicar_em")})
+        elif not any(s.get("id") == i["id"] for s in youtube_status.get("shorts", [])):
+            youtube_status.setdefault("shorts", []).append({
+                "indice": i["indice"], "id": i["id"], "versao": i.get("versao"),
+                "publicar_em": i.get("publicar_em"), "url": f"https://youtube.com/shorts/{i['id']}"})
+    return youtube_status

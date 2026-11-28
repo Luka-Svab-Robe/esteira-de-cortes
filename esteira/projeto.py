@@ -19,6 +19,7 @@ ESTADOS = {
     "erro": "Erro na produção",
     "erro_publicacao": "Erro ao publicar",
     "cancelamento_pendente": "Cancelamento pendente no YouTube",
+    "publicacao_incerta": "Envio com resultado desconhecido — conferir YouTube",
     "descartado": "Descartado",
 }
 
@@ -139,7 +140,9 @@ class Projeto:
     def tem_envios_youtube(self) -> bool:
         """IDs ativos exigem cancelamento antes de substituir a versão local."""
         youtube = self.status.get("youtube") or {}
-        return bool((youtube.get("video") or {}).get("id")
+        intencoes = self.ler("publicacao/intencoes.json", {}) or {}
+        return bool(any(i.get("estado") in ("enviando", "resultado_desconhecido", "concluido") for i in intencoes.values())
+                    or (youtube.get("video") or {}).get("id")
                     or any(s.get("id") for s in youtube.get("shorts", [])))
 
     def definir_estado(self, estado: str, detalhe: str = "") -> None:

@@ -36,6 +36,14 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## B04 — Intenção de envio e resultado incerto
+
+Antes de enviar, grava-se intenção com identificador de tentativa, versão, índice e data. O ID retornado é salvo nesse registro antes do `status.json`. Se o status não for salvo, a retomada reutiliza o ID e a data original. Se a queda ocorrer antes de salvar o ID, `publicacao_incerta` impede reenvio cego e cancelamento falsamente concluído. Cancelamento incorpora IDs duráveis ainda ausentes do status e conserva as intenções no histórico.
+
+Recusas explícitas da API admitem nova tentativa; falha de transporte fica pendente. Não se guardam URLs de sessão, chaves ou mensagens de transporte no registro. A interface explica o bloqueio. Três testes novos passaram, simulando queda após aceite remoto, queda antes do status e cancelamento com ID desconhecido; oito testes de segurança seguem passando.
+
+Limitação deliberada: não há busca automática confiável do ID perdido nem comando de reconciliação nesta entrega. O caso permanece bloqueado para conferência assistida; não limpar a intenção para tentar de novo. Serialização local já existia no estado inicial e segue testada entre processos. A vigilância independente e o registro de consultas ainda serão ampliados.
+
 Infraestrutura dos testes de B04/B06: corrigida uma trava no próprio teste de queda de processo no Windows. Após `terminate()`, não se pode sinalizar o `Event` cujo semáforo o processo morto pode ter adquirido. As duas execuções presas foram encerradas; a suíte de segurança passou seus seis testes em nova execução, inclusive recuperação da trava abandonada.
 
 Revisar B02 e avançar nos contratos de B03/B04: versão aprovada, cancelamento persistente e envio com resultado incerto. Depois, revisar as entregas existentes de B05/B06 e seguir os demais itens dentro do orçamento disponível. Tarefas grandes permanecem parciais até cumprir os seus critérios; não confundir travas locais com reconciliação de upload após queda.

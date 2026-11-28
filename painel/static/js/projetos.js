@@ -37,7 +37,7 @@ export function situacao(p) {
 function etapaAberta(p, sit) {
   if (estado.abertos.has(p.id)) return estado.abertos.get(p.id);
   if (p.estado === "pendente_revisao" || p.estado === "reprovado") return "textos";
-  if (p.estado === "agendado" || p.estado === "erro_publicacao" || p.estado === "cancelamento_pendente" || p.cancelamento) return "publicar";
+  if (["agendado", "erro_publicacao", "cancelamento_pendente", "publicacao_incerta"].includes(p.estado) || p.cancelamento) return "publicar";
   return sit.atual;
 }
 
@@ -266,6 +266,10 @@ async function painelRevisao(p) {
 
 function painelPublicar(p, aoMudar) {
   const caixa = el("div", { class: "etapa-texto" });
+  if (p.estado === "publicacao_incerta") {
+    caixa.append(el("p", { class: "aviso erro", role: "alert", text: p.detalhe || "O resultado de um envio é desconhecido. Confira o YouTube antes de tentar publicar novamente." }));
+    return caixa;
+  }
   const marcados = edicoes(p).filter((s) => s.selecionado).length;
   // o canal dono desta live (não o escolhido no topo): os horários e o YouTube são dele
   const c = (estado.dados ? estado.dados.canais : []).find((x) => x.id === p.canal) || canal() || {};
