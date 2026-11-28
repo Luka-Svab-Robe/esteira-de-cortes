@@ -83,6 +83,12 @@ A revisão independente encontrou duas fronteiras que ainda escapavam do context
 
 Verificação: transporte HTTP simulado inspecionou os cabeçalhos efetivamente enviados pelo SDK, incluindo variação de maiúsculas em `Authorization`; nenhuma autorização global chegou ao transporte. O gerador falso recebeu a chave do dono e o FFmpeg falso recebeu as chaves vazias. Suíte conjunta: 128 testes passaram. Nenhum fornecedor real foi acionado. Isso cobre as conexões suportadas pela conta, não configurações arbitrárias de programas externos definidos pelo operador.
 
+### Revisão — atualização concorrente da automação
+
+Cada mudança no estado da automação agora coordena a leitura, alteração e gravação entre processos. Iniciar o worker de um canal não sobrescreve uma pausa ou pendência registrada ao mesmo tempo por outro. Uma trava ocupada aguarda por prazo limitado, e erro não é convertido em gravação sem proteção.
+
+Verificação: o teste com dois processos e uma leitura suspensa reproduziu a perda da pausa antes da correção e passou depois, preservando ambas as alterações. A suíte conjunta passou com 129 testes.
+
 ## B01 — Identidade da fonte
 
 O estado inicial já separa plataformas, IDs fortes e endereços canônicos de nomes livres. A regressão existente de IDs contraditórios do YouTube falhava: uma interseção com qualquer um dos IDs era suficiente para autorizar.

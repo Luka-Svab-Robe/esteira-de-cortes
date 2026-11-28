@@ -35,9 +35,22 @@ def _estado() -> dict:
 
 
 def _salvar_estado(canal_id: str, **dados) -> None:
-    estado = _estado()
-    estado[canal_id] = {**estado.get(canal_id, {}), **dados, "atualizado_em": util.agora_iso()}
-    util.salvar_json(PASTA_AUTOMACAO / "estado.json", estado)
+    from types import SimpleNamespace
+    from .trava_publicacao import CanalOcupado, trava_publicacao
+
+    PASTA_AUTOMACAO.mkdir(parents=True, exist_ok=True)
+    for tentativa in range(300):
+        try:
+            # A mesma coordenação de arquivo protege toda a leitura/alteração, inclusive entre processos.
+            with trava_publicacao(SimpleNamespace(pasta=PASTA_AUTOMACAO)):
+                estado = _estado()
+                estado[canal_id] = {**estado.get(canal_id, {}), **dados, "atualizado_em": util.agora_iso()}
+                util.salvar_json(PASTA_AUTOMACAO / "estado.json", estado)
+                return
+        except CanalOcupado as exc:
+            if tentativa == 299:
+                raise RuntimeError("O estado da automação está ocupado; tente novamente.") from exc
+            time.sleep(0.05)
 
 
 def _script(canal_id: str) -> Path:
