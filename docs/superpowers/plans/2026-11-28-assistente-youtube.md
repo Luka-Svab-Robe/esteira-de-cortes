@@ -12,7 +12,7 @@
 - [x] Expor situação, importação e verificação da conexão. Reutilizar OAuth local, corrigir concorrência da abertura e apresentar erros sem mensagens sensíveis. Só declarar verificação após confirmar canal e permissões necessárias.
 - [x] Implementar os quatro passos e integrar todos os pontos existentes de conexão. Reutilizar a API de horários; exigir confirmação do canal; manter revisão humana e projetos existentes.
 - [x] Atualizar guia de conexão com referências atuais. Google agora documenta modo Pessoal para uso próprio; Externo em Teste pode expirar em sete dias. Não repetir a afirmação antiga de que todo projeto não auditado só permite vídeo privado.
-- [ ] Testes sintéticos de backend e navegador, revisão de código, commits por evolução e disponibilização local para teste.
+- [x] Testes sintéticos de backend e navegador, revisão de código, commits por evolução e disponibilização local para teste.
 
 ## Verificação
 
@@ -37,3 +37,5 @@ Revisão independente parcial encontrou dois problemas: credencial salva de outr
 Após essas correções: 17 testes do assistente e 148 testes conjuntos passaram, além dos sete testes de navegador. A revisão independente foi interrompida por limite de uso; o restante foi conferido diretamente, incluindo isolamento por usuário, concorrência, retomada, renovação e ausência de chamadas de aprovação/publicação na interface.
 
 Interface final: preparação pessoal por link oficial (projeto e cliente em uma página), alternativa para projetos existentes/várias contas, importação sem armazenamento no navegador, confirmação no servidor, dias/horários e conclusão. Os pontos de entrada do topo, Conta e Agendados abrem o mesmo assistente. Teste de navegador confere 360/1280 px, arquivo incorreto, autorização em andamento, fechar/reabrir antes de confirmar, destino fixo e preservação dos horários durante atualização. Após ajustar o guia para o link pessoal, o teste foi executado novamente e passou; captura de 360 px inspecionada. Sintaxe JavaScript e `git diff --check` passaram.
+
+Concluído em 28/11/2026: 148 testes de unidade, 28 de cortes, 19 de plataforma e os sete roteiros de navegador passaram. Painel reiniciado somente após confirmar zero processos/projetos/conexões ocupados; `python esteira.py abrir-painel` disponibilizou `http://127.0.0.1:8765/`. Saúde, página, módulo do assistente e configuração do canal responderam HTTP 200. A página e o JavaScript servidos contêm o diálogo e o guia novos. Nenhuma autorização real foi iniciada nem vídeo aprovado/publicado neste trabalho.
