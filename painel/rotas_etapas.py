@@ -333,18 +333,51 @@ def _checar_short(s: dict, texto: dict, fonte: str, limites: dict) -> dict:
 @router.get("/api/projetos/{canal}/{pasta}/revisao")
 def revisao_automatica(canal: str, pasta: str):
     from esteira.cortes import orquestrador as orq
+    from esteira import revisao_humana, versoes_publicacao
 
     srv = _srv()
     p = srv._projeto(canal, pasta)
     resumo = srv._resumo_cortes(p)
-    cfg = orq.cfg_cortes(Canal.carregar(canal), p)
+    c = Canal.carregar(canal)
+    cfg = orq.cfg_cortes(c, p)
     limites = {"duracao_min": float(cfg.get("duracao_min", 20))}
     dados_fonte = p.status.get("fonte") or {}
     fonte = dados_fonte.get("nome", "") if dados_fonte.get("tipo") == "autorizado" else ""  # canal próprio não precisa de crédito
     shorts = [_checar_short(s, s, fonte, limites) for s in resumo["shorts"]]
+    versoes = versoes_publicacao.descrever(p, c)
+    for s in shorts:
+        humana = revisao_humana.situacao(p, s["indice"], versoes.get(str(s["indice"])))
+        s.update(revisao_humana=humana, versao=versoes.get(str(s["indice"])))
+        if humana["estado"] == "nao_registrada":
+            s["itens"].append({"nivel": "aviso", "texto": "Conferência humana ainda não registrada. A checagem técnica não avalia contexto, direitos ou fidelidade do gancho."})
+        elif humana["estado"] != "conferido":
+            s["itens"].append({"nivel": "erro", "texto": f"Conferência humana: {humana['estado']}. Registre uma nova conferência após as correções."})
+        s["nivel"] = "erro" if any(i["nivel"] == "erro" for i in s["itens"]) else "aviso" if any(i["nivel"] == "aviso" for i in s["itens"]) else "ok"
     return {"shorts": shorts, "desatualizado": bool(p.status.get("edicao_desatualizada")),
+            "criterios": revisao_humana.CRITERIOS, "versao_previa": versao_previa(p),
+            "editavel": not tem_publicacao_ativa(p) and not _ocupado(p.id),
             "nivel": "erro" if any(s["nivel"] == "erro" for s in shorts) else
                      "aviso" if any(s["nivel"] == "aviso" for s in shorts) else "ok"}
+
+
+@router.put("/api/projetos/{canal}/{pasta}/shorts/{indice}/revisao-humana")
+def salvar_revisao_humana(canal: str, pasta: str, indice: int, corpo: dict = Body(...)):
+    from esteira import revisao_humana
+
+    srv = _srv()
+    p = srv._projeto(canal, pasta)
+    c = srv._canal_cortes(canal)
+    try:
+        with trava_publicacao(c):
+            if _ocupado(p.id):
+                _erro(409, "Aguarde a edição terminar antes de conferir esta versão.")
+            revisao = revisao_humana.registrar(p, c, indice, corpo.get("itens"), corpo.get("motivo", ""),
+                versao_previa=corpo.get("versao_previa"), revisor=(sessao.USUARIO.get() or {}).get("id"))
+            return {"revisao": revisao, "versao_previa": versao_previa(p)}
+    except ErroPublicacao as exc:
+        _erro(409, str(exc))
+    except (TypeError, ValueError) as exc:
+        _erro(400, str(exc))
 
 
 # ------------------------------------------------------------------ modelos visuais (templates)

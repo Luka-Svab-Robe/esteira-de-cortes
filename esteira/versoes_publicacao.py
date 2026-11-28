@@ -16,6 +16,7 @@ def versao_previa(projeto):
                            "shorts": projeto.ler("shorts/shorts.json", []),
                            "edicoes_pendentes": projeto.status.get("edicoes_pendentes"),
                            "cortes": projeto.ler("analise/cortes.json", []),
+                           "revisao_humana": projeto.ler("revisao_humana.json", {}),
                            "opcoes": projeto.status.get("opcoes"), "desatualizada": projeto.status.get("edicao_desatualizada")})
 
 
@@ -54,6 +55,9 @@ def sincronizar(projeto, canal, *, aprovar=False) -> dict:
             if s.get("selecionado") and (not arquivo.is_file() or arquivo.stat().st_size == 0):
                 raise ErroPublicacao(f"O arquivo do Short {s['indice']} está ausente ou vazio. Refaça o vídeo antes de aprovar.")
     atuais = descrever(projeto, canal)
+    if aprovar:
+        from .revisao_humana import exigir_conferencias
+        exigir_conferencias(projeto, atuais)
     anteriores = projeto.status.get("versoes_shorts", {})
     registros = {n: {"editada": versao, "aprovada": versao if aprovar else
                     (anteriores.get(n, {}).get("aprovada") if anteriores.get(n, {}).get("editada") == versao else None)}
@@ -84,6 +88,8 @@ def validar(projeto, canal) -> dict:
     if projeto.estado not in ("aprovado", "erro_publicacao", "publicando", "agendado"):
         raise ErroPublicacao("Os Shorts precisam de aprovação no painel antes do envio.")
     atuais = descrever(projeto, canal)
+    from .revisao_humana import exigir_conferencias
+    exigir_conferencias(projeto, atuais)
     aprovadas = projeto.status.get("versoes_shorts", {})
     if not aprovadas:
         raise ErroPublicacao("Este projeto não tem versão aprovada dos Shorts. Revise e aprove novamente no painel.")

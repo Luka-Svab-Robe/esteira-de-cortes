@@ -7,6 +7,7 @@ import { seletorModelo } from "./lives.js";
 import { painelLegenda } from "./legenda.js";
 import { painelMomentos } from "./momentos.js";
 import { painelReconciliacao } from "./reconciliacao.js";
+import { formularioConferencia } from "./revisao_humana.js";
 import { atualizarBarra, barraProgresso } from "./progresso.js";
 import { atualizarPrevia, edicoes, limparRascunho, limparTextosEnviados, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
 
@@ -76,7 +77,7 @@ export function renderProjetos() {
     let card = lista.querySelector(`[data-projeto="${CSS.escape(p.id)}"]`);
     const assinatura = JSON.stringify({ ...p, progresso: null, atualizado_em: null,
       shorts: p.shorts.map((s) => ({ ...s, refazendo: false })) });
-    const emUso = card && (card.contains(document.activeElement) || temRascunho(p) || card.querySelector(".momentos-painel[data-sujo], .legenda-painel[data-sujo], .editor[data-sujo]"));
+    const emUso = card && (card.contains(document.activeElement) || temRascunho(p) || card.querySelector(".momentos-painel[data-sujo], .legenda-painel[data-sujo], .editor[data-sujo], .conferencia-humana[data-sujo]"));
     if (!card || (assinaturas.get(p.id) !== assinatura && !emUso)) {
       const novo = cardProjeto(p);
       if (card) card.replaceWith(novo); else lista.append(novo);
@@ -191,7 +192,7 @@ async function abrirEtapa(painel, p, etapa) {
   else if (etapa === "legenda") conteudo = painelLegenda(p, aoMudar);
   else if (etapa === "textos") conteudo = painelTextos(p,
     ["pendente_revisao", "reprovado", "erro_publicacao"].includes(p.estado) && !p.cancelamento && !p.shorts.some((s) => s.youtube?.id), aoMudar);
-  else if (etapa === "revisao") conteudo = await painelRevisao(p);
+  else if (etapa === "revisao") conteudo = await painelRevisao(p, aoMudar);
   else conteudo = await painelPublicar(p, aoMudar);
   if (painel.pedido !== pedido) return;
   painel.replaceChildren(conteudo);
@@ -259,17 +260,19 @@ function painelEditar(p, editavel, aoMudar) {
     el("div", { class: "acoes" }, botao));
 }
 
-async function painelRevisao(p) {
+async function painelRevisao(p, aoMudar) {
   if (!p.shorts.length) return el("p", { class: "pequeno", text: "A revisão automática roda quando os Shorts ficarem prontos." });
   let r;
   try { r = await api(`${projetoUrl(p)}/revisao`); } catch (e) { return el("div", { class: "aviso erro", text: e.message }); }
-  const resumo = { ok: "✓ Tudo certo para publicar.", aviso: "Dá para publicar, mas veja os avisos.", erro: "Corrija os itens em vermelho antes de publicar." };
+  p.versao_previa = r.versao_previa || p.versao_previa;
+  const resumo = { ok: "Verificações técnicas concluídas. Confira o vídeo antes de aprovar.", aviso: "Há avisos para conferir antes de aprovar.", erro: "Corrija os itens em vermelho antes de publicar." };
   return el("div", { class: "revisao" },
     el("p", { class: `resumo-revisao ${r.nivel}`, text: resumo[r.nivel] }),
     r.desatualizado ? el("div", { class: "aviso", text: "Os momentos mudaram depois da edição: os vídeos ainda são os antigos." }) : null,
     el("div", { class: "lista-revisao" }, r.shorts.map((s) => el("div", { class: `item-revisao ${s.nivel}` },
       el("strong", { text: `Short ${s.indice}` }),
-      el("ul", {}, s.itens.map((i) => el("li", { class: i.nivel, text: i.texto })))))));
+      el("ul", {}, s.itens.map((i) => el("li", { class: i.nivel, text: i.texto }))),
+      r.criterios ? formularioConferencia(p, s, r, aoMudar) : null))));
 }
 
 async function painelPublicar(p, aoMudar) {
