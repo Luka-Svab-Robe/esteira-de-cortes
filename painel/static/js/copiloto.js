@@ -39,9 +39,11 @@ export function botaoIA(campo, contexto, aplicar, rotulo = "✨ IA sugere") {
 }
 
 /* campo com rótulo + botão da IA ao lado */
+let numeroCampo = 0;
 export function campoComIA(rotulo, entrada, campo, contexto, dica = "") {
+  if (!entrada.id) entrada.id = `campo-ia-${++numeroCampo}`;
   return el("div", { class: "campo-ia" },
-    el("div", { class: "campo-ia-topo" }, el("span", { text: rotulo }),
+    el("div", { class: "campo-ia-topo" }, el("label", { for: entrada.id, text: rotulo }),
       botaoIA(campo, () => ({ ...contexto(), atual: entrada.value }), (s) => {
         entrada.value = s;
         entrada.dispatchEvent(new Event("input", { bubbles: true }));

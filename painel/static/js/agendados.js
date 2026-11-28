@@ -91,7 +91,7 @@ export async function renderAgendados(forcar = false) {
       (s) => linha(s, { data: quando(s.quando), pill: el("span", { class: "pill agendado", text: "Agendado" }),
         acoes: [botaoYoutube(s), botaoRetirar(s)] })),
     secao("Na fila de envio", d.fila,
-      "Nenhum Short esperando. Os prontos sobem sozinhos quando o YouTube libera o limite de envios do dia.",
+      "Nenhum Short esperando. Para retomar um envio que falhou, abra a live no Painel.",
       (s) => linha(s, { data: s.previsto ? `previsto ${quando(s.previsto)}` : "na fila",
         pill: el("span", { class: "pill aprovado", text: "Esperando envio", title: s.espera || "" }),
         acoes: s.espera ? [el("span", { class: "pequeno espera", text: s.espera })] : [] })),

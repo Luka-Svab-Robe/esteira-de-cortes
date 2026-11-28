@@ -81,7 +81,7 @@ def _url(projeto: Projeto, relativo: str | None) -> str | None:
     arquivo = projeto.p(relativo)
     if not arquivo.exists():
         return None
-    return f"/arquivos/{projeto.id}/{relativo}?v={int(arquivo.stat().st_mtime)}"
+    return f"/arquivos/{projeto.id}/{relativo}?v={arquivo.stat().st_mtime_ns}"
 
 
 # ------------------------------------------------------------------ páginas

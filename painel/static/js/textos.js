@@ -1,14 +1,33 @@
 /* Etapa "Textos": cada Short com vídeo, título, descrição e tags (com ✨ IA), "publicar este" e o editor
-   para refazer o vídeo (gancho, ± segundos, música e modelo visual). Rascunhos ficam em memória até salvar. */
+   para refazer o vídeo. Textos em edição persistem nesta aba do navegador, separados por usuário/projeto. */
 import { IDIOMAS, MODELOS, api, avisar, comCarregando, dataCurta, el, nomeMusica, postar, projetoUrl } from "./base.js";
 import { campoComIA } from "./copiloto.js";
-import { canal, estado } from "./estado.js";
+import { estado } from "./estado.js";
 
 export function rascunho(p, s) {
-  if (!estado.rascunhos.has(p.id)) estado.rascunhos.set(p.id, {});
-  const doProjeto = estado.rascunhos.get(p.id);
-  if (!doProjeto[s.indice]) doProjeto[s.indice] = { titulo: s.titulo, descricao: s.descricao, tags: [...(s.tags || [])], selecionado: s.selecionado };
-  return doProjeto[s.indice];
+  if (!estado.rascunhos.has(p.id)) {
+    try {
+      const salvo = JSON.parse(sessionStorage.getItem(chaveRascunho(p)) || "null");
+      if (salvo && typeof salvo === "object" && Object.keys(salvo).length) estado.rascunhos.set(p.id, salvo);
+    } catch (_) { /* memória continua disponível quando o armazenamento está indisponível */ }
+  }
+  return estado.rascunhos.get(p.id)?.[s.indice] || valoresTexto(s);
+}
+const valoresTexto = (s) => ({ titulo: s.titulo || "", descricao: s.descricao || "", tags: [...(s.tags || [])], selecionado: s.selecionado !== false });
+const chaveRascunho = (p) => `esteira:rascunho:${estado.sessao?.usuario?.id || "local"}:${p.id}`;
+
+export function limparRascunho(p) {
+  estado.rascunhos.delete(p.id);
+  try { sessionStorage.removeItem(chaveRascunho(p)); } catch (_) { /* sem armazenamento */ }
+}
+
+function guardarRascunho(p, s, r) {
+  const doProjeto = estado.rascunhos.get(p.id) || {};
+  if (JSON.stringify(r) === JSON.stringify(valoresTexto(s))) delete doProjeto[s.indice];
+  else doProjeto[s.indice] = r;
+  if (!Object.keys(doProjeto).length) return limparRascunho(p);
+  estado.rascunhos.set(p.id, doProjeto);
+  try { sessionStorage.setItem(chaveRascunho(p), JSON.stringify(doProjeto)); } catch (_) { /* mantém em memória */ }
 }
 export const temRascunho = (p) => estado.rascunhos.has(p.id) && Object.keys(estado.rascunhos.get(p.id)).length > 0;
 
@@ -18,7 +37,7 @@ export function edicoes(p) {
 
 export async function salvarTextos(p) {
   await api(`${projetoUrl(p)}/metadados`, { method: "PUT", body: JSON.stringify({ shorts: edicoes(p) }) });
-  estado.rascunhos.delete(p.id);
+  limparRascunho(p);
 }
 
 export const sobreposicaoRefazendo = () =>
@@ -36,7 +55,6 @@ export function painelTextos(p, editavel, aoMudar) {
 }
 
 function cardShort(p, s, editavel, aoMudar) {
-  const yt = s.youtube || {};
   const r = rascunho(p, s);
   const fig = el("figure", { class: `short ${r.selecionado ? "" : "fora"}`, "data-indice": s.indice });
   const tela = el("div", { class: "tela" }, el("video", { src: s.video ? `${s.video}#t=1` : "", controls: true, preload: "metadata", playsinline: true }));
@@ -45,14 +63,14 @@ function cardShort(p, s, editavel, aoMudar) {
   const legenda = el("figcaption");
   const contexto = () => ({ canal: p.canal, projeto: p.id.split("/")[1], indice: s.indice, gancho: s.gancho, titulo: r.titulo });
   if (editavel) {
-    const titulo = el("textarea", { rows: 2, maxlength: 100, value: r.titulo, oninput: (ev) => (r.titulo = ev.target.value) });
-    const descricao = el("textarea", { rows: 4, value: r.descricao, oninput: (ev) => (r.descricao = ev.target.value) });
+    const titulo = el("textarea", { rows: 2, maxlength: 100, value: r.titulo, oninput: (ev) => { r.titulo = ev.target.value; guardarRascunho(p, s, r); } });
+    const descricao = el("textarea", { rows: 4, value: r.descricao, oninput: (ev) => { r.descricao = ev.target.value; guardarRascunho(p, s, r); } });
     const tags = el("input", { type: "text", value: r.tags.join(", "),
-      oninput: (ev) => (r.tags = ev.target.value.split(",").map((t) => t.trim()).filter(Boolean)) });
+      oninput: (ev) => { r.tags = ev.target.value.split(",").map((t) => t.trim()).filter(Boolean); guardarRascunho(p, s, r); } });
     legenda.append(
       campoComIA("Título", titulo, "titulo", contexto),
       el("label", { class: "marcar" },
-        el("input", { type: "checkbox", checked: r.selecionado, onchange: (ev) => { r.selecionado = ev.target.checked; fig.classList.toggle("fora", !r.selecionado); } }),
+        el("input", { type: "checkbox", checked: r.selecionado, onchange: (ev) => { r.selecionado = ev.target.checked; guardarRascunho(p, s, r); fig.classList.toggle("fora", !r.selecionado); } }),
         "Publicar este"),
       el("details", { class: "mais-textos" }, el("summary", { text: "Descrição e tags" }),
         campoComIA("Descrição", descricao, "descricao", contexto),
@@ -60,6 +78,15 @@ function cardShort(p, s, editavel, aoMudar) {
   } else {
     legenda.append(el("div", { class: "titulo-fixo", text: s.titulo }));
   }
+  legenda.append(metaShort(s));
+  fig.append(legenda);
+  atualizarAvisos(fig, s);
+  if (editavel) fig.append(editorVideo(p, s, fig, aoMudar));
+  return fig;
+}
+
+function metaShort(s) {
+  const yt = s.youtube || {};
   const meta = el("div", { class: "meta" }, el("span", { class: "etiqueta", text: s.duracao ? `${Math.round(s.duracao)} s` : "" }));
   if (s.trilha) meta.append(el("span", { class: "etiqueta", text: s.trilha === "nenhuma" ? "sem música" : `♫ ${nomeMusica(s.trilha)}` }));
   const modelo = MODELOS.find((m) => m.id === s.modelo);
@@ -68,16 +95,26 @@ function cardShort(p, s, editavel, aoMudar) {
   if (s.legenda_editada) meta.append(el("span", { class: "etiqueta ok", text: "✎ legenda ajustada" }));
   if (yt.publicar_em) meta.append(el("span", { class: "quando", text: `Sai ${dataCurta(yt.publicar_em)}` }));
   if (yt.url) meta.append(el("a", { href: yt.url, target: "_blank", rel: "noopener", text: "Ver no YouTube" }));
-  legenda.append(meta);
-  if (s.erro_refazer) legenda.append(el("div", { class: "aviso erro", text: `Não deu para refazer: ${s.erro_refazer}` }));
-  if (s.versao_anterior) legenda.append(el("div", { class: "aviso", role: "status", text: "Você está vendo a versão anterior. A edição solicitada ainda não foi concluída." }));
-  fig.append(legenda);
-  if (editavel) fig.append(editorVideo(p, s, fig, aoMudar));
-  return fig;
+  return meta;
+}
+
+function atualizarAvisos(fig, s) {
+  fig.querySelectorAll(".erro-refazer, .versao-anterior").forEach((no) => no.remove());
+  const legenda = fig.querySelector("figcaption");
+  if (s.erro_refazer) legenda.append(el("div", { class: "aviso erro erro-refazer", role: "alert", text: `Não deu para refazer: ${s.erro_refazer}` }));
+  if (s.versao_anterior) legenda.append(el("div", { class: "aviso versao-anterior", role: "status", text: "Você está vendo a versão anterior. A edição solicitada ainda não foi concluída." }));
+}
+
+export function atualizarPrevia(fig, s) {
+  const video = fig.querySelector("video");
+  const src = s.video ? `${s.video}#t=1` : "";
+  if (video && video.getAttribute("src") !== src) video.setAttribute("src", src);
+  fig.querySelector(".meta")?.replaceWith(metaShort(s));
+  atualizarAvisos(fig, s);
 }
 
 function editorVideo(p, s, fig, aoMudar) {
-  const c = canal() || {};
+  const c = (estado.dados?.canais || []).find((c) => c.id === p.canal) || {};
   const gancho = el("input", { type: "text", maxlength: 80, value: s.gancho || "" });
   const ajusteIni = el("input", { type: "number", step: "0.5", value: "0", "aria-label": "Ajuste do começo em segundos" });
   const ajusteFim = el("input", { type: "number", step: "0.5", value: "0", "aria-label": "Ajuste do fim em segundos" });

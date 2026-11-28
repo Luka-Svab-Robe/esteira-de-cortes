@@ -36,6 +36,14 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## B07 — Rascunhos, prévia e recuperação
+
+Abrir Textos ou consultar seleção não cria mais rascunho. Edições de título/descrição/tags/seleção persistem em `sessionStorage`, por usuário/projeto/Short, e sobrevivem à recarga na mesma aba. Salvar/aprovar/descartar limpa esse rascunho. A prévia, duração e erros atualizam sem reconstruir os campos em uso; URLs usam a precisão completa da data do arquivo. Músicas vêm do canal do projeto e os rótulos com IA se associam aos campos.
+
+Falhas de publicação voltam a aparecer na fila de trabalho com retomada. Em envio parcial, o painel oferece cancelamento antes de editar; retomar não aprova uma versão nova. A agenda não promete repetição automática quando ela pode estar desativada.
+
+Verificação: teste DOM em Chromium com dados sintéticos passou: abertura sem estado sujo, preservação após recarga, atualização de vídeo/erro/duração com foco no texto, biblioteca do canal correto, rótulos acessíveis e botão visível em 360 e 1280 px. O teste anterior de erros permanece passando. Limitação: valores ainda não enviados do formulário de gancho/tempo/música e rascunhos de legenda/momentos precisam de tratamento adicional; não se declara B07 inteiro concluído.
+
 ## B06 — Recursos e instalação
 
 As correções iniciais de SQLite, logs e retorno do instalador foram verificadas: os dez testes de recursos/instalação passam. A suíte original de cortes passa 28/28 e a de plataforma, 17/17 no Windows atual, sem exceção de limpeza. Além disso, o arquivo de upload agora é fechado explicitamente em sucesso e falha; um teste mantém referência ao objeto de mídia e confere fechamento e remoção imediata do arquivo no Windows (as duas variantes falharam antes da correção).

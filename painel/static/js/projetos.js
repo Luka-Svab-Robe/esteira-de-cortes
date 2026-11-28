@@ -7,7 +7,7 @@ import { seletorModelo } from "./lives.js";
 import { painelLegenda } from "./legenda.js";
 import { painelMomentos } from "./momentos.js";
 import { atualizarBarra, barraProgresso } from "./progresso.js";
-import { edicoes, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
+import { atualizarPrevia, edicoes, limparRascunho, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
 
 export const ETAPAS = [
   { id: "baixar", nome: "Baixar", icone: "⬇" }, { id: "momentos", nome: "Momentos", icone: "◎" },
@@ -16,7 +16,7 @@ export const ETAPAS = [
   { id: "revisao", nome: "Revisão", icone: "✓" }, { id: "publicar", nome: "Publicar", icone: "▶" },
 ];
 const EDITAVEIS = ["aguardando_etapa", "pendente_revisao", "reprovado", "erro"];
-const APROVADOS = ["aprovado", "publicando", "erro_publicacao", "agendado"];  // a gestão fica na aba Agendados
+const APROVADOS = ["aprovado", "publicando", "agendado"];  // falhas também aparecem na fila de trabalho
 const assinaturas = new Map();
 let recarregar = () => {};
 export function quandoPrecisarRecarregar(fn) { recarregar = fn; }
@@ -125,6 +125,7 @@ function atualizarAoVivo(card, p) {
   for (const s of p.shorts) {
     const tela = card.querySelector(`.short[data-indice="${s.indice}"] .tela`);
     if (!tela) continue;
+    atualizarPrevia(tela.closest(".short"), s);
     const atual = tela.querySelector(".refazendo");
     if (s.refazendo && !atual) tela.append(sobreposicaoRefazendo());
     if (!s.refazendo && atual) atual.remove();
@@ -183,7 +184,8 @@ async function abrirEtapa(painel, p, etapa) {
   else if (etapa === "momentos") conteudo = await painelMomentos(p, aoMudar);
   else if (etapa === "editar") conteudo = painelEditar(p, editavel, aoMudar);
   else if (etapa === "legenda") conteudo = painelLegenda(p, aoMudar);
-  else if (etapa === "textos") conteudo = painelTextos(p, ["pendente_revisao", "reprovado", "erro_publicacao"].includes(p.estado), aoMudar);
+  else if (etapa === "textos") conteudo = painelTextos(p,
+    ["pendente_revisao", "reprovado", "erro_publicacao"].includes(p.estado) && !p.cancelamento && !p.shorts.some((s) => s.youtube?.id), aoMudar);
   else if (etapa === "revisao") conteudo = await painelRevisao(p);
   else conteudo = painelPublicar(p, aoMudar);
   painel.replaceChildren(conteudo);
@@ -274,6 +276,10 @@ function painelPublicar(p, aoMudar) {
   // o canal dono desta live (não o escolhido no topo): os horários e o YouTube são dele
   const c = (estado.dados ? estado.dados.canais : []).find((x) => x.id === p.canal) || canal() || {};
   const semYoutube = !(c.youtube && c.youtube.conectado);
+  if (p.estado === "erro_publicacao" && p.shorts.some((s) => s.youtube?.id)) {
+    caixa.append(el("p", { class: "aviso", text: "Parte dos Shorts já foi enviada. Você pode retomar os restantes ou cancelar os envios para editar a seleção e os textos." }),
+      botaoCancelar(p, aoMudar));
+  }
   if (p.estado === "agendado" || p.estado === "cancelamento_pendente" || p.cancelamento) {
     if (p.cancelamento || p.estado === "cancelamento_pendente") {
       caixa.append(el("p", { class: "aviso", role: "status", text: "Cancelamento solicitado. Ainda falta confirmar que todos os envios ficaram privados no YouTube." }));
@@ -283,13 +289,7 @@ function painelPublicar(p, aoMudar) {
       el("ul", { class: "lista agenda" }, p.shorts.filter((s) => s.youtube && s.youtube.publicar_em).map((s) =>
         el("li", {}, el("span", { class: "data", text: new Date(s.youtube.publicar_em).toLocaleString("pt-BR") }),
           el("span", { class: "titulo" }, s.youtube.url ? el("a", { href: s.youtube.url, target: "_blank", rel: "noopener", text: s.titulo }) : s.titulo)))));
-    const cancelar = el("button", { class: "botao perigo", type: "button", text: p.cancelamento ? "Concluir cancelamento" : "Tirar da agenda" });
-    cancelar.addEventListener("click", async () => {
-      if (!(await confirmar("Tirar estes Shorts da agenda?", { ok: "Tirar da agenda", perigo: true, detalhe: "Eles ficam privados no YouTube (nada é apagado)." }))) return;
-      try { const r = await postar(`${projetoUrl(p)}/cancelar`); avisar(r.pendente ? r.mensagem : `${(r.privados || []).length} Short(s) tirados da agenda.`, r.pendente ? "aviso" : "ok"); aoMudar(); }
-      catch (e) { avisar(e.message, "erro"); }
-    });
-    caixa.append(el("div", { class: "acoes" }, cancelar));
+    caixa.append(el("div", { class: "acoes" }, botaoCancelar(p, aoMudar)));
     return caixa;
   }
   if (!["pendente_revisao", "reprovado", "erro_publicacao"].includes(p.estado)) {
@@ -310,8 +310,8 @@ function painelPublicar(p, aoMudar) {
     if (!(await confirmar(`Agendar ${marcados} Short(s) no YouTube?`, { ok: "Agendar" }))) return;
     await comCarregando(aprovar, "Enviando…", async () => {
       try {
-        if (p.estado === "erro_publicacao") { await salvarTextos(p); await postar(`${projetoUrl(p)}/publicar`); }
-        else { await postar(`${projetoUrl(p)}/aprovar`, { shorts: edicoes(p) }); estado.rascunhos.delete(p.id); }
+        if (p.estado === "erro_publicacao" && !temRascunho(p)) { await postar(`${projetoUrl(p)}/publicar`); }
+        else { await postar(`${projetoUrl(p)}/aprovar`, { shorts: edicoes(p) }); limparRascunho(p); }
         avisar("Enviando ao YouTube…", "ok");
         aoMudar("publicar");
       } catch (e) { avisar(e.message, "erro"); }
@@ -321,11 +321,26 @@ function painelPublicar(p, aoMudar) {
   return caixa;
 }
 
+function botaoCancelar(p, aoMudar) {
+  const botao = el("button", { class: "botao perigo", type: "button", text: p.cancelamento ? "Concluir cancelamento" : "Tirar da agenda" });
+  botao.addEventListener("click", async () => {
+    if (!(await confirmar("Tirar estes Shorts da agenda?", { ok: "Tirar da agenda", perigo: true, detalhe: "Eles ficam privados no YouTube (nada é apagado)." }))) return;
+    await comCarregando(botao, "Solicitando…", async () => {
+      try {
+        const r = await postar(`${projetoUrl(p)}/cancelar`);
+        avisar(r.pendente ? r.mensagem : `${(r.privados || []).length} Short(s) tirados da agenda.`, r.pendente ? "aviso" : "ok");
+        aoMudar();
+      } catch (e) { avisar(e.message, "erro"); }
+    });
+  });
+  return botao;
+}
+
 async function descartar(p) {
   if (!(await confirmar("Descartar os cortes desta live?", { ok: "Descartar", perigo: true, detalhe: "Eles somem da lista e não serão publicados. A live pode ser cortada de novo depois." }))) return;
   try {
     await postar(`${projetoUrl(p)}/descartar`);
-    estado.rascunhos.delete(p.id);
+    limparRascunho(p);
     avisar("Cortes descartados.");
     recarregar(true);
   } catch (e) { avisar(e.message, "erro"); }

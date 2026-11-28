@@ -72,10 +72,10 @@ def _motivo_da_espera(p: Projeto) -> str:
         return "enviando ao YouTube agora"
     detalhe = str(p.status.get("detalhe_estado") or "")
     if "limite de envios" in detalhe or "quotaExceeded" in detalhe or "cota" in detalhe:
-        return "o YouTube limita os envios por dia; sobe sozinho quando liberar"
+        return "o YouTube limita os envios por dia; retome o envio quando liberar"
     if "renovar o acesso" in detalhe or "Unable to find the server" in detalhe or "HTTPSConnectionPool" in detalhe:
-        return "a internet caiu no envio; a esteira tenta de novo de hora em hora"
-    return f"o envio falhou ({detalhe[:120]}); a esteira tenta de novo" if detalhe else "na fila de envio"
+        return "a conexão falhou; confira o erro e retome pelo Painel"
+    return f"o envio falhou ({detalhe[:120]}); retome pelo Painel" if detalhe else "na fila de envio"
 
 
 def _shorts_do_projeto(p: Projeto, agora: dt.datetime) -> tuple[list[dict], list[dict]]:
