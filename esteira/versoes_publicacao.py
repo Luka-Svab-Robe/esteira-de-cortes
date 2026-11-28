@@ -8,6 +8,7 @@ from .trava_publicacao import ErroPublicacao
 
 def descrever(projeto, canal, meta=None) -> dict:
     meta = meta if meta is not None else (projeto.ler("metadados.json", {}) or {})
+    resultados = {int(r["indice"]): r for r in (projeto.ler("shorts/shorts.json", []) or [])}
     saida = {}
     for short in meta.get("shorts", []):
         indice = str(int(short["indice"]))
@@ -18,6 +19,8 @@ def descrever(projeto, canal, meta=None) -> dict:
             "arquivo": util.hash_arquivo(arquivo) if arquivo.is_file() else None,
             "titulo": titulo, "descricao": descricao, "tags": tags, "categoria": meta.get("categoria", 24),
             "selecionado": bool(short.get("selecionado")), "inicio": short.get("inicio"), "fim": short.get("fim"),
+            "editorial": resultados.get(int(indice), {}).get("editorial"),
+            "versao_anterior": bool(resultados.get(int(indice), {}).get("versao_anterior")),
         })
     return saida
 
@@ -26,6 +29,9 @@ def sincronizar(projeto, canal, *, aprovar=False) -> dict:
     if aprovar:
         resultados = {int(r["indice"]): r for r in (projeto.ler("shorts/shorts.json", []) or [])}
         for s in (projeto.ler("metadados.json", {}) or {}).get("shorts", []):
+            pendencias = (resultados.get(int(s["indice"]), {}).get("editorial") or {}).get("pendencias", [])
+            if s.get("selecionado") and pendencias:
+                raise ErroPublicacao(f"Short {s['indice']}: resolva as pendências editoriais antes de aprovar: {' '.join(pendencias)}")
             if s.get("selecionado") and (projeto.status.get("edicao_desatualizada") or
                                           resultados.get(int(s["indice"]), {}).get("versao_anterior")):
                 raise ErroPublicacao(f"Short {s['indice']}: a edição solicitada não terminou; a prévia ainda é da versão anterior.")

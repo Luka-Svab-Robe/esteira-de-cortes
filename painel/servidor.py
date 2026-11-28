@@ -311,6 +311,7 @@ def _resumo_cortes(p: Projeto) -> dict:
                        "traduzida_de": s.get("legenda_traduzida_de"), "modelo": s.get("modelo") or "padrao",
                        "legenda_editada": bool(s.get("legenda_editada")),
                        "versao_anterior": bool(s.get("versao_anterior")),
+                       "editorial": s.get("editorial"),
                        "titulo": t.get("titulo", s.get("titulo", "")), "descricao": t.get("descricao", ""),
                        "tags": t.get("tags", []), "selecionado": t.get("selecionado", True),
                        "youtube": no_yt.get(n), "refazendo": refazendo, "erro_refazer": erro_refazer})

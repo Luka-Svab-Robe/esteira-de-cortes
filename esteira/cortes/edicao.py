@@ -377,6 +377,52 @@ def concluir_video(temporario: Path, saida: Path, duracao: float) -> None:
     temporario.replace(saida)
 
 
+def preparar_editorial(canal, corte, cfg, palavras, idioma_fala, editada, filtro_legenda):
+    textos = {k: corte.get(k, "") for k in ("gancho", "titulo", "descricao")}
+    legenda, traduzida_de = palavras, (editada or {}).get("traduzida_de")
+    destino = str(cfg.get("idioma_legenda", "pt"))
+    necessaria = bool(cfg.get("traduzir", True) and traducao.precisa_traduzir(idioma_fala, destino))
+    estado = {"idioma_detectado": idioma_fala, "idioma_destino": destino,
+              "traducao_pedida": bool(cfg.get("traduzir", True)), "traducao_necessaria": necessaria,
+              "traducao_legenda": "dispensada", "traducao_textos": "manual" if not corte.get("automatico") else "dispensada",
+              "legenda_aplicada": bool(palavras and filtro_legenda), "pendencias": []}
+    if necessaria:
+        contexto = f"canal de {canal.nicho}"
+        estado["traducao_legenda"] = "concluida" if traduzida_de else "pendente"
+        if palavras and editada is None:
+            try:
+                em_pt = traducao.palavras_traduzidas(palavras, idioma_fala, contexto)
+            except Exception:
+                em_pt = None
+            if em_pt:
+                legenda, traduzida_de = em_pt, idioma_fala
+                estado["traducao_legenda"] = "concluida"
+        if estado["traducao_legenda"] == "pendente":
+            estado["pendencias"].append("A tradução da legenda ainda não foi concluída.")
+        if corte.get("automatico"):
+            chaves = [k for k, v in textos.items() if v]
+            try:
+                novos = traducao.traduzir([textos[k] for k in chaves], idioma_fala, contexto)
+                if novos is None or len(novos) != len(chaves):
+                    individuais = [traducao.traduzir([textos[k]], idioma_fala, contexto) for k in chaves]
+                    novos = [r[0] for r in individuais] if all(r and len(r) == 1 for r in individuais) else None
+            except Exception:
+                novos = None
+            if novos is not None and len(novos) == len(chaves) and all(isinstance(v, str) and v.strip() for v in novos):
+                textos.update(zip(chaves, novos))
+                textos["gancho"] = " ".join(textos["gancho"].split()[:7]).rstrip(",.;:")
+                textos["titulo"] = util.limitar(textos["titulo"], 80, "")
+                estado["traducao_textos"] = "concluida"
+            else:
+                estado["traducao_textos"] = "pendente"
+                estado["pendencias"].append("A tradução automática do gancho/título/descrição está pendente.")
+    if not palavras:
+        estado["pendencias"].append("Nenhuma palavra da fala foi transcrita para a legenda.")
+    if not filtro_legenda:
+        estado["pendencias"].append("O filtro de legendas está indisponível; a legenda não foi aplicada.")
+    return legenda, traduzida_de, textos, estado
+
+
 def renderizar(projeto: Projeto, canal: Canal, corte: dict, fonte_video: Path, credito: str, idioma: str | None,
                nav: Navegador) -> dict:
     from .orquestrador import cfg_cortes  # import tardio: o orquestrador importa este módulo
@@ -411,31 +457,14 @@ def renderizar(projeto: Projeto, canal: Canal, corte: dict, fonte_video: Path, c
         projeto.salvar(f"cortes/corte_{n}_palavras.json", palavras)
     info = ffmpeg.info_midia(bruto)
     tema = templates.tema_canal(canal)
-    textos = {"gancho": corte.get("gancho", ""), "titulo": corte.get("titulo", ""), "descricao": corte.get("descricao", "")}
-    legenda, traduzida_de = palavras, (editada or {}).get("traduzida_de")
-    destino = str(cfg.get("idioma_legenda", "pt"))
-    if cfg.get("traduzir", True) and traducao.precisa_traduzir(idioma_fala, destino):
-        contexto = f"canal de {canal.nicho}"
-        nome = traducao.nome_idioma(idioma_fala)
-        if palavras and editada is None:
-            em_pt = traducao.palavras_traduzidas(palavras, idioma_fala, contexto)
-            if em_pt:
-                legenda, traduzida_de = em_pt, idioma_fala
-                projeto.salvar(f"cortes/corte_{n}_palavras_pt.json", em_pt)
-                log.info(f"Corte {n}: fala em {nome} — legenda traduzida para o português")
-            else:
-                log.aviso(f"Corte {n}: fala em {nome} e nenhum tradutor respondeu (configure uma IA no .env ou "
-                          "instale um modelo no Ollama); legenda no idioma original.")
-        if corte.get("automatico"):  # textos tirados da fala (sem IA): gancho, título e descrição em português
-            chaves = [k for k in ("gancho", "titulo", "descricao") if textos[k]]
-            novos = traducao.traduzir([textos[k] for k in chaves], idioma_fala, contexto)
-            if novos is None:  # pacote falhou: tenta um por um
-                novos = [(traducao.traduzir([textos[k]], idioma_fala, contexto) or [textos[k]])[0] for k in chaves]
-            for k, v in zip(chaves, novos):
-                textos[k] = v
-            if textos["gancho"]:
-                textos["gancho"] = " ".join(textos["gancho"].split()[:7]).rstrip(",.;:")
-            textos["titulo"] = util.limitar(textos["titulo"], 80, "")
+    filtro_legenda = ffmpeg.tem_filtro("subtitles")
+    legenda, traduzida_de, textos, editorial = preparar_editorial(
+        canal, corte, cfg, palavras, idioma_fala, editada, filtro_legenda)
+    if traduzida_de:
+        projeto.salvar(f"cortes/corte_{n}_palavras_pt.json", legenda)
+    for pendencia in editorial["pendencias"]:
+        log.aviso(f"Corte {n}: {pendencia}")
+    projeto.salvar(f"cortes/corte_{n}_editorial.json", {**editorial, "renderizacao": "pendente"})
     projeto.salvar(f"cortes/corte_{n}_legenda.json", {"palavras": legenda, "idioma": idioma_fala,
                                                      "traduzida_de": traduzida_de, "inicio": corte["inicio"],
                                                      "fim": corte["fim"], "editada": editada is not None})
@@ -475,7 +504,7 @@ def renderizar(projeto: Projeto, canal: Canal, corte: dict, fonte_video: Path, c
     _audio(bruto, audio, canal, projeto, duracao, float(cfg.get("musica_volume_db", -20)), trilha, n,
            efeitos.voz(cfg))
     grafo = cadeia + "[c0][1:v]overlay=0:0[c1];"
-    if ffmpeg.tem_filtro("subtitles") and legenda:
+    if filtro_legenda and legenda:
         fontes = os.path.relpath(PASTA_FONTES, pasta_shorts).replace("\\", "/") if any(PASTA_FONTES.glob("*.ttf")) else ""
         grafo += f"[c1]subtitles=corte_{n}.ass" + (f":fontsdir={fontes}" if fontes else "") + "[c2];"
     else:
@@ -489,17 +518,22 @@ def renderizar(projeto: Projeto, canal: Canal, corte: dict, fonte_video: Path, c
                   "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", nova_saida.name],
                  cwd=pasta_shorts, descricao=f"Renderização do corte {n}")
         concluir_video(nova_saida, saida, duracao)
+    except Exception:
+        projeto.salvar(f"cortes/corte_{n}_editorial.json", {**editorial, "renderizacao": "erro"})
+        raise
     finally:
         nova_saida.unlink(missing_ok=True)
     for temporario in (html, titulo_png, audio, bruto):
         Path(temporario).unlink(missing_ok=True)
+    editorial["renderizacao"] = "concluida"
+    projeto.salvar(f"cortes/corte_{n}_editorial.json", editorial)
     return {"indice": n, "arquivo": f"shorts/{saida.name}", "inicio": corte["inicio"], "duracao": duracao,
             "blocos": [], "gancho": gancho, "titulo": textos["titulo"],
             "descricao": textos["descricao"], "tags": corte.get("tags", []), "motivo": corte.get("motivo", ""),
             "enquadramento": enquadramento, "palavras": len(palavras), "idioma_fala": idioma_fala,
             "trilha": trilha.name if trilha else "nenhuma", "legenda_traduzida_de": traduzida_de,
             "legenda_editada": editada is not None, "layout": layout, "zooms": len(zooms),
-            "modelo": modelo_do_corte(cfg, corte) if layout == "moldura" else None}
+            "modelo": modelo_do_corte(cfg, corte) if layout == "moldura" else None, "editorial": editorial}
 
 
 def _decidir_layout(pedido: str, bruto: Path, pasta_tmp: Path, n: int) -> tuple[str, camera.Facecam | None]:

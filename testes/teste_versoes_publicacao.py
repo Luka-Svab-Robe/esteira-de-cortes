@@ -85,6 +85,12 @@ class VersoesPublicacao(AmbientePublicacao):
         with self.assertRaisesRegex(m6.ErroPublicacao, "anterior|edição"):
             self.aprovar(p)
 
+    def test_traducao_pendente_bloqueia_aprovacao(self):
+        p = self.projeto()
+        p.salvar("shorts/shorts.json", [{"indice": 1, "editorial": {"pendencias": ["Tradução pendente"]}}])
+        with self.assertRaisesRegex(m6.ErroPublicacao, "Tradução pendente"):
+            self.aprovar(p)
+
     def test_simulacao_com_cancelamento_nao_chama_youtube(self):
         p = self.projeto()
         p.salvar("cancelamento.json", {"pedido_em": "teste"})

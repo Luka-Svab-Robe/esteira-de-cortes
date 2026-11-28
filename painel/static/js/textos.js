@@ -99,10 +99,11 @@ function metaShort(s) {
 }
 
 function atualizarAvisos(fig, s) {
-  fig.querySelectorAll(".erro-refazer, .versao-anterior").forEach((no) => no.remove());
+  fig.querySelectorAll(".erro-refazer, .versao-anterior, .pendencia-editorial").forEach((no) => no.remove());
   const legenda = fig.querySelector("figcaption");
   if (s.erro_refazer) legenda.append(el("div", { class: "aviso erro erro-refazer", role: "alert", text: `Não deu para refazer: ${s.erro_refazer}` }));
   if (s.versao_anterior) legenda.append(el("div", { class: "aviso versao-anterior", role: "status", text: "Você está vendo a versão anterior. A edição solicitada ainda não foi concluída." }));
+  for (const pendencia of s.editorial?.pendencias || []) legenda.append(el("div", { class: "aviso erro pendencia-editorial", role: "alert", text: pendencia }));
 }
 
 export function atualizarPrevia(fig, s) {

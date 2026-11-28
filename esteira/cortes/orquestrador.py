@@ -614,6 +614,8 @@ def _fixar_textos(projeto: Projeto, cortes: list[dict], resultados: list[dict]) 
     for corte in cortes:
         r = por_indice.get(int(corte.get("indice", 0)))
         if r:
+            if (r.get("editorial") or {}).get("traducao_textos") == "pendente":
+                continue  # manter os originais e a marca automática para repetir a tradução
             corte.update({"gancho": r.get("gancho", corte.get("gancho", "")), "titulo": r.get("titulo", corte.get("titulo", "")),
                           "descricao": r.get("descricao", corte.get("descricao", "")), "automatico": False})
     projeto.salvar("analise/cortes.json", cortes)
@@ -765,6 +767,7 @@ def _editar(projeto: Projeto, canal: Canal) -> list[dict]:
             resultado = salvo.get("resultado") or {}
             arquivo = projeto.p("shorts", f"corte_{corte['indice']}.mp4")
             if (salvo.get("chave") == _chave_edicao(projeto, canal, corte, video)
+                    and not (resultado.get("editorial") or {}).get("pendencias")
                     and salvo.get("saida") == _assinatura_arquivo(arquivo)):
                 log.info(f"Short {n}: reaproveitando edição concluída")
             else:

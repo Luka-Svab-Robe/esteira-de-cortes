@@ -267,6 +267,12 @@ def _checar_short(s: dict, texto: dict, fonte: str, limites: dict) -> dict:
     duracao = float(s.get("duracao") or 0)
     if not s.get("video"):
         item("erro", "O vídeo deste Short não foi gerado.")
+    editorial = s.get("editorial")
+    if editorial is None:
+        item("aviso", "Este vídeo antigo ainda não tem registro de verificação de legenda/tradução.")
+    else:
+        for pendencia in editorial.get("pendencias", []):
+            item("erro", pendencia)
     if duracao > 180:
         item("erro", f"Tem {duracao:.0f} s: o YouTube só aceita Shorts de até 3 minutos.")
     elif duracao < limites["duracao_min"] - 3:

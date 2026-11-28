@@ -36,6 +36,12 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## B08 — Pendências editoriais persistentes (primeiro incremento)
+
+Cada edição nova registra idioma detectado/destino, tradução pedida/necessária, resultado da tradução de legenda e textos, disponibilidade/aplicação da legenda, pendências e conclusão da renderização. Falha de tradução deixa aviso persistente no Short e bloqueia aprovação. Texto automático que não foi traduzido conserva os originais e a marca automática para poder repetir a tradução; cache de edição não pula um resultado com pendência. Ausência de palavras/filtro de legendas também aparece como pendência.
+
+Verificação: quatro testes de estados com tradutores falsos e teste de bloqueio na aprovação. Resultados antigos sem registro editorial recebem aviso de ausência de verificação; não se inventa uma checagem retroativa. Limitações: não houve piloto audiovisual, avaliação bilíngue, aferição de fidelidade ou direitos; arquivo renderizado continua sem equivaler a qualidade editorial aprovada. Checklist humano e amostras autorizadas seguem pendentes.
+
 ## B07 — Rascunhos, prévia e recuperação
 
 Abrir Textos ou consultar seleção não cria mais rascunho. Edições de título/descrição/tags/seleção persistem em `sessionStorage`, por usuário/projeto/Short, e sobrevivem à recarga na mesma aba. Salvar/aprovar/descartar limpa esse rascunho. A prévia, duração e erros atualizam sem reconstruir os campos em uso; URLs usam a precisão completa da data do arquivo. Músicas vêm do canal do projeto e os rótulos com IA se associam aos campos.
