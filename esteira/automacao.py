@@ -257,33 +257,36 @@ def status() -> dict:
 # ------------------------------------------------------------------ worker
 class Trava:
     def __init__(self, canal: Canal, validade_horas: float = 6):
-        self.caminho = canal.pasta / ".worker.lock"
-        self.validade = validade_horas * 3600
+        from .trava_publicacao import trava_publicacao
 
-    def _ativa(self) -> bool:
-        if not self.caminho.exists():
-            return False
-        if time.time() - self.caminho.stat().st_mtime > self.validade:
-            return False
-        try:
-            pid = int(self.caminho.read_text().strip() or 0)
-        except ValueError:
-            return False
-        if os.name != "nt" and pid:
-            try:
-                os.kill(pid, 0)
-            except OSError:
-                return False
-        return True
+        self.caminho = canal.pasta / ".worker.lock"
+        # validade_horas é aceito por compatibilidade; idade não prova que um worker morreu.
+        # A trava permanente nunca é removida. A marca separada serve ao inventário de espaço.
+        self._trava = trava_publicacao(canal, nome_arquivo=".worker.execucao.lock", reentrante=False)
 
     def __enter__(self):
-        if self._ativa():
-            raise RuntimeError("Já existe um worker rodando para este canal.")
-        self.caminho.write_text(str(os.getpid()))
+        from .trava_publicacao import CanalOcupado
+
+        try:
+            self._trava.__enter__()
+        except CanalOcupado:
+            raise RuntimeError("Já existe um worker rodando para este canal.") from None
+        try:
+            self.caminho.write_text(str(os.getpid()))
+        except BaseException:
+            self._trava.__exit__(*sys.exc_info())
+            raise
         return self
 
     def __exit__(self, *exc):
-        self.caminho.unlink(missing_ok=True)
+        try:
+            self.caminho.unlink(missing_ok=True)
+        except OSError:
+            if not exc[0]:
+                raise
+            log.aviso("Não consegui remover a marca do worker; confira o canal antes de limpar intermediários.")
+        finally:
+            self._trava.__exit__(*exc)
 
 
 def executar_worker(canal_id: str, quantidade: int | None = None) -> list:

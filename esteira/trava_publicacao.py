@@ -54,9 +54,9 @@ def _liberar_arquivo(arquivo):
 
 
 @contextmanager
-def trava_publicacao(canal):
+def trava_publicacao(canal, *, nome_arquivo=".publicacao.lock", reentrante=True):
     """Recusa imediatamente outra operação no canal; admite chamadas na mesma thread."""
-    caminho = Path(canal.pasta).resolve() / ".publicacao.lock"
+    caminho = Path(canal.pasta).resolve() / nome_arquivo
     chave = os.path.normcase(str(caminho))
     with _registro_lock:
         trava = _registro.setdefault(chave, threading.RLock())
@@ -67,6 +67,8 @@ def trava_publicacao(canal):
         if ativas is None:
             ativas = _locais.ativas = set()
         if chave in ativas:
+            if not reentrante:
+                raise CanalOcupado(_OCUPADO)
             yield
             return
         try:
