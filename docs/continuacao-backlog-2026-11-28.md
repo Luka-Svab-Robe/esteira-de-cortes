@@ -1,0 +1,22 @@
+# Continuação do backlog — recuperação e vigia
+
+Referência: [backlog aprovado](backlog-melhorias.md), principalmente B03/B04, e [execução anterior](execucao-backlog.md). Base desta continuação: `200d4cd`, árvore limpa. Execução na árvore solicitada pelo usuário; commits por evolução e testes locais simples.
+
+## Plano desta continuação
+
+1. Oferecer reconciliação assistida de envio incerto: listar pendências locais, consultar ID informado e exigir confirmação da tentativa e do retrato consultado. Validar canal remoto, evitar ID atribuído a outro envio e conservar histórico. Confirmar somente registra o resultado local; não aprova, envia ou altera o vídeo no YouTube. Resultado resolvido volta para revisão, ou mantém cancelamento pendente.
+2. Expor vigia independente do painel por comando e agendamento opcional. Pausar produção não pausa a consulta dos agendados. Registrar falhas e conservar a última consulta válida. Testar agendamento com subprocessos substituídos, sem instalar tarefa real.
+3. Avançar outras pendências do backlog conforme capacidade, registrando escopo e evidências antes de cada commit.
+
+## Verificação e limites
+
+- Dados temporários e YouTube falso; nenhum canal, conta, credencial ou agendamento real será alterado nos testes.
+- Testes de regressão falham antes da implementação e passam depois. Reexecutar as suítes locais afetadas.
+- Conferir falha de consulta, canal incorreto, confirmação antiga, queda durante persistência, cancelamento pendente e concorrência.
+- Reconciliação não comprova igualdade audiovisual pela API; exige conferência humana do vídeo e da versão. Não haverá botão para simplesmente apagar uma intenção e tentar novo upload.
+- Revisão independente ao final dos incrementos; correções relevantes terão testes próprios.
+
+## Registro
+
+- Preparação: diagnóstico rápido sem falhas obrigatórias. Avisos opcionais de voz, IA, bancos de mídia e conexão YouTube conservados. Nenhuma instalação ou chamada paga.
+- Decisão: manter a árvore e a branch atuais, conforme pedido de continuar e commitar o trabalho existente; não criar worktree.
