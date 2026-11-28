@@ -400,6 +400,11 @@ input[type="email"], input[type="password"] {
 .etapa-painel { margin-top: 12px; padding: 14px; border-radius: 14px; background: rgba(8, 2, 18, .45); border: 1px solid var(--borda); animation: surgir .25s ease; }
 @keyframes surgir { from { opacity: 0; transform: translateY(6px); } }
 .etapa-texto p { margin: 0 0 8px; }
+.recuperacao-envio, .form-reconciliacao, .conferencia-remota { display: grid; gap: 12px; min-width: 0; }
+.recuperacao-envio a { overflow-wrap: anywhere; }
+.form-reconciliacao { margin: 12px 0; }
+.form-reconciliacao .campo, .form-reconciliacao input[type="text"], .form-reconciliacao select { min-width: 0; width: 100%; }
+.recuperacao-envio button, .form-reconciliacao select, .form-reconciliacao input[type="text"], .conferencia-remota .marcar { min-height: 44px; }
 .dica-etapa { background: rgba(255, 210, 63, .08); border-color: rgba(255, 210, 63, .35); color: #ffe9a8; }
 .acoes.rodape { justify-content: flex-end; }
 

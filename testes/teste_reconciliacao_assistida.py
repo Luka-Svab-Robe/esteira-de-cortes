@@ -191,6 +191,60 @@ class ReconciliacaoAssistida(AmbientePublicacao):
             self.assertTrue(resultado["confirmado"])
             self.assertEqual(self.youtube.envios, [])
 
+    def api(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from types import SimpleNamespace
+        from painel import rotas_reconciliacao
+
+        srv = SimpleNamespace(_projeto=lambda *a: self.p, _canal_cortes=lambda *a: self.canal)
+        p = patch.object(rotas_reconciliacao, "_srv", return_value=srv)
+        p.start()
+        self.addCleanup(p.stop)
+        app = FastAPI()
+        app.include_router(rotas_reconciliacao.router)
+        self.api_srv = srv
+        return TestClient(app), rotas_reconciliacao
+
+    def test_api_exige_conferencia_humana_para_associar(self):
+        api, _ = self.api()
+        url = f"/api/projetos/{self.p.id}/reconciliacao"
+        self.assertEqual(api.get(url).json()[0]["envio"], "short_1")
+        pedido = {"envio": "short_1", "video_id": "id-ficticio"}
+        previa = api.post(url, json=pedido)
+        self.assertEqual(previa.status_code, 200)
+        pedido["confirmacao"] = previa.json()["confirmacao"]
+        self.assertEqual(api.post(url, json=pedido).status_code, 400)
+        self.assertNotIn("id", self.p.ler(intencoes.ARQUIVO)["short_1"])
+        resultado = api.post(url, json={**pedido, "conteudo_conferido": True})
+        self.assertEqual(resultado.status_code, 200)
+        self.assertTrue(resultado.json()["confirmado"])
+        self.assertEqual(self.p.estado, "pendente_revisao")
+
+    def test_api_nao_consulta_projeto_de_outro_dono_e_nao_expoe_erro_remoto(self):
+        from fastapi import HTTPException
+
+        api, _ = self.api()
+        url = f"/api/projetos/{self.p.id}/reconciliacao"
+        with patch.object(self.api_srv, "_projeto", side_effect=HTTPException(404, "Projeto não encontrado")), \
+             patch.object(m6, "servico", side_effect=AssertionError("sem acesso ao projeto")):
+            self.assertEqual(api.get(url).status_code, 404)
+            self.assertEqual(api.post(url, json={"envio": "short_1", "video_id": "id-ficticio"}).status_code, 404)
+        with patch.object(m6, "servico", side_effect=RuntimeError("token-ficticio-privado")):
+            resultado = api.post(url, json={"envio": "short_1", "video_id": "id-ficticio"})
+        self.assertEqual(resultado.status_code, 502)
+        self.assertNotIn("token-ficticio-privado", resultado.text)
+
+    def test_api_recusa_confirmacao_antiga_sem_mudar_estado(self):
+        api, _ = self.api()
+        url = f"/api/projetos/{self.p.id}/reconciliacao"
+        pedido = {"envio": "short_1", "video_id": "id-ficticio"}
+        previa = api.post(url, json=pedido).json()
+        self.item["snippet"]["title"] = "Título alterado no YouTube"
+        resultado = api.post(url, json={**pedido, "confirmacao": previa["confirmacao"], "conteudo_conferido": True})
+        self.assertEqual(resultado.status_code, 409)
+        self.assertEqual(self.p.estado, "publicacao_incerta")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

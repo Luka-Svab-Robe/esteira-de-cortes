@@ -28,7 +28,7 @@ from esteira import log, orquestrador, util, youtube_conexao
 from esteira.canal import Canal
 from esteira.config import PASTA_PAINEL, PASTA_PROJETOS, env, env_bool, env_int
 from esteira.projeto import ESTADOS, Projeto
-from painel import contas, progresso, rotas_agenda, rotas_conta, rotas_etapas, rotas_legenda, rotas_youtube, sessao
+from painel import contas, progresso, rotas_agenda, rotas_conta, rotas_etapas, rotas_legenda, rotas_reconciliacao, rotas_youtube, sessao
 
 ESTATICOS = PASTA_PAINEL / "static"
 app = FastAPI(title="Esteira de Cortes", docs_url=None, redoc_url=None, openapi_url=None)
@@ -43,6 +43,7 @@ app.include_router(rotas_conta.router)
 app.include_router(rotas_etapas.router)
 app.include_router(rotas_legenda.router)
 app.include_router(rotas_youtube.router)
+app.include_router(rotas_reconciliacao.router)
 
 
 class _EstaticoComCache(StaticFiles):

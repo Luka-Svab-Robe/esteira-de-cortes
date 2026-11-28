@@ -4,6 +4,8 @@ Quando uma queda acontece depois de o YouTube receber o vídeo, o ID pode não c
 
 O operador executa os comandos; a pessoa responsável confere o conteúdo no YouTube Studio e confirma qual vídeo corresponde à tentativa. Associar o ID não aprova conteúdo nem publica, cancela ou altera o vídeo remoto.
 
+No painel, abra a etapa **Publicar** do projeto com envio desconhecido. Em **Encontrar o resultado do envio**, escolha o Short e cole o link ou ID encontrado no YouTube Studio. Use **Consultar vídeo encontrado**, abra o vídeo, confira o conteúdo completo e marque a declaração de correspondência. **Associar vídeo encontrado** registra o resultado. O formulário também aparece no cancelamento pendente, para permitir localizar o envio antes de concluir sua retirada da agenda. Trocar ID/Short exige outra consulta; um erro conserva o que foi digitado e recebe foco de teclado. O canal usado é o do projeto.
+
 1. Listar as pendências locais, sem acessar o YouTube:
 
    `python esteira.py youtube reconciliar --canal C --projeto P`

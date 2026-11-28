@@ -6,6 +6,7 @@ import { ESTADOS_TRABALHANDO, canal, estado, guardarPreferencia } from "./estado
 import { seletorModelo } from "./lives.js";
 import { painelLegenda } from "./legenda.js";
 import { painelMomentos } from "./momentos.js";
+import { painelReconciliacao } from "./reconciliacao.js";
 import { atualizarBarra, barraProgresso } from "./progresso.js";
 import { atualizarPrevia, edicoes, limparRascunho, limparTextosEnviados, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
 
@@ -191,7 +192,7 @@ async function abrirEtapa(painel, p, etapa) {
   else if (etapa === "textos") conteudo = painelTextos(p,
     ["pendente_revisao", "reprovado", "erro_publicacao"].includes(p.estado) && !p.cancelamento && !p.shorts.some((s) => s.youtube?.id), aoMudar);
   else if (etapa === "revisao") conteudo = await painelRevisao(p);
-  else conteudo = painelPublicar(p, aoMudar);
+  else conteudo = await painelPublicar(p, aoMudar);
   if (painel.pedido !== pedido) return;
   painel.replaceChildren(conteudo);
 }
@@ -271,10 +272,11 @@ async function painelRevisao(p) {
       el("ul", {}, s.itens.map((i) => el("li", { class: i.nivel, text: i.texto })))))));
 }
 
-function painelPublicar(p, aoMudar) {
+async function painelPublicar(p, aoMudar) {
   const caixa = el("div", { class: "etapa-texto" });
   if (p.estado === "publicacao_incerta") {
     caixa.append(el("p", { class: "aviso erro", role: "alert", text: p.detalhe || "O resultado de um envio é desconhecido. Confira o YouTube antes de tentar publicar novamente." }));
+    caixa.append(await painelReconciliacao(p, aoMudar), botaoCancelar(p, aoMudar));
     return caixa;
   }
   const marcados = edicoes(p).filter((s) => s.selecionado).length;
@@ -289,6 +291,7 @@ function painelPublicar(p, aoMudar) {
     if (p.cancelamento || p.estado === "cancelamento_pendente") {
       caixa.append(el("p", { class: "aviso", role: "status", text: "Cancelamento solicitado. Ainda falta confirmar que todos os envios ficaram privados no YouTube." }));
       if (p.detalhe) caixa.append(el("p", { class: "pequeno", text: p.detalhe }));
+      caixa.append(await painelReconciliacao(p, aoMudar));
     }
     caixa.append(el("p", { text: p.cancelamento ? "Envios conhecidos aguardando confirmação do cancelamento:" : "✓ Os Shorts estão na agenda do YouTube." }),
       el("ul", { class: "lista agenda" }, p.shorts.filter((s) => s.youtube && s.youtube.publicar_em).map((s) =>
