@@ -12,6 +12,7 @@ import sqlite3
 import sys
 import tempfile
 import traceback
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -106,7 +107,7 @@ def senha_sessao_e_conexoes_cifradas():
     contas.encerrar_sessao(token)
     assert contas.usuario_da_sessao(token) is None
     contas.salvar_conexoes(u["id"], {"ANTHROPIC_API_KEY": "sk-ant-segredo-1234"})
-    with sqlite3.connect(contas.BANCO) as banco:
+    with closing(sqlite3.connect(contas.BANCO)) as banco, banco:
         bruto = banco.execute("SELECT valor FROM conexoes WHERE chave='ANTHROPIC_API_KEY'").fetchone()[0]
     assert "segredo" not in bruto, "a chave foi gravada sem cifrar"
     mascarada = next(c for c in contas.conexoes_mascaradas(u["id"]) if c["chave"] == "ANTHROPIC_API_KEY")
@@ -491,6 +492,8 @@ def primeiro_acesso_escolhe_com_ou_sem_senha():
 
 
 def main() -> int:
+    from esteira import log
+    log.preparar_console()
     falhas = 0
     for func in TESTES:
         try:

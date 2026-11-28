@@ -737,6 +737,8 @@ def _rotas_de_fontes_recusam_pedidos_errados(servidor) -> None:
 
 
 def main() -> int:
+    from esteira import log
+    log.preparar_console()
     falhas = 0
     for func in TESTES:
         try:
