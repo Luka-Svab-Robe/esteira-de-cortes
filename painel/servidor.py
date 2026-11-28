@@ -28,7 +28,7 @@ from esteira import log, orquestrador, util
 from esteira.canal import Canal
 from esteira.config import PASTA_PAINEL, PASTA_PROJETOS, env, env_bool, env_int
 from esteira.projeto import ESTADOS, Projeto
-from painel import contas, progresso, rotas_agenda, rotas_conta, rotas_etapas, rotas_legenda, sessao
+from painel import contas, progresso, rotas_agenda, rotas_conta, rotas_etapas, rotas_legenda, rotas_youtube, sessao
 
 ESTATICOS = PASTA_PAINEL / "static"
 app = FastAPI(title="Esteira de Cortes", docs_url=None, redoc_url=None, openapi_url=None)
@@ -42,6 +42,7 @@ app.include_router(rotas_agenda.router)
 app.include_router(rotas_conta.router)
 app.include_router(rotas_etapas.router)
 app.include_router(rotas_legenda.router)
+app.include_router(rotas_youtube.router)
 
 
 class _EstaticoComCache(StaticFiles):
@@ -62,6 +63,7 @@ if _PASTA_FONTES.exists():
     app.mount("/fontes", _EstaticoComCache(directory=str(_PASTA_FONTES)), name="fontes")
 _trabalhos: dict[str, threading.Thread] = {}
 _conexoes: dict[str, dict] = {}  # canal -> {"em_andamento": bool, "erro": str}
+_trava_conexoes = threading.RLock()
 _NOME_SEGURO = re.compile(r"[\w\-]+")
 _TESTES = env_bool("PAINEL_MOSTRAR_TESTES")  # só para testes internos (canais começando com "_")
 
@@ -903,24 +905,40 @@ def conectar_youtube(canal: str):
     from esteira.modulos import m6_publicacao
 
     c = _canal_cortes(canal)
-    if not m6_publicacao.caminho_segredo().exists():
-        raise HTTPException(409, {"mensagem": "Falta o arquivo credenciais/client_secret.json (veja credenciais/LEIA-ME.md)."})
-    if _conexoes.get(canal, {}).get("em_andamento"):
-        return {"ok": True, "em_andamento": True}
+    if not m6_publicacao.caminho_segredo(c).is_file():
+        raise HTTPException(409, {"mensagem": "Prepare o acesso no primeiro passo do assistente e selecione o arquivo do Google."})
+    from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
+    from painel.youtube_config import erro_conexao
+
+    try:
+        with trava_publicacao(c), _trava_conexoes:
+            if _conexoes.get(canal, {}).get("em_andamento"):
+                return {"ok": True, "em_andamento": True}
+            _conexoes[canal] = {"em_andamento": True, "erro": "", "url": "", "verificado_em": ""}
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from None
     nome_navegador = f"esteira-{canal}"
     webbrowser.register(nome_navegador, None, _CapturaLink(canal))
 
     def fluxo():
-        _conexoes[canal] = {"em_andamento": True, "erro": "", "url": ""}
         try:
-            info = m6_publicacao.autenticar(c, abrir_navegador=True, navegador=nome_navegador, tempo_limite=900)
-            info_yt = util.ler_json(c.pasta_credenciais / "canal_youtube.json", {}) or {}
-            _conexoes[canal] = {"em_andamento": False, "erro": "", "url": "", "nome": info.get("titulo", ""),
-                                "handle": info_yt.get("handle", "")}
+            with trava_publicacao(c):
+                info = m6_publicacao.autenticar(c, abrir_navegador=True, navegador=nome_navegador, tempo_limite=900)
+                if not info.get("id"):
+                    raise ValueError("Canal ausente")
+                with _trava_conexoes:
+                    _conexoes[canal] = {"em_andamento": False, "erro": "", "url": "", "nome": info.get("titulo", ""),
+                                        "handle": info.get("handle", ""), "verificado_em": util.agora_iso()}
         except Exception as exc:
-            _conexoes[canal] = {"em_andamento": False, "erro": str(exc)[:300], "url": ""}
+            with _trava_conexoes:
+                _conexoes[canal] = {"em_andamento": False, "erro": erro_conexao(exc), "url": "", "verificado_em": ""}
 
-    threading.Thread(target=fluxo, daemon=True, name=f"youtube-{canal}").start()
+    try:
+        threading.Thread(target=fluxo, daemon=True, name=f"youtube-{canal}").start()
+    except Exception:
+        with _trava_conexoes:
+            _conexoes[canal] = {"em_andamento": False, "erro": "Não consegui iniciar a conexão. Tente novamente.", "url": ""}
+        raise HTTPException(503, {"mensagem": "Não consegui iniciar a conexão. Tente novamente."}) from None
     return {"ok": True, "em_andamento": True}
 
 

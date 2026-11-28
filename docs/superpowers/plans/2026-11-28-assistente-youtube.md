@@ -8,8 +8,8 @@
 
 ## Entregas
 
-- [ ] Validar e guardar configuração do Google por canal; aceitar apenas cliente desktop com endereços oficiais e retorno local. Limitar tamanho, não devolver conteúdo/segredos e proteger alterações durante outra operação.
-- [ ] Expor situação, importação e verificação da conexão. Reutilizar OAuth local, corrigir concorrência da abertura e apresentar erros sem mensagens sensíveis. Só declarar verificação após confirmar canal e permissões necessárias.
+- [x] Validar e guardar configuração do Google por canal; aceitar apenas cliente desktop com endereços oficiais e retorno local. Limitar tamanho, não devolver conteúdo/segredos e proteger alterações durante outra operação.
+- [x] Expor situação, importação e verificação da conexão. Reutilizar OAuth local, corrigir concorrência da abertura e apresentar erros sem mensagens sensíveis. Só declarar verificação após confirmar canal e permissões necessárias.
 - [ ] Implementar os quatro passos e integrar todos os pontos existentes de conexão. Reutilizar a API de horários; exigir confirmação do canal; manter revisão humana e projetos existentes.
 - [ ] Atualizar guia de conexão com referências atuais. Google agora documenta modo Pessoal para uso próprio; Externo em Teste pode expirar em sete dias. Não repetir a afirmação antiga de que todo projeto não auditado só permite vídeo privado.
 - [ ] Testes sintéticos de backend e navegador, revisão de código, commits por evolução e disponibilização local para teste.
@@ -29,3 +29,5 @@ Testar configuração inválida/oversize, tipo web/conta de serviço, destinos n
 ## Registro
 
 Árvore limpa no início (`fd7b869`). Diagnóstico rápido sem falhas obrigatórias. A preferência anterior do usuário por trabalho na árvore atual e commits incrementais foi mantida. Nenhum arquivo de credenciais real foi aberto.
+
+Backend: nove testes novos e 140 testes conjuntos passaram. Cobrem importação, tipos/URLs inválidos, limite de tamanho, propriedade, substituição/ocupação, configuração legada, verificação sem publicação, erros sem segredo, acesso contínuo/permissões e abertura única do OAuth. A autorização é simulada; nenhum Google real foi chamado.

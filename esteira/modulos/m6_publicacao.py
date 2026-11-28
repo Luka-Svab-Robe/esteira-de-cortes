@@ -24,7 +24,15 @@ REPETIVEIS = (500, 502, 503, 504)
 
 
 # ---------------------------------------------------------------- OAuth2
-def caminho_segredo() -> Path:
+class ErroAutorizacao(ErroPublicacao):
+    """Orientação de conexão construída pela aplicação, sem resposta bruta do fornecedor."""
+
+
+def caminho_segredo(canal: Canal | None = None) -> Path:
+    if canal is not None:
+        local = canal.pasta_credenciais / "client_secret.json"
+        if local.is_file():
+            return local
     return caminho_env("YOUTUBE_CLIENT_SECRETS", "credenciais/client_secret.json")
 
 
@@ -39,7 +47,7 @@ def _salvar_token(caminho: Path, conteudo: str) -> None:
 
 def autenticar(canal: Canal, abrir_navegador: bool = True, navegador: str | None = None,
                tempo_limite: int | None = None) -> dict:
-    segredo = caminho_segredo()
+    segredo = caminho_segredo(canal)
     if not segredo.exists():
         raise ErroPublicacao(
             f"Arquivo de credenciais OAuth não encontrado em {segredo}. No Google Cloud Console: ative a "
@@ -50,17 +58,25 @@ def autenticar(canal: Canal, abrir_navegador: bool = True, navegador: str | None
 
     fluxo = InstalledAppFlow.from_client_secrets_file(str(segredo), ESCOPOS)
     credenciais = fluxo.run_local_server(
-        port=0, open_browser=abrir_navegador,
-        authorization_prompt_message="Abra este endereço no navegador e escolha a conta do canal: {url}",
+        host="127.0.0.1", port=0, open_browser=abrir_navegador,
+        authorization_prompt_message="" if navegador else "Abra este endereço no navegador e escolha a conta do canal: {url}",
         success_message="Autorização concluída! Pode fechar esta aba e voltar à esteira.",
         browser=navegador, timeout_seconds=tempo_limite,
         prompt="consent")  # garante o refresh_token mesmo se a conta já tiver autorizado antes
     if not getattr(credenciais, "token", None):
-        raise ErroPublicacao("A autorização não foi concluída a tempo. Tente conectar de novo.")
+        raise ErroAutorizacao("A autorização não foi concluída a tempo. Tente conectar de novo.")
+    if not getattr(credenciais, "refresh_token", None):
+        raise ErroAutorizacao("O Google não liberou acesso contínuo. Autorize novamente para permitir os agendamentos.")
+    concedidos = getattr(credenciais, "granted_scopes", None)
+    if concedidos is not None and not set(ESCOPOS).issubset(concedidos):
+        raise ErroAutorizacao("Faltou permitir publicação e gerenciamento de vídeos. Reconecte e confira as permissões.")
+    youtube = build("youtube", "v3", credentials=credenciais, cache_discovery=False)
+    perfil = atualizar_perfil(canal, youtube)
+    if not perfil.get("id"):
+        raise ErroAutorizacao("A conta escolhida não retornou um canal do YouTube. Escolha a conta que administra o canal.")
     canal.pasta_credenciais.mkdir(parents=True, exist_ok=True)
     _salvar_token(canal.caminho_token_youtube, credenciais.to_json())
-    youtube = build("youtube", "v3", credentials=credenciais, cache_discovery=False)
-    return atualizar_perfil(canal, youtube)
+    return perfil
 
 
 def atualizar_perfil(canal: Canal, youtube=None) -> dict:
