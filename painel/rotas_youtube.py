@@ -1,7 +1,8 @@
 """Preparação e conferência do YouTube pelo assistente, sem enviar ou aprovar vídeos."""
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
 
-from esteira import util
+from esteira import util, youtube_conexao
 from esteira.modulos import m6_publicacao as youtube
 from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
 from . import youtube_config
@@ -63,9 +64,12 @@ def verificar(canal: str):
                     raise HTTPException(409, {"mensagem": "Aguarde a autorização terminar no Google."})
                 srv._conexoes[canal] = {"em_andamento": False, "erro": "", "url": "", "verificado_em": ""}
             try:
+                youtube_conexao.validar_token_configurado(c)
                 perfil = youtube.atualizar_perfil(c)
                 if not perfil.get("id"):
                     raise ValueError("Canal ausente")
+            except youtube.ErroAutorizacao as exc:
+                raise HTTPException(409, {"mensagem": str(exc)}) from None
             except Exception as exc:
                 mensagem = youtube_config.erro_conexao(exc)
                 with srv._trava_conexoes:
@@ -73,6 +77,26 @@ def verificar(canal: str):
                 raise HTTPException(502, {"mensagem": mensagem}) from None
             with srv._trava_conexoes:
                 srv._conexoes[canal] = {"em_andamento": False, "erro": "", "url": "", "verificado_em": util.agora_iso()}
+            return {"ok": True, "verificado": True, "perfil": perfil}
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from None
+
+
+class Confirmacao(BaseModel):
+    tentativa: str = Field(min_length=1, max_length=128)
+    canal_remoto_id: str = Field(min_length=1, max_length=128)
+
+
+@router.post("/api/canais/{canal}/youtube/confirmar")
+def confirmar(canal: str, dados: Confirmacao):
+    srv = _srv()
+    c = srv._canal_cortes(canal)
+    try:
+        with trava_publicacao(c), srv._trava_conexoes:
+            if srv._conexoes.get(canal, {}).get("em_andamento"):
+                raise HTTPException(409, {"mensagem": "Aguarde a autorização terminar no Google."})
+            perfil = youtube_conexao.confirmar(c, dados.tentativa, dados.canal_remoto_id)
+            srv._conexoes[canal] = {"em_andamento": False, "erro": "", "url": "", "verificado_em": util.agora_iso()}
             return {"ok": True, "verificado": True, "perfil": perfil}
     except ErroPublicacao as exc:
         raise HTTPException(409, {"mensagem": str(exc)}) from None

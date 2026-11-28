@@ -24,7 +24,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from esteira import log, orquestrador, util
+from esteira import log, orquestrador, util, youtube_conexao
 from esteira.canal import Canal
 from esteira.config import PASTA_PAINEL, PASTA_PROJETOS, env, env_bool, env_int
 from esteira.projeto import ESTADOS, Projeto
@@ -138,7 +138,7 @@ def canais():
         if not _eh_cortes(canal_id):
             continue
         c = Canal.carregar(canal_id)
-        info_yt = util.ler_json(c.pasta_credenciais / "canal_youtube.json", {}) or {}
+        info_yt = youtube_conexao.perfil_conectado(c)
         resultado.append({"id": c.id, "nome": c.nome, "estilo": c.estilo, "fila": len(c.fila_listar()),
                           "tipo": c.editorial.get("tipo_canal", "dark"),
                           "youtube": {"conectado": c.caminho_token_youtube.exists(), "nome": info_yt.get("titulo", ""),
@@ -428,7 +428,7 @@ def dados_do_painel() -> dict:
         if not _eh_cortes(canal_id):
             continue
         c = Canal.carregar(canal_id)
-        info_yt = util.ler_json(c.pasta_credenciais / "canal_youtube.json", {}) or {}
+        info_yt = youtube_conexao.perfil_conectado(c)
         a = auto.get(canal_id, {})
         canais_info.append({
             "id": c.id, "nome": c.nome,
@@ -895,7 +895,8 @@ class _CapturaLink(webbrowser.BaseBrowser):
         self.canal = canal
 
     def open(self, url, new=0, autoraise=True):
-        _conexoes.setdefault(self.canal, {})["url"] = url
+        with _trava_conexoes:
+            _conexoes.setdefault(self.canal, {})["url"] = url
         return True
 
 
@@ -914,6 +915,7 @@ def conectar_youtube(canal: str):
         with trava_publicacao(c), _trava_conexoes:
             if _conexoes.get(canal, {}).get("em_andamento"):
                 return {"ok": True, "em_andamento": True}
+            youtube_conexao.descartar_pendente(c)
             _conexoes[canal] = {"em_andamento": True, "erro": "", "url": "", "verificado_em": ""}
     except ErroPublicacao as exc:
         raise HTTPException(409, {"mensagem": str(exc)}) from None
@@ -923,12 +925,13 @@ def conectar_youtube(canal: str):
     def fluxo():
         try:
             with trava_publicacao(c):
-                info = m6_publicacao.autenticar(c, abrir_navegador=True, navegador=nome_navegador, tempo_limite=900)
+                info = m6_publicacao.autenticar(c, abrir_navegador=True, navegador=nome_navegador, tempo_limite=900,
+                                               confirmacao_pendente=True)
                 if not info.get("id"):
                     raise ValueError("Canal ausente")
                 with _trava_conexoes:
-                    _conexoes[canal] = {"em_andamento": False, "erro": "", "url": "", "nome": info.get("titulo", ""),
-                                        "handle": info.get("handle", ""), "verificado_em": util.agora_iso()}
+                    _conexoes[canal] = {"em_andamento": False, "erro": "", "url": "", "pendente": True,
+                                        "verificado_em": ""}
         except Exception as exc:
             with _trava_conexoes:
                 _conexoes[canal] = {"em_andamento": False, "erro": erro_conexao(exc), "url": "", "verificado_em": ""}

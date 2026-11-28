@@ -12,7 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from esteira import canal as canal_mod, config
+from esteira import canal as canal_mod, config, projeto as projeto_mod, util
 from esteira.modulos import m6_publicacao as m6
 
 
@@ -20,6 +20,12 @@ def arquivo_google():
     return {"installed": {"client_id": "cliente-sintetico.apps.googleusercontent.com", "client_secret": "segredo-sintetico",
         "project_id": "projeto-sintetico", "auth_uri": "https://accounts.google.com/o/oauth2/auth",
         "token_uri": "https://oauth2.googleapis.com/token", "redirect_uris": ["http://localhost"]}}
+
+
+def token_google():
+    dados = arquivo_google()["installed"]
+    return {"token": "token-sintetico", "refresh_token": "refresh-sintetico", "client_id": dados["client_id"],
+            "client_secret": dados["client_secret"], "token_uri": dados["token_uri"], "scopes": m6.ESCOPOS}
 
 
 class AssistenteYouTube(unittest.TestCase):
@@ -35,6 +41,7 @@ class AssistenteYouTube(unittest.TestCase):
             cfg["editorial"]["tipo_canal"] = "cortes"
             self.canais[nome] = canal_mod.Canal(nome, pasta, cfg)
         for obj, chave, valor in ((config, "carregar_env", lambda: None),
+                                  (projeto_mod, "PASTA_PROJETOS", self.raiz / "projetos"),
                                   (m6, "caminho_env", lambda *a: self.raiz / "global.json")):
             p = patch.object(obj, chave, valor)
             p.start()
@@ -119,7 +126,8 @@ class AssistenteYouTube(unittest.TestCase):
         api = self.api()
         canal = self.canais["ana"]
         canal.pasta_credenciais.mkdir()
-        canal.caminho_token_youtube.write_text('{"token":"sintetico"}')
+        util.salvar_json(canal.pasta_credenciais / "client_secret.json", arquivo_google())
+        util.salvar_json(canal.caminho_token_youtube, token_google())
         antes = copy.deepcopy(canal.cfg)
         class Pedido:
             def execute(self):
@@ -136,7 +144,8 @@ class AssistenteYouTube(unittest.TestCase):
     def test_erro_do_fornecedor_nao_vaza_e_nao_parece_conectado(self):
         api = self.api()
         self.canais["ana"].pasta_credenciais.mkdir()
-        self.canais["ana"].caminho_token_youtube.write_text('{"token":"sintetico"}')
+        util.salvar_json(self.canais["ana"].pasta_credenciais / "client_secret.json", arquivo_google())
+        util.salvar_json(self.canais["ana"].caminho_token_youtube, token_google())
         with patch.object(m6, "servico", side_effect=RuntimeError("client_secret=SEGREDO-PRIVADO")):
             r = api.post("/api/canais/ana/youtube/verificar")
         self.assertEqual(r.status_code, 502)
@@ -185,6 +194,130 @@ class AssistenteYouTube(unittest.TestCase):
             servidor.conectar_youtube("ana")
             servidor.conectar_youtube("ana")
         self.assertEqual(inicios, [True])
+
+    def test_token_antigo_nao_verifica_cliente_novo_ou_apenas_leitura(self):
+        api = self.api()
+        c = self.canais["ana"]
+        util.salvar_json(c.pasta_credenciais / "client_secret.json", arquivo_google())
+        for token in ({**token_google(), "client_id": "outro.apps.googleusercontent.com"},
+                      {**token_google(), "scopes": ["https://www.googleapis.com/auth/youtube.readonly"]}):
+            util.salvar_json(c.caminho_token_youtube, token)
+            with patch.object(m6, "servico", side_effect=AssertionError("não consultar com acesso incompatível")):
+                r = api.post("/api/canais/ana/youtube/verificar")
+            self.assertEqual(r.status_code, 409, r.text)
+            self.assertFalse(api.get("/api/canais/ana/youtube/configuracao").json()["verificado"])
+
+    def preparar_pendente(self):
+        from esteira import youtube_conexao
+
+        c = self.canais["ana"]
+        util.salvar_json(c.pasta_credenciais / "client_secret.json", arquivo_google())
+        util.salvar_json(c.caminho_token_youtube, {**token_google(), "token": "token-antigo"})
+        util.salvar_json(c.pasta_credenciais / "canal_youtube.json", {"id": "canal-antigo", "titulo": "Canal anterior"})
+        youtube_conexao.guardar_pendente(c, json.dumps(token_google()), {"id": "canal-novo", "titulo": "Canal escolhido", "handle": "@novo"})
+        return c
+
+    def test_candidato_persiste_sem_ativar_e_so_confirmacao_correta_promove(self):
+        api = self.api()
+        c = self.preparar_pendente()
+        antes = c.caminho_token_youtube.read_bytes()
+        self.srv._conexoes.clear()  # reinício do painel não deve ativar a conta candidata
+        situacao = api.get("/api/canais/ana/youtube/configuracao").json()
+        self.assertTrue(situacao["pendente"])
+        self.assertEqual(situacao["perfil"]["id"], "canal-novo")
+        self.assertEqual(situacao["perfil_atual"]["id"], "canal-antigo")
+        self.assertEqual(c.caminho_token_youtube.read_bytes(), antes)
+        corpo = {"tentativa": situacao["tentativa"], "canal_remoto_id": "canal-novo"}
+        errado = api.post("/api/canais/ana/youtube/confirmar", json={**corpo, "tentativa": "outra"})
+        self.assertEqual(errado.status_code, 409)
+        self.assertEqual(c.caminho_token_youtube.read_bytes(), antes)
+        confirmado = api.post("/api/canais/ana/youtube/confirmar", json=corpo)
+        self.assertEqual(confirmado.status_code, 200, confirmado.text)
+        self.assertEqual(util.ler_json(c.caminho_token_youtube)["esteira_perfil"]["id"], "canal-novo")
+        self.assertFalse(api.get("/api/canais/ana/youtube/configuracao").json()["pendente"])
+
+    def test_troca_de_canal_com_envios_existentes_e_recusada(self):
+        from esteira.projeto import Projeto
+
+        api = self.api()
+        c = self.preparar_pendente()
+        antes = c.caminho_token_youtube.read_bytes()
+        s = api.get("/api/canais/ana/youtube/configuracao").json()
+        with patch.object(Projeto, "listar", return_value=[SimpleNamespace(tem_envios_youtube=lambda: True)]):
+            r = api.post("/api/canais/ana/youtube/confirmar", json={"tentativa": s["tentativa"], "canal_remoto_id": "canal-novo"})
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(c.caminho_token_youtube.read_bytes(), antes)
+
+    def test_oauth_do_painel_nao_altera_token_nem_perfil_antes_da_confirmacao(self):
+        from painel import youtube_config
+
+        c = self.canais["ana"]
+        youtube_config.guardar(c, arquivo_google())
+        util.salvar_json(c.caminho_token_youtube, {**token_google(), "token": "anterior"})
+        util.salvar_json(c.pasta_credenciais / "canal_youtube.json", {"id": "anterior"})
+        antes = c.caminho_token_youtube.read_bytes()
+        cred = SimpleNamespace(token="novo", refresh_token="refresh", granted_scopes=m6.ESCOPOS,
+                               to_json=lambda: json.dumps(token_google()))
+        fluxo = SimpleNamespace(run_local_server=lambda **k: cred)
+        with patch("google_auth_oauthlib.flow.InstalledAppFlow.from_client_secrets_file", return_value=fluxo), \
+             patch("googleapiclient.discovery.build", return_value=object()), \
+             patch.object(m6, "atualizar_perfil", return_value={"id": "escolhido"}) as perfil:
+            m6.autenticar(c, confirmacao_pendente=True)
+        self.assertFalse(perfil.call_args.kwargs["persistir"])
+        self.assertEqual(c.caminho_token_youtube.read_bytes(), antes)
+        self.assertEqual(util.ler_json(c.pasta_credenciais / "canal_youtube.json")["id"], "anterior")
+
+    def test_pendencia_invalida_apos_troca_de_arquivo_ou_expiracao(self):
+        from esteira import youtube_conexao
+
+        api = self.api()
+        c = self.preparar_pendente()
+        s = api.get("/api/canais/ana/youtube/configuracao").json()
+        with patch.object(youtube_conexao.time, "time", return_value=10**12):
+            expirado = api.get("/api/canais/ana/youtube/configuracao").json()
+            self.assertFalse(expirado["pendente"])
+            self.assertFalse(expirado["verificado"])
+        novo = arquivo_google()
+        novo["installed"]["client_secret"] = "outro-segredo"
+        self.assertEqual(api.put("/api/canais/ana/youtube/configuracao?substituir=true", json=novo).status_code, 200)
+        self.assertFalse(api.get("/api/canais/ana/youtube/configuracao").json()["pendente"])
+        self.assertEqual(api.post("/api/canais/ana/youtube/confirmar", json={"tentativa": s["tentativa"], "canal_remoto_id": "canal-novo"}).status_code, 409)
+
+    def test_confirmacao_repete_e_renovacao_preserva_identidade_mesmo_sem_cache_visual(self):
+        from esteira import youtube_conexao
+
+        api = self.api()
+        c = self.preparar_pendente()
+        s = api.get("/api/canais/ana/youtube/configuracao").json()
+        corpo = {"tentativa": s["tentativa"], "canal_remoto_id": "canal-novo"}
+        with patch.object(m6, "guardar_perfil", side_effect=OSError("cache indisponível")):
+            self.assertEqual(api.post("/api/canais/ana/youtube/confirmar", json=corpo).status_code, 200)
+        self.assertEqual(youtube_conexao.perfil_conectado(c)["id"], "canal-novo")
+        m6._salvar_token(c.caminho_token_youtube, json.dumps({**token_google(), "token": "renovado"}), preservar_identidade=True)
+        self.assertEqual(youtube_conexao.perfil_conectado(c)["id"], "canal-novo")
+        self.assertEqual(api.post("/api/canais/ana/youtube/confirmar", json=corpo).status_code, 200)
+        self.assertFalse(api.get("/api/canais/ana/youtube/configuracao").json()["pendente"])
+
+    def test_confirmacao_recusa_canal_errado_e_outro_usuario(self):
+        api = self.api()
+        c = self.preparar_pendente()
+        antes = c.caminho_token_youtube.read_bytes()
+        s = api.get("/api/canais/ana/youtube/configuracao").json()
+        corpo = {"tentativa": s["tentativa"], "canal_remoto_id": "outro-canal"}
+        self.assertEqual(api.post("/api/canais/ana/youtube/confirmar", json=corpo).status_code, 409)
+        self.assertEqual(api.post("/api/canais/bia/youtube/confirmar", json=corpo).status_code, 404)
+        self.assertEqual(c.caminho_token_youtube.read_bytes(), antes)
+
+    def test_perfil_candidato_nao_baixa_foto_nem_escreve_cache(self):
+        c = self.canais["ana"]
+        pedido = SimpleNamespace(execute=lambda: {"items": [{"id": "novo", "snippet": {
+            "title": "Novo", "customUrl": "novo", "thumbnails": {"high": {"url": "https://foto.invalid/foto.jpg"}}}}]})
+        yt = SimpleNamespace(channels=lambda: SimpleNamespace(list=lambda **k: pedido))
+        with patch("requests.get", side_effect=AssertionError("foto só após confirmar")):
+            perfil = m6.atualizar_perfil(c, yt, persistir=False)
+        self.assertEqual(perfil["handle"], "@novo")
+        self.assertFalse(c.pasta_credenciais.exists())
+        self.assertFalse((c.pasta / "assets").exists())
 
 
 if __name__ == "__main__":

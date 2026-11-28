@@ -36,9 +36,13 @@ def caminho_segredo(canal: Canal | None = None) -> Path:
     return caminho_env("YOUTUBE_CLIENT_SECRETS", "credenciais/client_secret.json")
 
 
-def _salvar_token(caminho: Path, conteudo: str) -> None:
+def _salvar_token(caminho: Path, conteudo: str, preservar_identidade: bool = False) -> None:
     """Grava o token do YouTube legível só pelo dono (dá acesso ao canal)."""
-    caminho.write_text(conteudo, encoding="utf-8")
+    dados = json.loads(conteudo)
+    if preservar_identidade:
+        anterior = util.ler_json(caminho, {}) or {}
+        dados.update({k: anterior[k] for k in ("esteira_perfil", "esteira_tentativa") if k in anterior})
+    util.salvar_json(caminho, dados)
     try:
         os.chmod(caminho, 0o600)
     except OSError:
@@ -46,7 +50,7 @@ def _salvar_token(caminho: Path, conteudo: str) -> None:
 
 
 def autenticar(canal: Canal, abrir_navegador: bool = True, navegador: str | None = None,
-               tempo_limite: int | None = None) -> dict:
+               tempo_limite: int | None = None, confirmacao_pendente: bool = False) -> dict:
     segredo = caminho_segredo(canal)
     if not segredo.exists():
         raise ErroPublicacao(
@@ -56,7 +60,7 @@ def autenticar(canal: Canal, abrir_navegador: bool = True, navegador: str | None
     from google_auth_oauthlib.flow import InstalledAppFlow
     from googleapiclient.discovery import build
 
-    fluxo = InstalledAppFlow.from_client_secrets_file(str(segredo), ESCOPOS)
+    fluxo = InstalledAppFlow.from_client_secrets_file(str(segredo), ESCOPOS, autogenerate_code_verifier=True)
     credenciais = fluxo.run_local_server(
         host="127.0.0.1", port=0, open_browser=abrir_navegador,
         authorization_prompt_message="" if navegador else "Abra este endereço no navegador e escolha a conta do canal: {url}",
@@ -71,20 +75,21 @@ def autenticar(canal: Canal, abrir_navegador: bool = True, navegador: str | None
     if concedidos is not None and not set(ESCOPOS).issubset(concedidos):
         raise ErroAutorizacao("Faltou permitir publicação e gerenciamento de vídeos. Reconecte e confira as permissões.")
     youtube = build("youtube", "v3", credentials=credenciais, cache_discovery=False)
-    perfil = atualizar_perfil(canal, youtube)
+    perfil = atualizar_perfil(canal, youtube, persistir=not confirmacao_pendente)
     if not perfil.get("id"):
         raise ErroAutorizacao("A conta escolhida não retornou um canal do YouTube. Escolha a conta que administra o canal.")
     canal.pasta_credenciais.mkdir(parents=True, exist_ok=True)
-    _salvar_token(canal.caminho_token_youtube, credenciais.to_json())
+    if confirmacao_pendente:
+        from ..youtube_conexao import guardar_pendente
+        guardar_pendente(canal, credenciais.to_json(), perfil)
+    else:
+        dados = json.loads(credenciais.to_json())
+        _salvar_token(canal.caminho_token_youtube, json.dumps({**dados, "esteira_perfil": perfil}))
     return perfil
 
 
-def atualizar_perfil(canal: Canal, youtube=None) -> dict:
+def atualizar_perfil(canal: Canal, youtube=None, persistir: bool = True) -> dict:
     """Lê nome, @ e foto do canal no YouTube; a foto vai para canais/<c>/assets/avatar.jpg (usada no modelo dos Shorts)."""
-    import os
-
-    import requests
-
     youtube = youtube or servico(canal)
     itens = youtube.channels().list(part="snippet", mine=True).execute().get("items", [])
     if not itens:
@@ -94,7 +99,18 @@ def atualizar_perfil(canal: Canal, youtube=None) -> dict:
     if info["handle"] and not info["handle"].startswith("@"):
         info["handle"] = "@" + info["handle"]
     miniaturas = snippet.get("thumbnails", {})
-    url_foto = next((miniaturas[k]["url"] for k in ("high", "medium", "default") if k in miniaturas), "")
+    info["foto_url"] = next((miniaturas[k]["url"] for k in ("high", "medium", "default") if k in miniaturas), "")
+    if not persistir:
+        return info
+    return guardar_perfil(canal, info)
+
+
+def guardar_perfil(canal: Canal, info: dict) -> dict:
+    """Atualiza os dados visuais somente depois de ativar a conta escolhida."""
+    import requests
+
+    info = dict(info)
+    url_foto = info.pop("foto_url", "")
     if url_foto:
         try:
             url_foto = re.sub(r"=s\d+-", "=s800-", url_foto)  # versão maior da foto
@@ -134,7 +150,7 @@ def _credenciais(canal: Canal):
             except Exception as exc:
                 raise ErroPublicacao(f"Não foi possível renovar o acesso ao YouTube ({exc}). "
                                      f"Rode novamente: python esteira.py youtube autenticar --canal {canal.id}") from exc
-            _salvar_token(token, credenciais.to_json())
+            _salvar_token(token, credenciais.to_json(), preservar_identidade=True)
         else:
             raise ErroPublicacao(f"Autorização do YouTube inválida. Rode: python esteira.py youtube autenticar --canal {canal.id}")
     return credenciais

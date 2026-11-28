@@ -5,7 +5,7 @@ import json
 import os
 import re
 
-from esteira import util
+from esteira import util, youtube_conexao
 from esteira.modulos import m6_publicacao as youtube
 
 MAX_BYTES = 64 * 1024
@@ -44,16 +44,31 @@ def guardar(canal, dados):
     destino = pasta / "client_secret.json"
     util.salvar_json(destino, dados)
     os.chmod(destino, 0o600)
+    youtube_conexao.descartar_pendente(canal)
 
 
 def situacao(canal, conexao: dict) -> dict:
     arquivo = youtube.caminho_segredo(canal)
-    perfil = util.ler_json(canal.pasta_credenciais / "canal_youtube.json", {}) or {}
+    perfil_atual = youtube_conexao.perfil_conectado(canal)
+    pendente = youtube_conexao.ler_pendente(canal)
+    token = util.ler_json(canal.caminho_token_youtube, {}) or {}
+    if pendente and token.get("esteira_tentativa") == pendente["tentativa"]:
+        pendente = {}
+    perfil = pendente.get("perfil", perfil_atual)
     conectado = canal.caminho_token_youtube.is_file()
+    valido = False
+    if conectado:
+        try:
+            youtube_conexao.validar_token_configurado(canal, token)
+            valido = True
+        except youtube.ErroAutorizacao:
+            pass
     return {"configurado": arquivo.is_file(),
             "origem": "canal" if arquivo == canal.pasta_credenciais / "client_secret.json" else "instalacao" if arquivo.is_file() else "nenhuma",
-            "conectado": conectado, "verificado": bool(conectado and conexao.get("verificado_em") and not conexao.get("erro")),
+            "conectado": conectado, "verificado": bool(pendente or (valido and conexao.get("verificado_em") and not conexao.get("erro"))),
+            "pendente": bool(pendente), "tentativa": pendente.get("tentativa", ""),
             "perfil": {k: perfil.get(k, "") for k in ("id", "titulo", "handle")},
+            "perfil_atual": {k: perfil_atual.get(k, "") for k in ("id", "titulo", "handle")},
             "horarios": canal.publicacao.get("horarios_shorts", []), "dias": canal.publicacao.get("dias_semana", []),
             "fuso": canal.publicacao.get("fuso_horario", "America/Sao_Paulo"),
             "revisao_obrigatoria": bool(canal.automacao.get("revisao_humana_obrigatoria", True)),
