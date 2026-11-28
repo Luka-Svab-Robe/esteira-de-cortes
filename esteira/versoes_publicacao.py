@@ -69,6 +69,7 @@ def validar(projeto, canal) -> dict:
         raise ErroPublicacao("Este projeto não tem versão aprovada dos Shorts. Revise e aprove novamente no painel.")
     if set(atuais) != set(aprovadas) or any(v != aprovadas[n].get("aprovada") for n, v in atuais.items()):
         sincronizar(projeto, canal)
+        projeto.definir_estado("pendente_revisao", "A seleção ou versão dos Shorts mudou; revise e aprove o conjunto atualizado.")
         raise ErroPublicacao("A versão dos Shorts mudou após a aprovação. Revise e aprove novamente no painel.")
     for remoto in (projeto.status.get("youtube") or {}).get("shorts", []):
         if remoto.get("id") and remoto.get("versao") != atuais.get(str(remoto["indice"])):

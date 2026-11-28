@@ -277,7 +277,7 @@ function painelPublicar(p, aoMudar) {
   // o canal dono desta live (não o escolhido no topo): os horários e o YouTube são dele
   const c = (estado.dados ? estado.dados.canais : []).find((x) => x.id === p.canal) || canal() || {};
   const semYoutube = !(c.youtube && c.youtube.conectado);
-  if (p.estado === "erro_publicacao" && p.shorts.some((s) => s.youtube?.id)) {
+  if (!["agendado", "cancelamento_pendente"].includes(p.estado) && !p.cancelamento && p.shorts.some((s) => s.youtube?.id)) {
     caixa.append(el("p", { class: "aviso", text: "Parte dos Shorts já foi enviada. Você pode retomar os restantes ou cancelar os envios para editar a seleção e os textos." }),
       botaoCancelar(p, aoMudar));
   }

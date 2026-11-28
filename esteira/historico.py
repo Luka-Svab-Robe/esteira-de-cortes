@@ -99,6 +99,10 @@ class Historico:
     # ----------------------------------------------------------- agendamentos
     def registrar_agendamento(self, projeto: str, tipo: str, youtube_id: str, titulo: str, publicar_em: str) -> None:
         with self._con() as con:
+            atualizados = con.execute("UPDATE agendamentos SET projeto=?, tipo=?, titulo=?, publicar_em=? WHERE youtube_id=?",
+                                     (projeto, tipo, titulo, publicar_em, youtube_id)).rowcount
+            if atualizados:
+                return
             con.execute("INSERT INTO agendamentos (projeto, tipo, youtube_id, titulo, publicar_em, criado_em) "
                         "VALUES (?, ?, ?, ?, ?, ?)", (projeto, tipo, youtube_id, titulo, publicar_em, util.agora_iso()))
 

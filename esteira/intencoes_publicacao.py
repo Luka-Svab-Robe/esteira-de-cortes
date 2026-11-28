@@ -26,6 +26,14 @@ def verificar(projeto):
         raise ResultadoIncerto(mensagem)
 
 
+def verificar_canal(canal):
+    from .projeto import Projeto
+
+    for projeto in Projeto.listar(canal.id):
+        if any(i.get("estado") in PENDENTES for i in (projeto.ler(ARQUIVO, {}) or {}).values()):
+            raise ResultadoIncerto(f"O canal tem um envio com resultado desconhecido em {projeto.id}. Resolva essa pendência antes de novos envios.")
+
+
 def canal_remoto(youtube):
     itens = youtube.channels().list(part="id", mine=True).execute().get("items", [])
     if len(itens) != 1 or not itens[0].get("id"):

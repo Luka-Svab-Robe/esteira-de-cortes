@@ -44,8 +44,10 @@ def motivo(item: dict | None) -> str | None:
 def _a_conferir(canal: Canal) -> list[tuple[Projeto, dict]]:
     """(projeto, short enviado) de todos os Shorts deste canal que estão no YouTube e ainda não foram retirados."""
     saida = []
+    from ..intencoes_publicacao import incorporar_ids
+
     for projeto in Projeto.listar(canal.id):
-        for short in (projeto.status.get("youtube") or {}).get("shorts", []):
+        for short in incorporar_ids(projeto, projeto.status.get("youtube") or {}).get("shorts", []):
             if short.get("id") and not short.get("restricao"):
                 saida.append((projeto, short))
     return saida

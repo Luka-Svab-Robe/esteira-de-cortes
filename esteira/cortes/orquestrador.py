@@ -285,6 +285,8 @@ def _ja_enviados_da_live(projeto: Projeto) -> list[dict]:
         if outro.id == projeto.id or (status.get("live") or {}).get("id") != id_live:
             continue
         enviados = {int(s["indice"]) for s in (status.get("youtube") or {}).get("shorts", []) if s.get("id")}
+        enviados.update(int(i["indice"]) for i in (outro.ler("publicacao/intencoes.json", {}) or {}).values()
+                        if i.get("indice") is not None and i.get("estado") in ("concluido", "enviando", "resultado_desconhecido"))
         base = _arquivo_inicio(status)
         for short in outro.ler("shorts/shorts.json", []) or []:
             trecho = _trecho_na_live(short, base) if int(short["indice"]) in enviados else None

@@ -36,6 +36,14 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## Revisão independente — recuperação por canal e reservas
+
+A recuperação local incorpora IDs concluídos no status e restaura a agenda pelo ID, de forma idempotente, usando a data durável original. Roda sob a trava antes de publicar, no worker e na vigia do painel. Publicação interrompida passa a erro retomável quando os resultados são conhecidos; se houver intenção pendente, fica explícita como incerta. Estado antigo `publicando` sem intenção também pede conferência, sem pressupor ausência de upload.
+
+Vigia e antirrepetição passam a enxergar IDs das intenções mesmo antes de o status ser reconstruído. Resultado desconhecido bloqueia novos envios de outros lotes do mesmo canal até reconciliação. Quando exclusões automáticas alteram a seleção aprovada, o projeto volta para revisão com a seleção ajustada, em vez de repetir um erro de retomada. A interface oferece cancelamento quando ainda existem IDs ativos.
+
+Verificação: quatro testes novos cobrem recuperação de ID/data, repetição idempotente da agenda, visibilidade para vigia/antirrepetição, bloqueio entre lotes e revisão após retirada de repetido. Também passaram as suítes de intenções, segurança e vigia. Reconciliação de ID remotamente aceito mas nunca salvo continua pendente de procedimento assistido.
+
 ## Revisão independente — confirmação do canal e do cancelamento
 
 Intenções novas registram o ID do canal remoto. Cancelamento confere essa identidade e conserva pendência se o canal mudou, um ID está ausente ou a resposta é incompleta. Ausência na consulta de restrições não apaga mais registros nem prova que o vídeo foi retirado. Erro de sessão 404/410 ou outro retorno sem motivo inequívoco de recusa permanece como resultado desconhecido; não libera um novo upload.
