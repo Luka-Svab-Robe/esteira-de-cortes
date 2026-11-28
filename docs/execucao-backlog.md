@@ -4,6 +4,8 @@ Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commi
 
 Nova continuação a partir de `200d4cd`: [plano e evidências incrementais](continuacao-backlog-2026-11-28.md). B03/B04 já contam com [procedimento assistido para associar ID perdido](reconciliacao-envios.md), sem iniciar uploads nem aprovar conteúdo. As limitações históricas abaixo descrevem o estado de cada rodada no momento de sua entrega.
 
+Entregas mais recentes: recuperação de IDs no painel, vigia opcional com painel fechado, aquisição atômica do worker, execução direta dos testes no Windows e checklist humano por versão. O registro da continuação contém a revisão independente, as correções e a próxima retomada. O backlog integral permanece aberto, especialmente instalação/atualização reais, migração assistida de fontes, backup/restauração e piloto audiovisual autorizado.
+
 ## Situação ao encerrar esta rodada
 
 | Item | Entrega nesta rodada | O que continua aberto |

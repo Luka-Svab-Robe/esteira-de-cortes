@@ -152,6 +152,8 @@ class ReconciliacaoAssistida(AmbientePublicacao):
         with patch.object(self.p, "atualizar_status", side_effect=cair):
             with self.assertRaises(OSError):
                 self.conferir(previa["confirmacao"])
+        self.conferir(previa["confirmacao"])
+        self.assertEqual(self.p.estado, "pendente_revisao")
         m6.recuperar_canal(self.canal)
         self.assertEqual(self.p.status["youtube"]["shorts"][0]["id"], "id-ficticio")
         self.assertEqual(self.p.estado, "pendente_revisao")
@@ -182,6 +184,74 @@ class ReconciliacaoAssistida(AmbientePublicacao):
         with patch.object(orq.Canal, "carregar", return_value=self.canal):
             with self.assertRaisesRegex(m6.ErroPublicacao, "cancel|versão"):
                 orq.aprovar(self.p, publicar=False)
+
+    def test_sem_data_depois_de_reaprovar_nao_envia_nem_declara_agendado(self):
+        from esteira import orquestrador as orq
+        from teste_seguranca_publicacao import HistoricoFalso
+        self.item["status"].pop("publishAt")
+        previa = self.conferir()
+        self.conferir(previa["confirmacao"])
+        with patch.object(orq.Canal, "carregar", return_value=self.canal), patch.object(orq, "Historico", HistoricoFalso):
+            orq.aprovar(self.p, publicar=False)
+        with self.assertRaisesRegex(m6.ErroPublicacao, "data|agenda"):
+            m6.publicar(self.p, self.canal)
+        self.assertEqual(self.p.estado, "pendente_revisao")
+        self.assertEqual(self.youtube.envios, [])
+        self.assertEqual(self.youtube.alteracoes, [])
+
+    def test_falha_ao_gravar_id_mantem_reconciliacao_acessivel(self):
+        previa = self.conferir()
+        salvar = self.p.salvar
+        def falhar(nome, dados):
+            if nome == intencoes.ARQUIVO:
+                raise OSError("falha sintética antes do ID durável")
+            return salvar(nome, dados)
+        with patch.object(self.p, "salvar", side_effect=falhar):
+            with self.assertRaises(OSError):
+                self.conferir(previa["confirmacao"])
+        m6.recuperar_canal(self.canal)
+        self.assertEqual(self.p.estado, "publicacao_incerta")
+        self.assertEqual(len(self.r.pendencias(self.p)), 1)
+
+    def test_recuperar_estado_incerto_com_id_reconciliado_duravel_volta_para_revisao(self):
+        previa = self.conferir()
+        self.conferir(previa["confirmacao"])
+        self.p.atualizar_status(estado="publicacao_incerta", youtube={})
+        m6.recuperar_canal(self.canal)
+        self.assertEqual(self.p.estado, "pendente_revisao")
+        self.assertEqual(self.p.status["youtube"]["shorts"][0]["id"], "id-ficticio")
+
+    def test_duas_contas_locais_nao_associam_o_mesmo_id_concorrentemente(self):
+        import shutil
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        from esteira.canal import Canal
+        from esteira.projeto import Projeto
+
+        pasta = self.raiz / "canais/segundo"
+        pasta.mkdir(parents=True)
+        canal2 = Canal("segundo", pasta, copy.deepcopy(self.canal.cfg))
+        p2 = Projeto(self.raiz / "projetos/segundo/live")
+        shutil.copytree(self.p.pasta, p2.pasta)
+        previa1 = self.conferir()
+        previa2 = self.r.conferir(p2, canal2, "short_1", "id-ficticio")
+        barreira, local = threading.Barrier(2), threading.local()
+        original = self.r._sem_outro_vinculo
+        def sincronizar(*args):
+            original(*args)
+            if not getattr(local, "passou", False):
+                local.passou = True
+                barreira.wait(timeout=10)
+        def confirmar(p, c, previa):
+            try:
+                self.r.conferir(p, c, "short_1", "id-ficticio", confirmacao=previa["confirmacao"])
+                return True
+            except m6.ErroPublicacao:
+                return False
+        with patch.object(self.r, "_sem_outro_vinculo", side_effect=sincronizar), ThreadPoolExecutor(2) as pool:
+            futuros = [pool.submit(confirmar, self.p, self.canal, previa1), pool.submit(confirmar, p2, canal2, previa2)]
+            resultados = [f.result(timeout=15) for f in futuros]
+        self.assertEqual(sum(resultados), 1, "mesmo ID foi atribuído a dois projetos")
 
     def test_listagem_local_nao_usa_servico_nem_expoe_campos_arbitrarios(self):
         self.p.salvar(intencoes.ARQUIVO, {"short_1": {**self.registro, "segredo": "nao-exibir"}})

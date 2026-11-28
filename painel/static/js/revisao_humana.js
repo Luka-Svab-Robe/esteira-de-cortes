@@ -55,8 +55,10 @@ export function formularioConferencia(p, short, relatorio, aoMudar) {
     erro.classList.add("oculto");
     await comCarregando(salvar, "Salvando…", async () => {
       try {
-        const resultado = await gravar(`${projetoUrl(p)}/shorts/${short.indice}/revisao-humana`, { ...enviado, versao_previa: p.versao_previa });
+        const resultado = await gravar(`${projetoUrl(p)}/shorts/${short.indice}/revisao-humana`, {
+          ...enviado, versao_previa: p.versao_previa, versao_conteudo: referencia });
         limparFormularioEnviado(p, "conferencia", short.indice, referencia, enviado);
+        if (!formulario.isConnected) return;
         inicial = enviado; p.versao_previa = resultado.versao_previa;
         guardar();
         status.textContent = `Conferência salva: ${resultado.revisao.estado}. Aprovar e agendar continua sendo uma ação separada.`;
@@ -65,8 +67,10 @@ export function formularioConferencia(p, short, relatorio, aoMudar) {
     });
     enviando = false; atualizarAviso();
   });
-  const video = p.shorts.find(s => s.indice === short.indice)?.video;
+  const video = "video" in short ? short.video : p.shorts.find(s => s.indice === short.indice)?.video;
   formulario.append(...[el("h4", { text: "Conferência humana" }),
+    short.titulo ? el("p", { text: `Título: ${short.titulo}` }) : null,
+    short.descricao ? el("p", { class: "pequeno", text: `Descrição: ${short.descricao}` }) : null,
     video ? el("video", { class: "conferencia-video", src: video, controls: true, preload: "metadata", playsinline: true,
       "aria-label": `Vídeo do Short ${short.indice} para conferência` }) : null,
     el("p", { class: "pequeno", text: dados.estado === "desatualizada"

@@ -24,6 +24,8 @@ O código deixa de valer se tentativa, prévia, aprovação, cancelamento ou sit
 
 A data remota substitui a planejada no registro ativo; a planejada continua no histórico. Um vídeo privado sem data não recebe automaticamente a data antiga. O projeto volta para revisão humana, ou conserva cancelamento/resultado incerto enquanto houver outra pendência. Confirmar não remove um pedido de cancelamento nem altera o YouTube: a conclusão do cancelamento segue seu fluxo próprio. Uma queda durante a gravação local continua impedindo reenvios e permite recuperar o ID durável.
 
+Quando o ID encontrado não tem data agendada, retomar não inicia outros uploads nem declara o lote agendado: o projeto informa essa situação na revisão. Confira o YouTube Studio; para substituir o envio ou estabelecer outra agenda pelo fluxo atual, conclua o cancelamento antes de retomar. Isso também evita tratar como agendado um vídeo que já está público ou não listado. Dois canais locais conectados ao mesmo canal remoto compartilham uma guarda ao associar IDs; o mesmo vídeo não pode ser associado simultaneamente a dois projetos.
+
 `--json` fornece a listagem ou consulta estruturada. Registros legados sem tentativa, canal ou versão suficientes permanecem bloqueados para investigação; não há opção de declarar, sem evidência, que nenhum vídeo foi enviado.
 
 Referências do contrato da API: [canal autenticado](https://developers.google.com/youtube/v3/docs/channels/list), [consulta do vídeo](https://developers.google.com/youtube/v3/docs/videos/list) e [propriedades de canal, privacidade e agenda](https://developers.google.com/youtube/v3/docs/videos).

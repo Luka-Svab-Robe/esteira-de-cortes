@@ -20,9 +20,10 @@ class RevisaoHumana(AmbientePublicacao):
         self.p = self.projeto()
         self.itens = {c: "ok" for c in self.r.CRITERIOS}
 
-    def registrar(self, itens=None, motivo="", referencia=None):
+    def registrar(self, itens=None, motivo="", referencia=None, conteudo=None):
         return self.r.registrar(self.p, self.canal, 1, itens if itens is not None else self.itens, motivo,
-                                versao_previa=referencia or v.versao_previa(self.p), revisor=42)
+                                versao_previa=referencia or v.versao_previa(self.p),
+                                versao_conteudo=conteudo or v.descrever(self.p, self.canal)["1"], revisor=42)
 
     def test_registrar_conferencia_nao_aprova_e_sobrevive_a_nova_instancia(self):
         self.registrar()
@@ -79,7 +80,8 @@ class RevisaoHumana(AmbientePublicacao):
         from fastapi import HTTPException
 
         srv = SimpleNamespace(_projeto=lambda *a: self.p, _canal_cortes=lambda *a: self.canal, _envios={})
-        corpo = {"itens": self.itens, "motivo": "", "versao_previa": v.versao_previa(self.p)}
+        corpo = {"itens": self.itens, "motivo": "", "versao_previa": v.versao_previa(self.p),
+                 "versao_conteudo": v.descrever(self.p, self.canal)["1"]}
         with patch.object(rotas_etapas, "_srv", return_value=srv):
             resultado = rotas_etapas.salvar_revisao_humana("teste", "live", 1, corpo)
             self.assertEqual(resultado["revisao"]["estado"], "conferido")
@@ -87,6 +89,23 @@ class RevisaoHumana(AmbientePublicacao):
             with self.assertRaises(HTTPException) as erro:
                 rotas_etapas.salvar_revisao_humana("teste", "live", 1, corpo)
         self.assertEqual(erro.exception.status_code, 409)
+
+    def test_configuracao_de_canal_alterada_nao_ganha_conferencia_antiga(self):
+        conteudo = v.descrever(self.p, self.canal)["1"]
+        self.canal.cfg.setdefault("cortes", {})["hashtags_fixas"] = ["outra"]
+        with self.assertRaisesRegex(ErroPublicacao, "versão|conteúdo"):
+            self.registrar(conteudo=conteudo)
+        self.assertIsNone(self.p.ler("revisao_humana.json"))
+
+    def test_relatorio_devolve_video_da_mesma_versao_para_conferencia(self):
+        from painel import rotas_etapas
+        srv = SimpleNamespace(_projeto=lambda *a: self.p, _envios={}, _resumo_cortes=lambda p: {
+            "shorts": [{"indice": 1, "video": "/video-atual.mp4?v=2", "titulo": "Título atual", "duracao": 30}]})
+        with patch.object(rotas_etapas, "_srv", return_value=srv), \
+             patch.object(rotas_etapas.Canal, "carregar", return_value=self.canal):
+            dados = rotas_etapas.revisao_automatica("teste", "live")
+        self.assertEqual(dados["shorts"][0]["video"], "/video-atual.mp4?v=2")
+        self.assertEqual(dados["shorts"][0]["versao"], v.descrever(self.p, self.canal)["1"])
 
 
 if __name__ == "__main__":

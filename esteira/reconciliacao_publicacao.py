@@ -9,10 +9,11 @@ import copy
 import datetime as dt
 import hmac
 import re
+from types import SimpleNamespace
 
 from . import intencoes_publicacao as intencoes, util
 from .projeto import Projeto
-from .trava_publicacao import ErroPublicacao, exclusiva_por_canal
+from .trava_publicacao import ErroPublicacao, exclusiva_por_canal, trava_publicacao
 from .versoes_publicacao import versao_previa
 
 
@@ -66,6 +67,8 @@ def conferir(projeto, canal, chave, video_id, *, confirmacao=None):
     if (confirmacao and registro.get("estado") == "concluido" and registro.get("id") == video_id
             and hmac.compare_digest(str(confirmacao), registro.get("confirmacao_reconciliacao", ""))):
         _incorporar(projeto)
+        if projeto.estado == "publicacao_incerta" and not any(r.get("estado") in intencoes.PENDENTES for r in registros.values()):
+            projeto.atualizar_status(estado="cancelamento_pendente" if projeto.ler("cancelamento.json") else "pendente_revisao")
         return {"confirmado": True, "ja_registrado": True, "id": video_id}
     if registro.get("estado") not in intencoes.PENDENTES:
         raise ErroPublicacao("Este envio não está com resultado desconhecido. Confira a lista de pendências.")
@@ -116,9 +119,14 @@ def conferir(projeto, canal, chave, video_id, *, confirmacao=None):
     estado = ("cancelamento_pendente" if projeto.ler("cancelamento.json") else
               "publicacao_incerta" if any(r.get("estado") in intencoes.PENDENTES for r in registros.values()) else
               "pendente_revisao")
-    # Primeiro retirar permissão de reenvio; queda entre os arquivos continua segura.
-    projeto.atualizar_status(estado=estado, versoes_shorts={
-        n: {**v, "aprovada": None} for n, v in (projeto.status.get("versoes_shorts") or {}).items()})
-    projeto.salvar(intencoes.ARQUIVO, registros)
-    _incorporar(projeto)
+    from . import projeto as projetos
+    # Dois canais locais podem estar conectados ao mesmo canal remoto.
+    with trava_publicacao(SimpleNamespace(pasta=projetos.PASTA_PROJETOS), nome_arquivo=".associacoes-youtube.lock"):
+        _sem_outro_vinculo(projeto, chave, video_id)
+        # Até o ID ser durável, o painel deve continuar oferecendo a reconciliação.
+        projeto.atualizar_status(estado="cancelamento_pendente" if projeto.ler("cancelamento.json") else "publicacao_incerta",
+            versoes_shorts={n: {**v, "aprovada": None} for n, v in (projeto.status.get("versoes_shorts") or {}).items()})
+        projeto.salvar(intencoes.ARQUIVO, registros)
+        _incorporar(projeto)
+        projeto.atualizar_status(estado="cancelamento_pendente" if projeto.ler("cancelamento.json") else estado)
     return {**resultado, "confirmado": True}

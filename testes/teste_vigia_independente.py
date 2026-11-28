@@ -63,7 +63,7 @@ class VigiaIndependente(AmbientePublicacao):
                 resultado = vigia.ativar(self.canal.id)
                 self.assertEqual(resultado["metodo"], metodo)
                 comandos = [str(c.args[0]) for c in executar.call_args_list]
-                self.assertTrue(any(f"vigia-{self.canal.id}" in c for c in comandos))
+                self.assertTrue(any(f"vigia@{self.canal.id}" in c for c in comandos))
                 script = Path(resultado["script"])
                 self.assertIn("vigia executar", script.read_text(encoding="utf-8"))
                 self.assertNotIn("worker --canal", script.read_text(encoding="utf-8"))
@@ -71,12 +71,12 @@ class VigiaIndependente(AmbientePublicacao):
                     self.assertTrue(any("wscript" in c.lower() for c in comandos))
                     self.assertIn(" 0, True", script.with_suffix(".vbs").read_text(encoding="utf-8"))
                 elif sistema == "Linux":
-                    timer = (self.raiz / "systemd" / f"esteira-vigia-{self.canal.id}.timer").read_text()
+                    timer = (self.raiz / "systemd" / f"esteira-vigia@{self.canal.id}.timer").read_text()
                     self.assertIn("*:0/10", timer)
                     self.assertIn("Persistent=true", timer)
                 else:
                     import plistlib
-                    dados = plistlib.loads((self.raiz / f"vigia-{self.canal.id}.plist").read_bytes())
+                    dados = plistlib.loads((self.raiz / f"vigia@{self.canal.id}.plist").read_bytes())
                     self.assertEqual(dados["StartInterval"], 600)
                 self.assertEqual(automacao._estado(), antes)
 
@@ -99,7 +99,7 @@ class VigiaIndependente(AmbientePublicacao):
             resultado = vigia.status(self.canal.id)
         self.assertFalse(resultado[self.canal.id]["agendamento"]["ativo"])
         self.assertTrue(automacao._estado()[self.canal.id]["ativo"])
-        self.assertTrue(all("vigia-teste" in str(c.args[0]) for c in executar.call_args_list))
+        self.assertTrue(all("vigia@teste" in str(c.args[0]) for c in executar.call_args_list))
 
     def test_comando_de_ciclo_retorna_erro_quando_consulta_falha(self):
         import io
@@ -127,13 +127,56 @@ class VigiaIndependente(AmbientePublicacao):
     def test_pausar_launchd_remove_arquivo_para_nao_religar_no_login(self):
         plist = self.raiz / "vigia-teste.plist"
         plist.write_bytes(b"agendamento ficticio")
-        util.salvar_json(self.canal.pasta / "vigia_agendamento.json", {"ativo": True, "metodo": "launchd"})
+        util.salvar_json(self.canal.pasta / "vigia_agendamento.json", {"ativo": True, "metodo": "launchd", "nome_agendamento": "vigia@teste"})
         with patch.object(vigia.Canal, "carregar", return_value=self.canal), \
              patch.object(automacao, "_plist", return_value=plist), \
              patch.object(automacao.os, "getuid", return_value=1001, create=True), \
              patch.object(automacao.subprocess, "run", return_value=Mock(returncode=0)):
             vigia.pausar(self.canal.id)
         self.assertFalse(plist.exists())
+
+    def test_nome_da_vigia_nao_substitui_worker_de_outro_canal(self):
+        from esteira.canal import Canal
+        outra_pasta = self.raiz / "canais/vigia-teste"
+        outra_pasta.mkdir(parents=True)
+        outro = Canal("vigia-teste", outra_pasta, self.canal.cfg)
+        def carregar(nome):
+            return outro if nome == outro.id else self.canal
+        for sistema in ("Windows", "Linux", "Darwin"):
+            with self.subTest(sistema=sistema), \
+                 patch.object(vigia.Canal, "carregar", side_effect=carregar), \
+                 patch.object(automacao.platform, "system", return_value=sistema), \
+                 patch.object(automacao, "_systemd_usuario_disponivel", return_value=True), \
+                 patch.object(automacao, "_systemd_dir", return_value=self.raiz / "systemd"), \
+                 patch.object(automacao, "_plist", side_effect=lambda nome: self.raiz / f"{nome}.plist"), \
+                 patch.object(automacao.os, "getuid", return_value=1001, create=True), \
+                 patch.object(automacao.shutil, "which", return_value=None), \
+                 patch.object(automacao.subprocess, "run", return_value=Mock(returncode=0)) as executar:
+                automacao.ativar(outro.id)
+                if sistema == "Windows":
+                    comando = executar.call_args.args[0]
+                    nome_producao = comando[comando.index("/TN") + 1]
+                elif sistema == "Linux":
+                    arquivo = self.raiz / "systemd" / "esteira-vigia-teste.service"
+                    antes = arquivo.read_bytes()
+                else:
+                    arquivo = self.raiz / "vigia-teste.plist"
+                    antes = arquivo.read_bytes()
+                vigia.ativar(self.canal.id)
+                if sistema == "Windows":
+                    comando = executar.call_args.args[0]
+                    self.assertNotEqual(nome_producao, comando[comando.index("/TN") + 1])
+                else:
+                    self.assertEqual(arquivo.read_bytes(), antes, "vigia sobrescreveu o agendamento da produção")
+
+    def test_configuracao_antiga_ambigua_nao_altera_tarefa_do_sistema(self):
+        util.salvar_json(self.canal.pasta / "vigia_agendamento.json", {"ativo": True, "metodo": "schtasks"})
+        with patch.object(vigia.Canal, "carregar", return_value=self.canal), \
+             patch.object(automacao.subprocess, "run", side_effect=AssertionError("tarefa ambígua não pode ser alterada")):
+            for operacao in (vigia.ativar, vigia.pausar):
+                with self.assertRaisesRegex(ValueError, "antigo|outro canal"):
+                    operacao(self.canal.id)
+        self.assertTrue(util.ler_json(self.canal.pasta / "vigia_agendamento.json")["ativo"])
 
 
 if __name__ == "__main__":

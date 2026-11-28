@@ -47,7 +47,7 @@ def exigir_conferencias(projeto, versoes):
 
 
 @exclusiva_por_canal
-def registrar(projeto, canal, indice, itens, motivo, *, versao_previa, revisor=None):
+def registrar(projeto, canal, indice, itens, motivo, *, versao_previa, versao_conteudo=None, revisor=None):
     from . import versoes_publicacao as versoes
 
     if projeto.canal_id != canal.id:
@@ -65,6 +65,8 @@ def registrar(projeto, canal, indice, itens, motivo, *, versao_previa, revisor=N
     chave = str(int(indice))
     if chave not in atuais:
         raise ValueError("Short não encontrado neste projeto.")
+    if versao_conteudo != atuais[chave]:
+        raise ErroPublicacao("A versão do conteúdo do Short mudou. Confira o vídeo e os textos atuais antes de registrar a revisão.")
     dados = _registros(projeto)
     registro = {"versao": atuais[chave], "itens": dict(itens), "motivo": motivo.strip(),
                 "revisor": revisor, "conferido_em": util.agora_iso()}

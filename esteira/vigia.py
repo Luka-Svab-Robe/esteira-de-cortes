@@ -61,9 +61,13 @@ def ativar(canal_id):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", canal.id) or canal.editorial.get("tipo_canal") != "cortes":
         raise ValueError("A vigia independente é para um canal de cortes cadastrado.")
     with trava_publicacao(canal):
+        anterior = util.ler_json(canal.pasta / "vigia_agendamento.json", {}) or {}
+        if anterior.get("ativo") and not anterior.get("nome_agendamento"):
+            raise ValueError("O agendamento antigo da vigia pode coincidir com outro canal. Confira o agendador antes de substituí-lo.")
         sistema = automacao.platform.system()
         script = _script(canal, sistema)
-        nome = f"vigia-{canal.id}"
+        # @ não é permitido no identificador de canal: nunca coincide com um worker.
+        nome = f"vigia@{canal.id}"
         if sistema == "Windows":
             automacao.subprocess.run(["schtasks", "/Create", "/F", "/SC", "MINUTE", "/MO", "10",
                                      "/TN", automacao._tarefa(nome), "/TR", f'wscript.exe "{script.with_suffix(".vbs")}"'],
@@ -74,6 +78,7 @@ def ativar(canal_id):
         else:
             metodo = automacao._ativar_linux(nome, 0, 0, script, 10)
         dados = {"ativo": True, "metodo": metodo, "script": str(script), "intervalo_minutos": 10,
+                 "nome_agendamento": nome,
                  "atualizado_em": util.agora_iso()}
         util.salvar_json(canal.pasta / "vigia_agendamento.json", dados)
         return dados
@@ -83,7 +88,11 @@ def pausar(canal_id):
     canal = Canal.carregar(canal_id)
     with trava_publicacao(canal):
         dados = util.ler_json(canal.pasta / "vigia_agendamento.json", {}) or {}
-        nome = f"vigia-{canal.id}"
+        nome = dados.get("nome_agendamento") or f"vigia@{canal.id}"
+        if dados.get("ativo") and nome != dados.get("nome_agendamento"):
+            raise ValueError("O agendamento antigo da vigia pode pertencer a outro canal. Confira o agendador antes de pausar.")
+        if nome != f"vigia@{canal.id}":
+            raise ValueError("O identificador do agendamento não corresponde à vigia deste canal.")
         metodo = dados.get("metodo")
         if metodo == "schtasks":
             automacao.subprocess.run(["schtasks", "/Delete", "/F", "/TN", automacao._tarefa(nome)],

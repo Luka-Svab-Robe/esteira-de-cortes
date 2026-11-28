@@ -9,7 +9,9 @@ A vigia consulta os Shorts agendados independentemente da produção de novas li
 
 `--json` fornece resultado estruturado. Falha ou canal ocupado resulta em saída de erro do ciclo, sem impedir a consulta dos outros canais. A consulta guarda a última verificação válida mesmo quando uma tentativa posterior falha; ausência de agendados não abre conexão remota. Restrições identificadas seguem a proteção existente: retirar da agenda e tornar privado, sem apagar o vídeo.
 
-Windows usa uma tarefa `EsteiraCanalDark\vigia-C` com execução oculta; Linux usa timer `esteira-vigia-C` do systemd do usuário, ou cron quando necessário; macOS usa LaunchAgent separado. O intervalo é de dez minutos. O computador precisa estar ligado, com rede e sessão do usuário disponível. O timer systemd é persistente; cron não recupera os horários perdidos. A configuração registrada não prova que o agendador continua ativo após mudanças externas no sistema.
+Windows usa uma tarefa `EsteiraCanalDark\vigia@C` com execução oculta; Linux usa timer `esteira-vigia@C` do systemd do usuário, ou cron quando necessário; macOS usa LaunchAgent separado `com.esteiracanaldark.vigia@C`. O caractere `@` não é permitido no identificador de canal, evitando coincidência com o worker de outro canal. O intervalo é de dez minutos. O computador precisa estar ligado, com rede e sessão do usuário disponível. O timer systemd é persistente; cron não recupera os horários perdidos. A configuração registrada não prova que o agendador continua ativo após mudanças externas no sistema.
+
+Um registro antigo ativo sem o identificador de agendamento permanece pendente de conferência do sistema: ativar ou pausar não substitui nem remove uma tarefa ambígua. Nenhuma configuração antiga real foi migrada nesta entrega.
 
 Pausar novas produções não pausa a vigia independente. Esta entrega não instala tarefas automaticamente ao publicar e não alterou agendamentos reais durante seu desenvolvimento. Os testes substituem o agendador em todos os sistemas; apenas Windows foi o ambiente de execução local. A verificação em Linux/macOS reais permanece pendente.
 

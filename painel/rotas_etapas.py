@@ -332,22 +332,31 @@ def _checar_short(s: dict, texto: dict, fonte: str, limites: dict) -> dict:
 
 @router.get("/api/projetos/{canal}/{pasta}/revisao")
 def revisao_automatica(canal: str, pasta: str):
+    srv = _srv()
+    p = srv._projeto(canal, pasta)
+    c = Canal.carregar(canal)
+    try:
+        with trava_publicacao(c):
+            return _montar_revisao(p, c, srv)
+    except ErroPublicacao as exc:
+        _erro(409, str(exc))
+
+
+def _montar_revisao(p, c, srv):
     from esteira.cortes import orquestrador as orq
     from esteira import revisao_humana, versoes_publicacao
 
-    srv = _srv()
-    p = srv._projeto(canal, pasta)
     resumo = srv._resumo_cortes(p)
-    c = Canal.carregar(canal)
     cfg = orq.cfg_cortes(c, p)
     limites = {"duracao_min": float(cfg.get("duracao_min", 20))}
     dados_fonte = p.status.get("fonte") or {}
     fonte = dados_fonte.get("nome", "") if dados_fonte.get("tipo") == "autorizado" else ""  # canal próprio não precisa de crédito
     shorts = [_checar_short(s, s, fonte, limites) for s in resumo["shorts"]]
     versoes = versoes_publicacao.descrever(p, c)
-    for s in shorts:
+    for s, original in zip(shorts, resumo["shorts"]):
         humana = revisao_humana.situacao(p, s["indice"], versoes.get(str(s["indice"])))
-        s.update(revisao_humana=humana, versao=versoes.get(str(s["indice"])))
+        s.update(revisao_humana=humana, versao=versoes.get(str(s["indice"])),
+                 video=original.get("video"), titulo=original.get("titulo", ""), descricao=original.get("descricao", ""))
         if humana["estado"] == "nao_registrada":
             s["itens"].append({"nivel": "aviso", "texto": "Conferência humana ainda não registrada. A checagem técnica não avalia contexto, direitos ou fidelidade do gancho."})
         elif humana["estado"] != "conferido":
@@ -372,7 +381,8 @@ def salvar_revisao_humana(canal: str, pasta: str, indice: int, corpo: dict = Bod
             if _ocupado(p.id):
                 _erro(409, "Aguarde a edição terminar antes de conferir esta versão.")
             revisao = revisao_humana.registrar(p, c, indice, corpo.get("itens"), corpo.get("motivo", ""),
-                versao_previa=corpo.get("versao_previa"), revisor=(sessao.USUARIO.get() or {}).get("id"))
+                versao_previa=corpo.get("versao_previa"), versao_conteudo=corpo.get("versao_conteudo"),
+                revisor=(sessao.USUARIO.get() or {}).get("id"))
             return {"revisao": revisao, "versao_previa": versao_previa(p)}
     except ErroPublicacao as exc:
         _erro(409, str(exc))

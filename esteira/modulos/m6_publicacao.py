@@ -462,6 +462,11 @@ def recuperar_canal(canal: Canal) -> None:
                 p.definir_estado("publicacao_incerta", "Publicação interrompida: conferir o resultado no YouTube antes de continuar.")
             else:
                 p.definir_estado("erro_publicacao", "Publicação interrompida; IDs recuperados. Retome os envios restantes.")
+        elif any(i.get("estado") in intencoes.PENDENTES for i in registros.values()):
+            if p.estado != "publicacao_incerta":
+                p.definir_estado("publicacao_incerta", "Há um envio desconhecido. Confira o ID no painel antes de continuar.")
+        elif status.get("estado") == "publicacao_incerta" and any(i.get("reconciliado_em") for i in registros.values()):
+            p.definir_estado("pendente_revisao", "ID recuperado após interrupção. Revise antes de retomar.")
 
 
 @exclusiva_por_canal
@@ -662,6 +667,12 @@ def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> di
     selecionados = [s for s in meta.get("shorts", []) if s.get("selecionado")]
     if not selecionados:
         raise ErroPublicacao("Nenhum Short selecionado para publicar.")
+    if not simular and any(s.get("id") and not _parse_data(s.get("publicar_em"))
+                           for s in (projeto.status.get("youtube") or {}).get("shorts", [])):
+        mensagem = ("Há um envio reconhecido sem data agendada no YouTube. Confira a situação no YouTube Studio; "
+                    "para substituir ou enviar com outra data, conclua o cancelamento antes de retomar.")
+        projeto.definir_estado("pendente_revisao", mensagem)
+        raise ErroPublicacao(mensagem)
     selecionados = _sem_shorts_repetidos(projeto, meta, selecionados, simular)
     historico = Historico(canal.caminho_db)
     youtube = servico(canal) if (not simular or canal.caminho_token_youtube.exists()) else None
