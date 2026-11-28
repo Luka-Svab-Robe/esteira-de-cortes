@@ -28,11 +28,16 @@ def testar():
             atrasar = [False]
             pendentes = []
             pedidos = []
+            suspender_envio = [False]
+            envios_pendentes = []
 
             def legenda(route):
                 indice = int(route.request.url.split("/")[-2])
                 if route.request.method == "PUT":
                     pedidos.append(route.request.post_data_json)
+                    if suspender_envio[0]:
+                        envios_pendentes.append(route)
+                        return
                     return route.fulfill(content_type="application/json", body='{"ok":true}')
                 corpo = json.dumps({"indice": indice, "video": f"/video-{indice}.mp4", "duracao": 30,
                     "frases": [{"inicio": 0.5, "fim": 2, "texto": f"Legenda original {indice}"}],
@@ -93,6 +98,18 @@ def testar():
                 rota.fulfill(content_type="application/json", body=corpo)
             page.wait_for_timeout(100)
             assert texto.input_value() == "Legenda original 2", "resposta antiga sobrescreveu o Short atual"
+            atrasar[0] = False
+            suspender_envio[0] = True
+            texto.fill("Legenda enviada")
+            page.get_by_role("button", name="Salvar e refazer o vídeo", exact=False).click()
+            texto.fill("Legenda escrita durante o envio")
+            assert envios_pendentes
+            envios_pendentes.pop().fulfill(content_type="application/json", body='{"ok":true}')
+            page.wait_for_function("document.querySelector('#toast').textContent.includes('Refazendo o Short')")
+            page.reload()
+            montar()
+            page.get_by_role("tab", name="Short 2", exact=True).click()
+            assert texto.input_value() == "Legenda escrita durante o envio", "resposta apagou legenda posterior"
             browser.close()
     finally:
         server.shutdown()

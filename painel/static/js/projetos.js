@@ -7,7 +7,7 @@ import { seletorModelo } from "./lives.js";
 import { painelLegenda } from "./legenda.js";
 import { painelMomentos } from "./momentos.js";
 import { atualizarBarra, barraProgresso } from "./progresso.js";
-import { atualizarPrevia, edicoes, limparRascunho, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
+import { atualizarPrevia, edicoes, limparRascunho, limparTextosEnviados, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
 
 export const ETAPAS = [
   { id: "baixar", nome: "Baixar", icone: "⬇" }, { id: "momentos", nome: "Momentos", icone: "◎" },
@@ -316,7 +316,11 @@ function painelPublicar(p, aoMudar) {
     await comCarregando(aprovar, "Enviando…", async () => {
       try {
         if (p.estado === "erro_publicacao" && !temRascunho(p)) { await postar(`${projetoUrl(p)}/publicar`); }
-        else { await postar(`${projetoUrl(p)}/aprovar`, { shorts: edicoes(p), versao_previa: p.versao_previa }); limparRascunho(p); }
+        else {
+          const enviados = edicoes(p);
+          await postar(`${projetoUrl(p)}/aprovar`, { shorts: enviados, versao_previa: p.versao_previa });
+          limparTextosEnviados(p, enviados);
+        }
         avisar("Enviando ao YouTube…", "ok");
         aoMudar("publicar");
       } catch (e) { avisar(e.message, "erro"); }

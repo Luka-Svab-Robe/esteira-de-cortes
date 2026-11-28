@@ -95,6 +95,14 @@ O cálculo agora separa componentes com valor medido de componentes desconhecido
 
 Verificação: regressão reproduzida antes da correção; oito testes de custos e 130 testes conjuntos passaram depois.
 
+### Revisão — respostas tardias não apagam edições novas
+
+Aceitar um pedido de refazer não limpa mais um rascunho escrito depois do envio. A limpeza compara os valores e a referência efetivamente enviados com o rascunho atual. A mesma proteção vale para salvar legenda, salvar textos e o retorno de aprovação; alterações posteriores permanecem separadas da versão que foi enviada. Uma resposta de legenda também não troca a etapa se o usuário já mudou de Short ou continuou editando.
+
+Verificação: a perda do gancho posterior foi reproduzida antes da correção. Os quatro roteiros DOM passaram depois, incluindo resposta suspensa enquanto se escreve novo gancho/título/legenda e posterior recarga. JavaScript passou na checagem de sintaxe. Os 130 testes conjuntos da etapa anterior permanecem como verificação de backend; este incremento mudou somente JavaScript e testes DOM.
+
+A revisão independente desta continuação cobriu conexões, subprocessos, concorrência do estado, medições/custo e rascunhos. Os cinco achados acionáveis foram reproduzidos e corrigidos. Não avaliou exclusão efetiva, restauração, cobrança real, agendamento real, qualidade audiovisual nem contas reais — continuam fora da evidência desta rodada, conforme escopo parcial do backlog.
+
 ## B01 — Identidade da fonte
 
 O estado inicial já separa plataformas, IDs fortes e endereços canônicos de nomes livres. A regressão existente de IDs contraditórios do YouTube falhava: uma interseção com qualquer um dos IDs era suficiente para autorizar.

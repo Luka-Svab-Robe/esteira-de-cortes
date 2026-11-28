@@ -1,7 +1,7 @@
 /* Etapa "Legenda": escolha o Short, assista e corrija o texto (ou o tempo) de cada linha; o vídeo é refeito
    com a sua legenda. Dá para voltar à legenda automática a qualquer momento. */
 import { IDIOMAS, api, avisar, comCarregando, confirmar, el, gravar, projetoUrl } from "./base.js";
-import { guardarFormulario, lerFormulario, limparFormulario } from "./rascunhos.js";
+import { guardarFormulario, lerFormulario, limparFormulario, limparFormularioEnviado } from "./rascunhos.js";
 
 const umaCasa = (v) => Math.round(Number(v) * 10) / 10;
 
@@ -109,12 +109,13 @@ async function carregar(p, indice, area, raiz, aoMudar) {
   });
 
   const enviar = (corpo, mensagem, botao) => comCarregando(botao, "Enviando…", async () => {
+    const enviado = coletar();
     try {
       await gravar(`${projetoUrl(p)}/shorts/${indice}/legenda`, { ...corpo, versao_previa: dados.versao_previa });
-      limparFormulario(p, "legenda", indice); aviso.hidden = true;
-      delete raiz.dataset.sujo;
+      const limpo = limparFormularioEnviado(p, "legenda", indice, referencia, enviado);
+      if (limpo && area.pedido === pedido) { aviso.hidden = true; delete raiz.dataset.sujo; }
       avisar(mensagem, "ok");
-      aoMudar("textos");
+      aoMudar(limpo && area.pedido === pedido && raiz.isConnected ? "textos" : undefined);
     } catch (e) { avisar(e.message, "erro"); }
   });
   const salvar = el("button", { class: "botao cta", type: "button", text: "💾 Salvar e refazer o vídeo" });

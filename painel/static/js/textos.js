@@ -3,7 +3,7 @@
 import { IDIOMAS, MODELOS, api, avisar, comCarregando, dataCurta, el, nomeMusica, postar, projetoUrl } from "./base.js";
 import { campoComIA } from "./copiloto.js";
 import { estado } from "./estado.js";
-import { guardarFormulario, lerFormulario, limparFormulario } from "./rascunhos.js";
+import { guardarFormulario, lerFormulario, limparFormulario, limparFormularioEnviado } from "./rascunhos.js";
 
 export function rascunho(p, s) {
   if (!estado.rascunhos.has(p.id)) {
@@ -37,8 +37,18 @@ export function edicoes(p) {
 }
 
 export async function salvarTextos(p) {
-  await api(`${projetoUrl(p)}/metadados`, { method: "PUT", body: JSON.stringify({ shorts: edicoes(p) }) });
-  limparRascunho(p);
+  const enviados = edicoes(p);
+  await api(`${projetoUrl(p)}/metadados`, { method: "PUT", body: JSON.stringify({ shorts: enviados }) });
+  limparTextosEnviados(p, enviados);
+}
+
+export function limparTextosEnviados(p, enviados) {
+  const doProjeto = estado.rascunhos.get(p.id) || {};
+  for (const { indice, ...valores } of enviados) {
+    if (JSON.stringify(doProjeto[indice]) === JSON.stringify(valores)) delete doProjeto[indice];
+  }
+  if (!Object.keys(doProjeto).length) return limparRascunho(p);
+  try { sessionStorage.setItem(chaveRascunho(p), JSON.stringify(doProjeto)); } catch (_) { /* mantém em memória */ }
 }
 
 export const sobreposicaoRefazendo = () =>
@@ -162,11 +172,14 @@ function editorVideo(p, s, fig, aoMudar) {
   let versaoEsperada = p.versao_previa;
   const refazer = el("button", { class: "botao cta pequeno", type: "button", text: "↻ Refazer o vídeo" });
   refazer.addEventListener("click", () => comCarregando(refazer, "Enviando…", async () => {
+    const enviados = coletar();
     try {
       await postar(`${projetoUrl(p)}/shorts/${s.indice}/refazer`, { gancho: gancho.value.trim(),
         ajuste_inicio: Number(ajusteIni.value) || 0, ajuste_fim: Number(ajusteFim.value) || 0,
         trilha: musica.value, modelo: modelo.value, versao_previa: versaoEsperada });
-      limparFormulario(p, "video", s.indice); delete editor.dataset.sujo; aviso.hidden = true;
+      if (limparFormularioEnviado(p, "video", s.indice, referencia, enviados)) {
+        delete editor.dataset.sujo; aviso.hidden = true;
+      }
       avisar(`Refazendo o Short ${s.indice}… leva cerca de 1 minuto.`, "ok");
       fig.querySelector(".tela").append(sobreposicaoRefazendo());
       aoMudar();

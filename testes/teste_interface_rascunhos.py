@@ -66,6 +66,18 @@ def testar():
             page.reload()
             preparar(page, usuario=43)
             assert page.get_by_label("Título", exact=True).input_value() == "Título original", "rascunho vazou para outro usuário"
+            pendentes = []
+            page.route("**/api/**/metadados", lambda r: pendentes.append(r))
+            page.get_by_label("Título", exact=True).fill("Título enviado")
+            page.get_by_role("button", name="Salvar textos", exact=False).click()
+            page.get_by_label("Título", exact=True).fill("Título escrito durante o envio")
+            assert pendentes
+            pendentes.pop().fulfill(content_type="application/json", body='{"ok":true}')
+            page.wait_for_function("document.querySelector('#toast').textContent.includes('Textos salvos')")
+            page.reload()
+            preparar(page, usuario=43)
+            assert page.get_by_label("Título", exact=True).input_value() == "Título escrito durante o envio", "resposta apagou texto posterior"
+            page.evaluate("() => {textos.limparRascunho(p); document.activeElement.blur();}")
             page.evaluate("""() => {p.estado='erro_publicacao'; p.detalhe='Falha sintética de envio';
               p.shorts[0].youtube={id:'falso-1'}; estado.abertos.set(p.id,'publicar'); ui.renderProjetos();}""")
             assert page.locator('[data-projeto="b/live"]').count() == 1, "falha de publicação sumiu do Painel"

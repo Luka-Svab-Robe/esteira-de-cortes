@@ -26,9 +26,13 @@ def testar():
             page.route("**/video-*.mp4*", lambda r: r.fulfill(status=204, body=""))
             pedidos = []
             aceitar = [False]
+            pendentes = []
 
             def refazer(route):
                 pedidos.append(route.request.post_data_json)
+                if aceitar[0] is None:
+                    pendentes.append(route)
+                    return
                 route.fulfill(status=200 if aceitar[0] else 409, content_type="application/json",
                     body=json.dumps({"ok": True} if aceitar[0] else {"detail": {"mensagem": "Falha sintética"}}))
 
@@ -67,6 +71,16 @@ def testar():
             preparar(page)
             page.get_by_text("Mudar o vídeo deste Short", exact=False).click()
             assert gancho.input_value() == "Gancho", "pedido aceito não limpou o rascunho"
+            aceitar[0] = None
+            gancho.fill("Gancho do primeiro pedido")
+            page.get_by_role("button", name="Refazer o vídeo", exact=False).click()
+            gancho.fill("Gancho escrito durante o envio")
+            assert pendentes
+            pendentes.pop().fulfill(content_type="application/json", body='{"ok":true}')
+            page.wait_for_function("document.querySelector('#toast').textContent.includes('Refazendo o Short')")
+            page.reload()
+            preparar(page)
+            assert gancho.input_value() == "Gancho escrito durante o envio", "resposta antiga apagou rascunho posterior"
             browser.close()
     finally:
         server.shutdown()

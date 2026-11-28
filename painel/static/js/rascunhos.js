@@ -29,3 +29,11 @@ export function limparFormulario(p, tipo, indice) {
   memoria.delete(k);
   try { sessionStorage.removeItem(k); } catch (_) { /* sem armazenamento */ }
 }
+
+export function limparFormularioEnviado(p, tipo, indice, referencia, valor) {
+  const atual = lerFormulario(p, tipo, indice);
+  if (!atual) return true;
+  if (atual.referencia !== referencia || JSON.stringify(atual.valor) !== JSON.stringify(valor)) return false;
+  limparFormulario(p, tipo, indice);
+  return true;
+}
