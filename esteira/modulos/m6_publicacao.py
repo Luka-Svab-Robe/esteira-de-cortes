@@ -231,7 +231,7 @@ def _enviar_video(youtube, arquivo: Path, corpo: dict, rotulo: str) -> str:
 
 
 def _enviar_midia(youtube, arquivo, corpo, rotulo, midia) -> str:
-    from googleapiclient.errors import HttpError
+    from googleapiclient.errors import HttpError, ResumableUploadError
 
     try:
         pedido = youtube.videos().insert(part="snippet,status", body=corpo, media_body=midia)
@@ -250,6 +250,9 @@ def _enviar_midia(youtube, arquivo, corpo, rotulo, midia) -> str:
                     ultimo = progresso
             continue
         except HttpError as exc:
+            if (isinstance(exc, ResumableUploadError) and not getattr(pedido, "resumable_uri", None)
+                    and not getattr(pedido, "resumable_progress", 0) and 400 <= exc.resp.status < 500):
+                raise intencoes.EnvioRecusado(_mensagem_http(exc)) from exc
             if exc.resp.status in REPETIVEIS:
                 erros += 1
             elif exc.resp.status == 400 and b"containsSyntheticMedia" in (exc.content or b"") \

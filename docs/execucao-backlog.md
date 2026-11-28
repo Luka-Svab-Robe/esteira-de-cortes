@@ -36,6 +36,12 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## Segunda revisão — cota na abertura da sessão
+
+O publicador diferencia a recusa de abertura da sessão (`ResumableUploadError`, sem URI nem bytes transmitidos) da falha após possível transmissão. Cota recusada nesse ponto conserva o fluxo de retomada, sem bloquear o canal como resultado desconhecido. Erro 404 de sessão após possibilidade de envio continua bloqueado.
+
+Verificação: nove testes de intenções passaram, incluindo cota recusada e posterior retomada pelo fornecedor falso. Nenhuma cota real foi consumida.
+
 ## Segunda revisão — retirada parcial e janela de encerramento
 
 Retirada individual agora exige o ID confirmado na conta conectada. Um ID ausente não impede a vigia/cancelamento de privatizar os demais vídeos confirmados; a operação termina pendente pelos ausentes. Ao concluir cancelamento, as intenções são limpas antes de retirar o pedido. Recuperação e reagendamento ignoram pedidos pendentes, impedindo reativar IDs já privatizados após uma falha de disco.

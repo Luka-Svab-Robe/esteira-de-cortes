@@ -112,6 +112,20 @@ class IntencoesPublicacao(AmbientePublicacao):
         self.assertEqual([a["id"] for a in self.youtube.alteracoes], ["conhecido"])
         self.assertTrue(p.ler("cancelamento.json"))
 
+    def test_cota_recusada_antes_de_abrir_sessao_permite_retomada(self):
+        from googleapiclient.errors import ResumableUploadError
+        from httplib2 import Response
+
+        p = self.projeto()
+        erro = ResumableUploadError(Response({"status": "403"}),
+            b'{"error":{"errors":[{"reason":"quotaExceeded"}]}}')
+        with patch.object(self.youtube, "next_chunk", side_effect=erro):
+            with self.assertRaises(m6.ErroPublicacao):
+                m6.publicar(p, self.canal)
+        self.assertEqual(p.ler("publicacao/intencoes.json")["short_1"]["estado"], "recusado")
+        m6.publicar(p, self.canal)
+        self.assertEqual(p.estado, "agendado")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
