@@ -7,7 +7,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from .. import log, metadados, util
+from .. import log, metadados, metricas, util
 from ..canal import Canal
 from ..historico import Historico
 from ..llm import ErroLLM, obter_cliente
@@ -211,11 +211,14 @@ def processar(canal_id: str, url: str, trecho: str | None = None, modo_agente: b
     util.salvar_json(pasta / "info.json", {k: dados.get(k) for k in CAMPOS_INFO})
     projeto.progresso(PCT_DOWNLOAD[0], ROTULO_DOWNLOAD)
     try:
-        if plano["secao"]:  # Twitch/Kick com trecho: só os pedaços HLS do trecho (vale até para live no ar)
-            ingestao.baixar_trecho(dados.get("webpage_url") or url, pasta, *plano["secao"], plano["altura"], "fonte")
-        else:
-            ingestao.baixar_video(dados.get("webpage_url") or url, pasta, ao_vivo=ao_vivo, altura=plano["altura"],
-                                  limite_seg=int(float(cfg.get("max_horas_ao_vivo", 6)) * 3600) if ao_vivo else None)
+        with metricas.medir(projeto, "download") as medida:
+            if plano["secao"]:  # Twitch/Kick: apenas os pedaços HLS do trecho
+                ingestao.baixar_trecho(dados.get("webpage_url") or url, pasta, *plano["secao"], plano["altura"], "fonte")
+            else:
+                ingestao.baixar_video(dados.get("webpage_url") or url, pasta, ao_vivo=ao_vivo, altura=plano["altura"],
+                                      limite_seg=int(float(cfg.get("max_horas_ao_vivo", 6)) * 3600) if ao_vivo else None)
+            medida["saida_bytes"] = sum(p.stat().st_size for p in pasta.iterdir()
+                                         if p.is_file() and p.suffix.lower() in (".mp4", ".mkv", ".webm", ".ts"))
     except Exception as exc:  # sem isso o projeto ficaria preso em "em produção"
         projeto.marcar_etapa("ingestao", False, erro=str(exc)[:500])
         projeto.definir_estado("erro", f"Não consegui baixar a live: {str(exc)[-300:]}")
@@ -440,6 +443,7 @@ def _video_fonte(projeto: Projeto) -> Path:
     return arquivos[0]
 
 
+@metricas.etapa("analise")
 def analisar(projeto: Projeto, canal: Canal, modo_agente: bool = False, sem_llm: bool = False) -> list[dict] | None:
     log.etapa("Analista — procurando os momentos de interesse")
     from .. import ffmpeg
@@ -638,6 +642,7 @@ def reeditar_corte(projeto: Projeto, indice: int, gancho: str | None = None, ini
             log.remover_arquivo(projeto.p("logs", "execucao.log"))
 
 
+@metricas.etapa("reedicao")
 def _reeditar_corte(projeto: Projeto, indice: int, gancho: str | None = None, inicio: float | None = None,
                     fim: float | None = None, trilha: str | None = None, modelo: str | None = None,
                     layout: str | None = None) -> dict:
@@ -748,6 +753,7 @@ def editar(projeto: Projeto, canal: Canal) -> list[dict]:
         return _editar(projeto, canal)
 
 
+@metricas.etapa("edicao")
 def _editar(projeto: Projeto, canal: Canal) -> list[dict]:
     log.etapa("Editor — cortando, enquadrando, legendando e colocando música")
     status = projeto.status
@@ -776,16 +782,20 @@ def _editar(projeto: Projeto, canal: Canal) -> list[dict]:
             salvo = cache.get(n, {})
             resultado = salvo.get("resultado") or {}
             arquivo = projeto.p("shorts", f"corte_{corte['indice']}.mp4")
-            if (salvo.get("chave") == _chave_edicao(projeto, canal, corte, video)
-                    and not (resultado.get("editorial") or {}).get("pendencias")
-                    and salvo.get("saida") == _assinatura_arquivo(arquivo)):
-                log.info(f"Short {n}: reaproveitando edição concluída")
-            else:
-                resultado = edicao.renderizar(projeto, canal, corte, video, credito, live.get("idioma"), nav)
-                _fixar_textos(projeto, cortes, [resultado])
-                cache[n] = {"chave": _chave_edicao(projeto, canal, corte, video),
-                            "saida": _assinatura_arquivo(arquivo), "resultado": resultado}
-                projeto.salvar("cortes/cache_edicao.json", cache)
+            with metricas.medir(projeto, "renderizar", "corte", indice=int(n)) as medida:
+                if (salvo.get("chave") == _chave_edicao(projeto, canal, corte, video)
+                        and not (resultado.get("editorial") or {}).get("pendencias")
+                        and salvo.get("saida") == _assinatura_arquivo(arquivo)):
+                    log.info(f"Short {n}: reaproveitando edição concluída")
+                    medida["reaproveitado"] = True
+                else:
+                    medida["reaproveitado"] = False
+                    resultado = edicao.renderizar(projeto, canal, corte, video, credito, live.get("idioma"), nav)
+                    _fixar_textos(projeto, cortes, [resultado])
+                    cache[n] = {"chave": _chave_edicao(projeto, canal, corte, video),
+                                "saida": _assinatura_arquivo(arquivo), "resultado": resultado}
+                    projeto.salvar("cortes/cache_edicao.json", cache)
+                medida["saida_bytes"] = arquivo.stat().st_size
             resultado = {**resultado, "versao_anterior": False}
             resultados.append(resultado)
             preservados[int(corte["indice"])] = resultado

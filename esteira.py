@@ -256,6 +256,24 @@ def cmd_espaco(args) -> int:
     return 0
 
 
+def cmd_metricas(args) -> int:
+    from esteira.metricas import resumir
+
+    dados = resumir(_projeto(args.projeto))
+    if args.json:
+        print(json.dumps(dados, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Medições de {dados['projeto']} (incluem falhas e retomadas):")
+    for nome, g in dados["etapas"].items():
+        print(f"  {nome}: {g['tentativas']} tentativa(s), {g['falhas']} falha(s), "
+              f"{g['incompletas']} incompleta(s), {g['segundos']:.2f}s medidos")
+    print(f"  Cortes reaproveitados: {dados['cortes']['reaproveitados']}")
+    print("Tempo humano ativo e bytes de rede ainda não foram medidos.")
+    for aviso in dados["avisos"]:
+        print(f"  ⚠ {aviso}")
+    return 0
+
+
 def cmd_pendencias(args) -> int:
     from esteira.projeto import Projeto
 
@@ -597,6 +615,11 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--dias", type=int, default=30, help="idade mínima dos intermediários para conferência (padrão: 30)")
     s.add_argument("--json", action="store_true", help="mostra o relatório estruturado")
     s.set_defaults(func=cmd_espaco)
+
+    s = sub.add_parser("metricas", help="duração, falhas e reaproveitamento por etapa do projeto")
+    s.add_argument("--projeto", default="ultimo")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_metricas)
 
     s = sub.add_parser("pendencias", help="lista reprovações e erros com a sugestão de correção")
     s.add_argument("--canal")

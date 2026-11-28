@@ -69,6 +69,22 @@ class RetomadaEdicao(unittest.TestCase):
         self.executar()
         self.assertEqual(self.calls, [2])
 
+    def test_metricas_registram_falha_retomada_e_reaproveitamento(self):
+        with self.assertRaisesRegex(RuntimeError, "terceiro"):
+            self.executar()
+        self.falhar_indice = None
+        self.executar()
+        from esteira import util
+
+        registros = [util.ler_json(p) for p in self.p.p("metricas").glob("*.json")]
+        etapas = [r for r in registros if r["tipo"] == "etapa"]
+        self.assertCountEqual([r["estado"] for r in etapas], ["falhou", "concluida"])
+        cortes = [r for r in registros if r["tipo"] == "corte"]
+        self.assertEqual(len(cortes), 6)
+        self.assertEqual(sum(bool(r.get("reaproveitado")) for r in cortes), 2)
+        self.assertEqual(sum(r["estado"] == "falhou" for r in cortes), 1)
+        self.assertGreater(sum(r.get("saida_bytes", 0) for r in cortes), 0)
+
     def test_saida_invalida_nao_substitui_video_anterior(self):
         antigo = self.p.p("shorts", "corte_1.mp4")
         antigo.parent.mkdir()

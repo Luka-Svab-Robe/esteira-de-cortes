@@ -15,7 +15,7 @@ Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commi
 | B07 | Rascunho de textos por usuário, prévia/erro atualizados, campos acessíveis e recuperação | Rascunhos completos dos formulários de vídeo, momentos e legenda; revisão completa por teclado |
 | B08 | Pendências de tradução/legenda persistidas e aprovação bloqueada quando necessário | Checklist humano completo e piloto autorizado/bilíngue |
 | B09 | Worker e copiloto usam conexões isoladas; dono ativo e cache de tradução conferidos | Exibir pendência de configuração na interface; testes com provedores reais não realizados |
-| B10 | Inventário de espaço e prévia conservadora de retenção pela CLI | Instrumentação de custo, limpeza efetiva e restauração isolada |
+| B10 | Inventário/retencão; tentativas, duração, cache e uso de IA por projeto | Cálculo com preços informados, rede/tempo humano, limpeza efetiva e restauração isolada |
 
 Prioridade mantida nas garantias de publicação: a revisão independente trouxe casos reproduzíveis adicionais, corrigidos antes de ampliar B09/B10. O backlog completo permanece em execução; as notas abaixo registram cada incremento e seus testes no momento da entrega.
 
@@ -44,6 +44,14 @@ Adicionado `python esteira.py espaco [--canal C] [--dias 30] [--json]`. O relat�
 Não existe comando de exclusão nesta entrega. A lista é uma prévia que exige nova conferência de uso antes de qualquer limpeza futura; não promete quantidade de espaço recuperável. Credenciais, `.env`, links simbólicos e junções não são percorridos. Não são exportados conteúdo de fala, títulos, IDs remotos ou autorizações.
 
 Verificação: oito testes sintéticos passam, incluindo soma, idade, estado corrompido, trava, hardlink, comando JSON e comparação de hashes/datas antes e depois. A suíte conjunta passou com 110 testes; a ajuda do comando também foi executada pela entrada pública. Ainda faltam instrumentação/custo, política efetiva de limpeza e ensaio isolado de backup/restauração.
+
+### B10 — Tentativas e duração por etapa
+
+Novas execuções de download principal, análise, edição e reedição de cortes geram registros independentes em `metricas/<tentativa>.json`. O início é persistido antes do trabalho; interrupção conserva uma tentativa incompleta. Falha e retomada não sobrescrevem medições anteriores. Por Short, a edição registra reaproveitamento e tamanho do resultado. Chamadas de LLM durante uma etapa registram provedor/modelo e contagens retornadas, quando disponíveis; não armazenam chave, endpoint, prompt, fala nem mensagem privada de erro.
+
+`python esteira.py metricas --projeto P [--json]` resume duração e falhas sem somar novamente a duração dos cortes/serviços já contida nas etapas. Não inventa medições retroativas. Tempo humano ativo e bytes de rede permanecem desconhecidos; tamanhos de artefatos não equivalem a tráfego. A instrumentação inicial não cobre todos os caminhos de narração, chamadas externas ao contexto do projeto, tentativas internas de SDK ou o download de chat/legendas.
+
+Verificação: cinco testes do medidor e um teste de integração da edição passaram. O cenário falha no terceiro corte, retoma e registra seis passagens, com dois reaproveitamentos e uma falha. Concorrência conserva os dois registros. Falha de disco ao finalizar uma medição não mascara o erro original do trabalho. Suíte conjunta: 116 testes passaram.
 
 ## B01 — Identidade da fonte
 

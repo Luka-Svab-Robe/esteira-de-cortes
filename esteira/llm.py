@@ -14,7 +14,7 @@ import re
 
 import requests
 
-from . import log
+from . import log, metricas
 from .config import env, env_bool
 
 
@@ -59,9 +59,10 @@ class ClienteLLM:
         return f"{self.provedor} ({self.modelo})"
 
     def gerar_json(self, sistema: str, usuario: str, esquema: dict, max_tokens: int = 32000) -> dict:
-        if self.provedor == "anthropic":
-            return self._anthropic(sistema, usuario, esquema, max_tokens)
-        return self._compativel(sistema, usuario, esquema, max_tokens)
+        with metricas.medir_llm(self):
+            if self.provedor == "anthropic":
+                return self._anthropic(sistema, usuario, esquema, max_tokens)
+            return self._compativel(sistema, usuario, esquema, max_tokens)
 
     # ----------------------------------------------------------- Anthropic
     def _anthropic(self, sistema: str, usuario: str, esquema: dict, max_tokens: int) -> dict:
@@ -96,6 +97,11 @@ class ClienteLLM:
             raise ErroLLM("Sem conexão com a API Anthropic.") from exc
         finally:
             cliente.close()
+        uso = getattr(mensagem, "usage", None)
+        metricas.registrar_uso(entrada_tokens=getattr(uso, "input_tokens", None),
+                              saida_tokens=getattr(uso, "output_tokens", None),
+                              cache_leitura_tokens=getattr(uso, "cache_read_input_tokens", None),
+                              cache_criacao_tokens=getattr(uso, "cache_creation_input_tokens", None))
         if mensagem.stop_reason == "refusal":
             raise ErroLLM("O modelo recusou gerar este conteúdo. Reformule o tema.")
         if mensagem.stop_reason == "max_tokens":
@@ -150,7 +156,10 @@ class ClienteLLM:
             if resposta.status_code >= 400:
                 raise ErroLLM(f"{self.provedor} respondeu {resposta.status_code}: {resposta.text[:300]}")
             try:
-                conteudo = resposta.json()["choices"][0]["message"]["content"]
+                dados = resposta.json()
+                uso = dados.get("usage") or {}
+                metricas.registrar_uso(entrada_tokens=uso.get("prompt_tokens"), saida_tokens=uso.get("completion_tokens"))
+                conteudo = dados["choices"][0]["message"]["content"]
                 return extrair_json(conteudo)
             except (KeyError, IndexError, json.JSONDecodeError) as exc:
                 raise ErroLLM(f"Resposta inválida de {self.provedor}: {exc}") from exc
