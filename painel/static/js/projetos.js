@@ -2,6 +2,7 @@
    Textos → Revisão → Publicar), a barra de progresso real e o painel da etapa escolhida. Nada de log bruto na tela. */
 import { $, ROTULOS, api, avisar, comCarregando, confirmar, el, postar, projetoUrl } from "./base.js";
 import { abrirYoutube } from "./canal.js";
+import { abrirInstagram } from "./instagram.js";
 import { ESTADOS_TRABALHANDO, canal, estado, guardarPreferencia } from "./estado.js";
 import { seletorModelo } from "./lives.js";
 import { painelLegenda } from "./legenda.js";
@@ -285,7 +286,11 @@ async function painelPublicar(p, aoMudar) {
   const marcados = edicoes(p).filter((s) => s.selecionado).length;
   // o canal dono desta live (não o escolhido no topo): os horários e o YouTube são dele
   const c = (estado.dados ? estado.dados.canais : []).find((x) => x.id === p.canal) || canal() || {};
-  const semYoutube = !(c.youtube && c.youtube.conectado);
+  const selecionados = edicoes(p).filter(s => s.selecionado);
+  const usaYoutube = selecionados.some(s => (s.destinos || ["youtube"]).includes("youtube"));
+  const usaInstagram = selecionados.some(s => (s.destinos || ["youtube"]).includes("instagram"));
+  const semYoutube = usaYoutube && !(c.youtube && c.youtube.conectado);
+  const semInstagram = usaInstagram && !c.instagram?.conectado;
   if (!["agendado", "cancelamento_pendente"].includes(p.estado) && !p.cancelamento && p.shorts.some((s) => s.youtube?.id)) {
     caixa.append(el("p", { class: "aviso", text: "Parte dos Shorts já foi enviada. Você pode retomar os restantes ou cancelar os envios para editar a seleção e os textos." }),
       botaoCancelar(p, aoMudar));
@@ -296,10 +301,12 @@ async function painelPublicar(p, aoMudar) {
       if (p.detalhe) caixa.append(el("p", { class: "pequeno", text: p.detalhe }));
       caixa.append(await painelReconciliacao(p, aoMudar));
     }
-    caixa.append(el("p", { text: p.cancelamento ? "Envios conhecidos aguardando confirmação do cancelamento:" : "✓ Os Shorts estão na agenda do YouTube." }),
+    caixa.append(el("p", { text: p.cancelamento ? "Envios conhecidos aguardando confirmação do cancelamento:" : "Os cortes aprovados estão nas agendas dos destinos selecionados." }),
       el("ul", { class: "lista agenda" }, p.shorts.filter((s) => s.youtube && s.youtube.publicar_em).map((s) =>
         el("li", {}, el("span", { class: "data", text: new Date(s.youtube.publicar_em).toLocaleString("pt-BR") }),
           el("span", { class: "titulo" }, s.youtube.url ? el("a", { href: s.youtube.url, target: "_blank", rel: "noopener", text: s.titulo }) : s.titulo)))));
+    const reels = p.shorts.filter(s => s.instagram);
+    if (reels.length) caixa.append(el("p", { class: "aviso", text: "Instagram: acompanhe os horários, o processamento e os links na aba Agendados. O painel precisa estar aberto no horário." }));
     caixa.append(el("div", { class: "acoes" }, botaoCancelar(p, aoMudar)));
     return caixa;
   }
@@ -314,11 +321,23 @@ async function painelPublicar(p, aoMudar) {
       el("div", { class: "acoes" }, el("button", { class: "botao cta", type: "button", text: "Conectar YouTube",
         onclick: () => { estado.canalId = c.id; guardarPreferencia("canal", c.id); abrirYoutube(); } })));
   }
-  const aprovar = el("button", { class: "botao cta", type: "button", disabled: semYoutube,
+  if (semInstagram) caixa.append(el("p", { class: "aviso", text: "Conecte e confirme o Instagram deste canal antes de agendar os Reels." }),
+    el("div", { class: "acoes" }, el("button", { class: "botao", type: "button", text: "Conectar Instagram", onclick: () => abrirInstagram(c, recarregar) })));
+  if (usaInstagram) caixa.append(el("div", { class: "aviso" }, el("strong", { text: `Instagram @${c.instagram?.perfil?.username || "não conectado"}` }),
+    el("p", { text: `Agenda local: ${(c.instagram?.horarios || ["20:00"]).join(", ")}. Confira o texto final dos Reels antes de aprovar.` }),
+    p.shorts.filter(s => s.selecionado && (s.destinos || []).includes("instagram")).map(s =>
+      el("div", {}, el("strong", { text: `Reel ${s.indice}` }), el("p", { style: "white-space:pre-wrap;overflow-wrap:anywhere", text: s.instagram_legenda_final || "" })))));
+  const aprovar = el("button", { class: "botao cta", type: "button", disabled: semYoutube || semInstagram,
     text: p.estado === "erro_publicacao" ? "Tentar agendar de novo" : "Aprovar e agendar" });
   aprovar.addEventListener("click", async () => {
     if (!marcados) return avisar("Marque pelo menos um Short em “Textos”.", "erro");
-    if (!(await confirmar(`Agendar ${marcados} Short(s) no YouTube?`, { ok: "Agendar" }))) return;
+    if (usaInstagram && temRascunho(p)) {
+      try { await salvarTextos(p); avisar("Textos salvos. Confira a legenda final na Revisão antes de aprovar.", "ok"); aoMudar("revisao"); }
+      catch (e) { avisar(e.message, "erro"); }
+      return;
+    }
+    const destinos = [usaYoutube && "YouTube", usaInstagram && `Instagram @${c.instagram?.perfil?.username || ""}`].filter(Boolean).join(" e ");
+    if (!(await confirmar(`Agendar ${marcados} corte(s) em ${destinos}?`, { ok: "Agendar" }))) return;
     await comCarregando(aprovar, "Enviando…", async () => {
       try {
         if (p.estado === "erro_publicacao" && !temRascunho(p)) { await postar(`${projetoUrl(p)}/publicar`); }
@@ -327,7 +346,7 @@ async function painelPublicar(p, aoMudar) {
           await postar(`${projetoUrl(p)}/aprovar`, { shorts: enviados, versao_previa: p.versao_previa });
           limparTextosEnviados(p, enviados);
         }
-        avisar("Enviando ao YouTube…", "ok");
+        avisar("Preparando as publicações aprovadas…", "ok");
         aoMudar("publicar");
       } catch (e) { avisar(e.message, "erro"); }
     });
@@ -339,7 +358,7 @@ async function painelPublicar(p, aoMudar) {
 function botaoCancelar(p, aoMudar) {
   const botao = el("button", { class: "botao perigo", type: "button", text: p.cancelamento ? "Concluir cancelamento" : "Tirar da agenda" });
   botao.addEventListener("click", async () => {
-    if (!(await confirmar("Tirar estes Shorts da agenda?", { ok: "Tirar da agenda", perigo: true, detalhe: "Eles ficam privados no YouTube (nada é apagado)." }))) return;
+    if (!(await confirmar("Tirar estes cortes da agenda?", { ok: "Tirar da agenda", perigo: true, detalhe: "No YouTube, os envios ficam privados. No Instagram, os Reels ainda não publicados saem da fila local; publicações já feitas precisam ser conferidas no perfil." }))) return;
     await comCarregando(botao, "Solicitando…", async () => {
       try {
         const r = await postar(`${projetoUrl(p)}/cancelar`);

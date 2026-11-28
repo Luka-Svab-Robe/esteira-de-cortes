@@ -29,6 +29,7 @@ from esteira.canal import Canal
 from esteira.config import PASTA_PAINEL, PASTA_PROJETOS, env, env_bool, env_int
 from esteira.projeto import ESTADOS, Projeto
 from painel import contas, progresso, rotas_agenda, rotas_conta, rotas_etapas, rotas_legenda, rotas_reconciliacao, rotas_youtube, sessao
+from painel import rotas_instagram, rotas_instagram_agenda
 
 ESTATICOS = PASTA_PAINEL / "static"
 app = FastAPI(title="Esteira de Cortes", docs_url=None, redoc_url=None, openapi_url=None)
@@ -44,6 +45,8 @@ app.include_router(rotas_etapas.router)
 app.include_router(rotas_legenda.router)
 app.include_router(rotas_youtube.router)
 app.include_router(rotas_reconciliacao.router)
+app.include_router(rotas_instagram.router)
+app.include_router(rotas_instagram_agenda.router)
 
 
 class _EstaticoComCache(StaticFiles):
@@ -142,9 +145,18 @@ def canais():
         info_yt = youtube_conexao.perfil_conectado(c)
         resultado.append({"id": c.id, "nome": c.nome, "estilo": c.estilo, "fila": len(c.fila_listar()),
                           "tipo": c.editorial.get("tipo_canal", "dark"),
+                          "instagram": _instagram_info(c),
                           "youtube": {"conectado": c.caminho_token_youtube.exists(), "nome": info_yt.get("titulo", ""),
                                       **_conexoes.get(c.id, {})}})
     return resultado
+
+
+def _instagram_info(canal):
+    from esteira.instagram_conexao import situacao
+    try:
+        return situacao(canal)
+    except Exception:
+        return {"configurado": False, "conectado": False, "perfil": {}, "erro": "Confira a configuração do Instagram."}
 
 
 @app.get("/api/projetos")
@@ -302,10 +314,21 @@ def _resumo_cortes(p: Projeto) -> dict:
     meta = p.ler("metadados.json", {}) or {}
     textos = {int(s["indice"]): s for s in meta.get("shorts", [])}
     no_yt = {int(s["indice"]): s for s in (st.get("youtube") or {}).get("shorts", [])}
+    no_ig = {int(s["indice"]): s for s in (st.get("instagram") or {}).get("reels", [])}
+    from esteira.destinos_publicacao import destinos
+    from esteira.instagram_publicacao import legenda as legenda_instagram
+    canal_do_projeto = (Canal.carregar(p.canal_id) if any("instagram" in destinos(t) for t in textos.values()) else None)
     shorts = []
     for s in p.ler("shorts/shorts.json", []) or []:
         n = int(s["indice"])
         t = textos.get(n, {})
+        redes = destinos(t)
+        legenda_final = ""
+        if "instagram" in redes:
+            try:
+                legenda_final = legenda_instagram(t, canal_do_projeto, p)
+            except RuntimeError:
+                legenda_final = str(t.get("instagram_legenda") or "")
         do_short = sorted((e for e in _envios.values() if e.get("projeto") == p.id and e.get("indice") == n),
                           key=lambda e: e["inicio"])
         refazendo = bool(do_short) and do_short[-1]["proc"].poll() is None
@@ -320,12 +343,15 @@ def _resumo_cortes(p: Projeto) -> dict:
                        "editorial": s.get("editorial"),
                        "titulo": t.get("titulo", s.get("titulo", "")), "descricao": t.get("descricao", ""),
                        "tags": t.get("tags", []), "selecionado": t.get("selecionado", True),
+                       "destinos": redes, "instagram_legenda": t.get("instagram_legenda"),
+                       "instagram_legenda_final": legenda_final, "instagram": no_ig.get(n),
                        "youtube": no_yt.get(n), "refazendo": refazendo, "erro_refazer": erro_refazer})
     live = st.get("live", {}) or {}
     rodando = sorted((e for e in _envios.values() if e.get("projeto") == p.id and e["proc"].poll() is None),
                      key=lambda e: e["inicio"])
     return {"id": p.id, "canal": p.canal_id, "estado": p.estado, "estado_texto": ESTADOS.get(p.estado, p.estado),
             "versao_previa": versao_previa(p), "tem_envios": p.tem_envios_youtube(),
+            "instagram_perfil": _instagram_info(canal_do_projeto).get("perfil", {}) if canal_do_projeto else {},
             "detalhe": progresso.mensagem_de_erro(st.get("detalhe_estado")) if p.estado == "erro"
                         else st.get("detalhe_estado", ""), "criado_em": st.get("criado_em", ""),
             "erro_tecnico": progresso.detalhes_do_erro(st.get("detalhe_estado")) if p.estado == "erro" else "",
@@ -435,6 +461,7 @@ def dados_do_painel() -> dict:
             "id": c.id, "nome": c.nome,
             "youtube": {"conectado": c.caminho_token_youtube.exists(), "nome": info_yt.get("titulo", ""),
                         "handle": info_yt.get("handle", ""), **_conexoes.get(c.id, {})},
+            "instagram": _instagram_info(c),
             "automacao": {"ativa": bool(a.get("ativo")), "intervalo": c.automacao.get("intervalo_minutos", 60),
                           "proxima": a.get("proxima_execucao", ""), "pendencia": a.get("pendencia_contexto", "")},
             "revisao": bool(c.automacao.get("revisao_humana_obrigatoria", True)),
@@ -995,9 +1022,9 @@ def iniciar(porta: int | None = None, abrir_navegador: bool = True) -> None:
     log.ok(f"Painel de revisão em {url} (Ctrl+C para encerrar)")
     if abrir_navegador:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    from esteira.vigia import em_segundo_plano
+    from esteira.vigia import em_segundo_plano, instagram_em_segundo_plano
 
-    with em_segundo_plano():
+    with em_segundo_plano(), instagram_em_segundo_plano():
         uvicorn.run(app, host="127.0.0.1", port=porta, log_level="warning")
 
 

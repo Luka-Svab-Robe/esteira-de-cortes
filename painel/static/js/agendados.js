@@ -79,6 +79,30 @@ export async function renderAgendados(forcar = false) {
   assinatura = nova;
   const horario = (d.horarios || []).join(", ");
   raiz.replaceChildren(...[
+    secao("Instagram Reels", d.instagram || [], "Nenhum Reel na agenda. Escolha Instagram nos cortes e aprove no Painel.", s => {
+      const rotulos = { agendado: "Agendado na Esteira", enviando: "Enviando", processando: "Processando", publicando: "Publicando", publicado: "Publicado", publicado_sem_link: "Publicado; confira o perfil", cancelado: "Cancelado", incerto: "Confira no Instagram", bloqueado: "Precisa de atenção", erro: "Precisa de atenção" };
+      const acoes = [];
+      if (s.url) acoes.push(el("a", { class: "botao pequeno", href: s.url, target: "_blank", rel: "noopener noreferrer", text: "Ver no Instagram" }));
+      if (s.estado === "bloqueado") {
+        const retomar = el("button", { class: "botao pequeno", type: "button", text: "Retomar Reel" });
+        retomar.addEventListener("click", () => comCarregando(retomar, "Conferindo…", async () => {
+          try { await postar(`/api/projetos/${s.projeto.split("/").map(encodeURIComponent).join("/")}/instagram/${s.indice}/retomar`); renderAgendados(true); }
+          catch (e) { avisar(e.message, "erro"); }
+        }));
+        acoes.push(retomar);
+      }
+      if (["agendado", "enviando", "processando", "bloqueado", "erro"].includes(s.estado)) {
+        const retirar = el("button", { class: "botao pequeno perigo", type: "button", text: "Cancelar Reel" });
+        retirar.addEventListener("click", () => comCarregando(retirar, "Cancelando…", async () => {
+          if (!(await confirmar("Cancelar o agendamento deste Reel?", { ok: "Cancelar Reel", detalhe: "O vídeo sai da fila local. Publicações já feitas não são apagadas." }))) return;
+          try { await postar(`/api/projetos/${s.projeto.split("/").map(encodeURIComponent).join("/")}/instagram/${s.indice}/cancelar`); renderAgendados(true); }
+          catch (e) { avisar(e.message, "erro"); }
+        }));
+        acoes.push(retirar);
+      }
+      return linha({ ...s, titulo: `Reel ${s.indice} · @${s.perfil || ""}`, motivo: s.erro, live: "Instagram" },
+        { data: quando(s.publicar_em), pill: el("span", { class: "pill", text: rotulos[s.estado] || s.estado }), acoes });
+    }),
     d.agendados.length && d.vigilancia && (d.vigilancia.atrasada || d.vigilancia.estado === "erro")
       ? el("div", { class: "aviso", role: "status", text: `Consulta de restrições pendente ou atrasada. Última consulta válida: ${d.vigilancia.ultima_valida_em ? quando(d.vigilancia.ultima_valida_em) : "ainda não realizada"}.` }) : null,
     el("div", { class: "resumo-agenda" },

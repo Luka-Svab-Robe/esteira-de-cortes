@@ -139,3 +139,35 @@ def em_segundo_plano():
     finally:
         parar.set()
         thread.join(timeout=2)
+
+
+def ciclo_instagram(canal_id=None):
+    """A fila local precisa de consulta curta, independente das restrições do YouTube."""
+    from .instagram_publicacao import executar_fila
+    resultados = []
+    for nome in ([canal_id] if canal_id else Canal.listar()):
+        try:
+            resultados.extend(executar_fila(Canal.carregar(nome)))
+        except CanalOcupado:
+            pass  # outra operação termina antes da próxima consulta
+        except Exception:
+            log.aviso(f"Agenda do Instagram de {nome}: consulta adiada.")
+    return resultados
+
+
+@contextmanager
+def instagram_em_segundo_plano():
+    parar = threading.Event()
+
+    def executar():
+        while not parar.is_set():
+            ciclo_instagram()
+            parar.wait(30)
+
+    thread = threading.Thread(target=executar, daemon=True, name="agenda-instagram")
+    thread.start()
+    try:
+        yield
+    finally:
+        parar.set()
+        thread.join(timeout=2)

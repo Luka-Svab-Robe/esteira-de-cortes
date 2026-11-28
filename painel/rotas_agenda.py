@@ -94,8 +94,9 @@ def _shorts_do_projeto(p: Projeto, agora: dt.datetime) -> tuple[list[dict], list
     enviados = [{**item(n), "id": s["id"], "url": s.get("url", ""), "quando": s.get("publicar_em", ""),
                  "situacao": _situacao(s, agora), "motivo": s.get("restricao", "")} for n, s in sorted(no_yt.items())]
     espera = _motivo_da_espera(p)
+    from esteira.destinos_publicacao import destinos
     fila = [{**item(n), "espera": espera} for n, t in sorted(meta.items())
-            if p.estado in ESPERANDO_ENVIO and t.get("selecionado") and n not in no_yt]
+            if p.estado in ESPERANDO_ENVIO and t.get("selecionado") and n not in no_yt and "youtube" in destinos(t)]
     return enviados, fila
 
 
@@ -115,6 +116,7 @@ def _previsoes(canal, ocupados: list[dt.datetime], quantidade: int) -> list[str]
 @router.get("/api/agenda")
 def ver_agenda(canal: str):
     from esteira.modulos.restricoes_youtube import situacao
+    from esteira.instagram_publicacao import agenda as agenda_instagram
 
     c = _srv()._canal_cortes(canal)
     agora = dt.datetime.now(dt.timezone.utc)
@@ -138,7 +140,7 @@ def ver_agenda(canal: str):
     return {"agendados": [s for s in enviados if s["situacao"] == "agendado"],
             "publicados": [s for s in enviados if s["situacao"] == "publicado"][::-1],
             "retirados": [s for s in enviados if s["situacao"] == "retirado"], "fila": fila,
-            "horarios": c.publicacao.get("horarios_shorts", []), "vigilancia": situacao(c)}
+            "horarios": c.publicacao.get("horarios_shorts", []), "vigilancia": situacao(c), "instagram": agenda_instagram(c)}
 
 
 @router.post("/api/agenda/{canal}/{pasta}/{indice}/retirar")

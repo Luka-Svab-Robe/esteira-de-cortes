@@ -362,7 +362,9 @@ def planejar(projeto: Projeto, canal: Canal, youtube=None) -> dict:
 def cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
     """Persiste o pedido antes de tentar a trava, inclusive durante upload em curso."""
     if not projeto.ler("cancelamento.json"):
-        if not projeto.tem_envios_youtube() and projeto.estado != "publicando":
+        tem_instagram = any(i.get("estado") not in ("cancelado", "publicado", "publicado_sem_link")
+                           for i in projeto.ler("instagram_fila.json", []) or [])
+        if not projeto.tem_envios_youtube() and projeto.estado != "publicando" and not tem_instagram:
             raise ErroPublicacao("Este projeto não tem vídeos agendados no YouTube.")
         projeto.salvar("cancelamento.json", {"pedido_em": util.agora_iso()})
     try:
@@ -392,6 +394,16 @@ def _cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
     O projeto volta para "pendente_revisao" sem IDs do YouTube, então uma nova aprovação envia de novo
     (para o canal que estiver conectado). Os IDs antigos ficam em status.json -> youtube_cancelado.
     """
+    from .. import instagram_publicacao
+    cancelados_instagram = []
+    pendencias_instagram = []
+    for reel in instagram_publicacao.ler_fila(projeto):
+        if reel.get("estado") not in ("cancelado", "publicado", "publicado_sem_link"):
+            try:
+                instagram_publicacao.cancelar(projeto, canal, reel["indice"])
+                cancelados_instagram.append(reel["indice"])
+            except ErroPublicacao:
+                pendencias_instagram.append(reel["indice"])
     status_yt = intencoes.incorporar_ids(projeto, projeto.status.get("youtube", {}) or {})
     ids = ([status_yt["video"]["id"]] if status_yt.get("video", {}).get("id") else []) + \
           [s["id"] for s in status_yt.get("shorts", []) if s.get("id")]
@@ -405,6 +417,8 @@ def _cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
             raise ErroPublicacao("Não foi possível confirmar os vídeos no canal conectado: resposta incompleta.")
         atuais.update({i["id"]: i["status"] for i in resposta["items"]})
     resultado = {"privados": [], "nao_encontrados": []}
+    if cancelados_instagram:
+        resultado["instagram_cancelados"] = cancelados_instagram
     for vid in ids:
         if vid not in atuais:
             resultado["nao_encontrados"].append(vid)
@@ -417,6 +431,8 @@ def _cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
         log.ok(f"{vid}: fora da agenda (privado)")
     if resultado["nao_encontrados"]:
         raise ErroPublicacao("Um ID não foi encontrado no canal conectado. Os demais ficaram privados; conecte o canal original e confirme o cancelamento.")
+    if pendencias_instagram:
+        raise ErroPublicacao("Os envios conhecidos do YouTube ficaram privados. Ainda falta conferir o resultado de Reel(s) no Instagram antes de concluir o cancelamento.")
     intencoes.verificar(projeto)
     historico = Historico(canal.caminho_db)
     historico.cancelar_agendamentos(projeto.id)
@@ -471,6 +487,12 @@ def recuperar_canal(canal: Canal) -> None:
 
 @exclusiva_por_canal
 def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool = False) -> dict:
+    if projeto.status.get("tipo") == "cortes":
+        from .. import destinos_publicacao
+        if destinos_publicacao.multiplataforma(projeto):
+            if not simular and (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
+                return cancelado
+            return destinos_publicacao.publicar(projeto, canal, simular)
     log.etapa(f"Módulo 6 — Publicação no YouTube ({'simulação' if simular else 'envio real'})")
     if not simular and (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
         return cancelado
@@ -664,7 +686,8 @@ def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> di
         versoes.validar(projeto, canal)
     cfg = canal.publicacao
     meta = projeto.ler("metadados.json", {}) or {}
-    selecionados = [s for s in meta.get("shorts", []) if s.get("selecionado")]
+    from ..destinos_publicacao import destinos
+    selecionados = [s for s in meta.get("shorts", []) if s.get("selecionado") and "youtube" in destinos(s)]
     if not selecionados:
         raise ErroPublicacao("Nenhum Short selecionado para publicar.")
     if not simular and any(s.get("id") and not _parse_data(s.get("publicar_em"))

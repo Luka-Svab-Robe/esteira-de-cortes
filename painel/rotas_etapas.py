@@ -356,6 +356,8 @@ def _montar_revisao(p, c, srv):
     for s, original in zip(shorts, resumo["shorts"]):
         humana = revisao_humana.situacao(p, s["indice"], versoes.get(str(s["indice"])))
         s.update(revisao_humana=humana, versao=versoes.get(str(s["indice"])),
+                 destinos=original.get("destinos", ["youtube"]), instagram_legenda_final=original.get("instagram_legenda_final", ""),
+                 instagram_perfil=resumo.get("instagram_perfil", {}),
                  video=original.get("video"), titulo=original.get("titulo", ""), descricao=original.get("descricao", ""))
         if humana["estado"] == "nao_registrada":
             s["itens"].append({"nivel": "aviso", "texto": "Conferência humana ainda não registrada. A checagem técnica não avalia contexto, direitos ou fidelidade do gancho."})

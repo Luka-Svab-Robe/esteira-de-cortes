@@ -12,7 +12,18 @@ def versao_previa(projeto):
     for p in sorted(projeto.p("shorts").glob("*.mp4")):
         st = p.stat()
         arquivos.append([p.name, st.st_size, st.st_mtime_ns])
-    return util.hash_dados({"arquivos": arquivos, "meta": projeto.ler("metadados.json", {}),
+    meta = projeto.ler("metadados.json", {}) or {}
+    extras = {}
+    from .destinos_publicacao import destinos
+    if any(s.get("selecionado") and "instagram" in destinos(s) for s in meta.get("shorts", [])):
+        from .canal import Canal
+        from .instagram_conexao import perfil_conectado
+        from .instagram_publicacao import legenda, momento
+        canal = Canal.carregar(projeto.canal_id)
+        extras["instagram"] = {"perfil": perfil_conectado(canal).get("id"),
+            "reels": [{"indice": s["indice"], "legenda": legenda(s, canal, projeto), "momento": momento(projeto, s)}
+                      for s in meta.get("shorts", []) if s.get("selecionado") and "instagram" in destinos(s)]}
+    return util.hash_dados({**extras, "arquivos": arquivos, "meta": meta,
                            "shorts": projeto.ler("shorts/shorts.json", []),
                            "edicoes_pendentes": projeto.status.get("edicoes_pendentes"),
                            "cortes": projeto.ler("analise/cortes.json", []),
@@ -29,7 +40,18 @@ def descrever(projeto, canal, meta=None) -> dict:
         arquivo = projeto.p("shorts", f"corte_{indice}.mp4")
         titulo, descricao, tags = hashtags_cortes.finalizar(
             short.get("titulo", ""), short.get("descricao", ""), short.get("tags", []), canal.cfg.get("cortes", {}))
+        from .destinos_publicacao import destinos
+        extras = {}
+        redes = destinos(short)
+        if redes != ["youtube"]:
+            extras["destinos"] = redes
+        if "instagram" in redes:
+            from .instagram_conexao import perfil_conectado
+            from .instagram_publicacao import legenda, momento
+            extras["instagram"] = {"perfil_id": perfil_conectado(canal).get("id"), "legenda": legenda(short, canal, projeto),
+                                    "momento": momento(projeto, short)}
         saida[indice] = util.hash_dados({
+            **extras,
             "arquivo": util.hash_arquivo(arquivo) if arquivo.is_file() else None,
             "titulo": titulo, "descricao": descricao, "tags": tags, "categoria": meta.get("categoria", 24),
             "selecionado": bool(short.get("selecionado")), "inicio": short.get("inicio"), "fim": short.get("fim"),
@@ -41,6 +63,11 @@ def descrever(projeto, canal, meta=None) -> dict:
 
 def sincronizar(projeto, canal, *, aprovar=False) -> dict:
     if aprovar:
+        from .destinos_publicacao import destinos
+        if any(s.get("selecionado") and "instagram" in destinos(s)
+               for s in (projeto.ler("metadados.json", {}) or {}).get("shorts", [])):
+            from .instagram_conexao import credenciais
+            credenciais(canal)
         resultados = {int(r["indice"]): r for r in (projeto.ler("shorts/shorts.json", []) or [])}
         for s in (projeto.ler("metadados.json", {}) or {}).get("shorts", []):
             if s.get("selecionado") and str(int(s["indice"])) in (projeto.status.get("edicoes_pendentes") or {}):

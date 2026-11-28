@@ -14,7 +14,8 @@ export function rascunho(p, s) {
   }
   return estado.rascunhos.get(p.id)?.[s.indice] || valoresTexto(s);
 }
-const valoresTexto = (s) => ({ titulo: s.titulo || "", descricao: s.descricao || "", tags: [...(s.tags || [])], selecionado: s.selecionado !== false });
+const valoresTexto = (s) => ({ titulo: s.titulo || "", descricao: s.descricao || "", tags: [...(s.tags || [])], selecionado: s.selecionado !== false,
+  ...(s.destinos ? { destinos: [...s.destinos], instagram_legenda: s.instagram_legenda ?? null } : {}) });
 const chaveRascunho = (p) => `esteira:rascunho:${estado.sessao?.usuario?.id || "local"}:${p.id}`;
 
 export function limparRascunho(p) {
@@ -86,8 +87,32 @@ function cardShort(p, s, editavel, aoMudar) {
       el("details", { class: "mais-textos" }, el("summary", { text: "Descrição e tags" }),
         campoComIA("Descrição", descricao, "descricao", contexto),
         campoComIA("Tags (separe por vírgula)", tags, "tags", contexto)));
+    const caption = el("textarea", { rows: 5, maxlength: 2200,
+      value: r.instagram_legenda ?? s.instagram_legenda_final ?? [r.titulo, r.descricao].filter(Boolean).join("\n\n"),
+      oninput: e => { r.instagram_legenda = e.target.value; guardarRascunho(p, s, r); } });
+    const grupo = el("div", { class: "instagram-texto", hidden: !(r.destinos || ["youtube"]).includes("instagram") },
+      el("label", { class: "campo" }, "Legenda do Instagram", caption),
+      el("p", { class: "pequeno", text: "Confira créditos e hashtags. A revisão mostra o texto final com os padrões do canal, até 2200 caracteres." }));
+    const escolhas = el("fieldset", { class: "destinos-corte" }, el("legend", { text: "Publicar em" }));
+    for (const [id, nome] of [["youtube", "YouTube"], ["instagram", "Instagram Reels"]]) {
+      escolhas.append(el("label", { class: "marcar" }, el("input", { type: "checkbox", checked: (r.destinos || ["youtube"]).includes(id),
+        onchange: e => {
+          const redes = new Set(r.destinos || ["youtube"]);
+          if (e.target.checked) redes.add(id); else redes.delete(id);
+          r.destinos = ["youtube", "instagram"].filter(d => redes.has(d));
+          grupo.hidden = !redes.has("instagram");
+          if (redes.has("instagram") && r.instagram_legenda == null) {
+            caption.value = s.instagram_legenda_final || [r.titulo, r.descricao].filter(Boolean).join("\n\n");
+            r.instagram_legenda = caption.value;
+          }
+          guardarRascunho(p, s, r);
+        } }), nome));
+    }
+    legenda.append(escolhas, grupo);
   } else {
     legenda.append(el("div", { class: "titulo-fixo", text: s.titulo }));
+    legenda.append(el("p", { class: "pequeno", text: `Destinos: ${(s.destinos || ["youtube"]).join(" e ")}` }));
+    if ((s.destinos || []).includes("instagram")) legenda.append(el("p", { class: "pequeno", style: "white-space:pre-wrap", text: s.instagram_legenda_final || s.instagram_legenda || "" }));
   }
   legenda.append(metaShort(s));
   fig.append(legenda);

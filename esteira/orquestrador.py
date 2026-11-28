@@ -113,17 +113,27 @@ def _salvar_edicoes(projeto: Projeto, edicoes: dict, canal: Canal) -> dict:
         for short in meta.get("shorts", []):
             novo = por_indice.get(int(short["indice"]))
             if novo:
-                antes = (short.get("titulo"), short.get("descricao"), short.get("tags"), short.get("selecionado"))
+                antes = (short.get("titulo"), short.get("descricao"), short.get("tags"), short.get("selecionado"),
+                         short.get("destinos"), short.get("instagram_legenda"))
                 short["selecionado"] = bool(novo.get("selecionado", short.get("selecionado", True)))
                 short["titulo"] = str(novo.get("titulo", short.get("titulo", "")))[:100]
                 if "descricao" in novo:  # Shorts de cortes têm descrição e tags próprias
                     short["descricao"] = metadados._limpar_youtube(str(novo["descricao"]))[:4900]
                 if isinstance(novo.get("tags"), list):
                     short["tags"] = metadados.limitar_tags([str(t) for t in novo["tags"]])
-                if antes != (short.get("titulo"), short.get("descricao"), short.get("tags"), short.get("selecionado")):
+                if "destinos" in novo:
+                    from .destinos_publicacao import destinos
+                    short["destinos"] = destinos(novo)
+                if "instagram_legenda" in novo:
+                    if not isinstance(novo["instagram_legenda"], (str, type(None))):
+                        raise ErroPublicacao("Escreva um texto válido para a legenda do Instagram.")
+                    short["instagram_legenda"] = novo["instagram_legenda"]
+                if antes != (short.get("titulo"), short.get("descricao"), short.get("tags"), short.get("selecionado"),
+                             short.get("destinos"), short.get("instagram_legenda")):
                     short["editado"] = True
     if anteriores is not None and anteriores != versoes.descrever(projeto, canal, meta):
-        if projeto.tem_envios_youtube() or projeto.ler("cancelamento.json"):
+        if (projeto.tem_envios_youtube() or projeto.ler("cancelamento.json")
+                or any(i.get("estado") != "cancelado" for i in projeto.ler("instagram_fila.json", []) or [])):
             raise ErroPublicacao("Este projeto tem envios ativos: cancele o agendamento antes de editar os textos ou a seleção.")
     meta["editado_em"] = util.agora_iso()
     projeto.salvar("metadados.json", meta)

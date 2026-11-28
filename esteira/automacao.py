@@ -328,6 +328,8 @@ def _executar_worker(canal_id: str, quantidade: int | None = None) -> list:
             log.aviso("Configure a IA em Conta → Conexões; nenhuma conexão global será usada neste trabalho.")
     produzidos = []
     with Trava(canal):
+        from .vigia import ciclo_instagram
+        ciclo_instagram(canal_id)
         try:
             recuperar_canal(canal)
         except ErroPublicacao as exc:

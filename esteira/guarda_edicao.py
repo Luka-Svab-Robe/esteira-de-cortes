@@ -4,6 +4,7 @@ from .trava_publicacao import ErroPublicacao
 
 def tem_publicacao_ativa(projeto):
     return bool(projeto.tem_envios_youtube() or projeto.ler("cancelamento.json") or
+                any(i.get("estado") != "cancelado" for i in projeto.ler("instagram_fila.json", []) or []) or
                 projeto.estado in ("publicando", "agendado", "publicacao_incerta", "cancelamento_pendente"))
 
 

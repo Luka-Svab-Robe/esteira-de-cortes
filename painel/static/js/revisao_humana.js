@@ -71,6 +71,10 @@ export function formularioConferencia(p, short, relatorio, aoMudar) {
   formulario.append(...[el("h4", { text: "Conferência humana" }),
     short.titulo ? el("p", { text: `Título: ${short.titulo}` }) : null,
     short.descricao ? el("p", { class: "pequeno", text: `Descrição: ${short.descricao}` }) : null,
+    el("p", { class: "pequeno", text: `Destinos: ${(short.destinos || ["youtube"]).join(" e ")}` }),
+    (short.destinos || []).includes("instagram") ? el("div", { class: "aviso" },
+      el("strong", { text: `Instagram @${short.instagram_perfil?.username || p.instagram_perfil?.username || "não conectado"}` }),
+      el("p", { class: "pequeno", style: "white-space:pre-wrap;overflow-wrap:anywhere", text: short.instagram_legenda_final || "" })) : null,
     video ? el("video", { class: "conferencia-video", src: video, controls: true, preload: "metadata", playsinline: true,
       "aria-label": `Vídeo do Short ${short.indice} para conferência` }) : null,
     el("p", { class: "pequeno", text: dados.estado === "desatualizada"

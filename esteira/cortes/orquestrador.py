@@ -596,6 +596,7 @@ def _credito_musica(canal: Canal, trilha: str | None) -> str:
 
 def _meta_short(r: dict, velho: dict, credito: str, live: dict, canal: Canal, status: dict) -> dict:
     """Textos de um Short para o YouTube; o que o dono editou no painel (editado=True) é mantido."""
+    destinos_e_textos = {k: velho[k] for k in ("destinos", "instagram_legenda") if k in velho}
     if not velho.get("editado"):
         velho = {}
     cfg = (getattr(canal, "cfg", None) or {}).get("cortes", {})
@@ -611,6 +612,7 @@ def _meta_short(r: dict, velho: dict, credito: str, live: dict, canal: Canal, st
                "tags": velho.get("tags") or metadados.limitar_tags(hashtags.tags(cfg, r.get("tags", [])))}
     if velho.get("editado"):
         entrada["editado"] = True
+    entrada.update(destinos_e_textos)
     return entrada
 
 
