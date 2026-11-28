@@ -106,8 +106,22 @@ function cardComecando(e) {
 /* só o que muda sem você mexer: barra, rótulo e "refazendo" (não apaga o que você está digitando) */
 function atualizarAoVivo(card, p) {
   const sit = situacao(p);
-  const barra = card.querySelector(".progresso");
-  if (barra) atualizarBarra(barra, p.progresso);
+  let barra = card.querySelector(".progresso");
+  if (!barra && (sit.rodando || p.estado === "erro")) {
+    barra = barraProgresso(p.progresso, { erro: p.estado === "erro" });
+    card.querySelector(".pipeline").before(barra);
+  }
+  if (barra) {
+    atualizarBarra(barra, p.progresso);
+    barra.classList.toggle("falhou", p.estado === "erro");
+  }
+  const falha = card.querySelector(".falha-edicao");
+  if (falha && p.estado === "erro") {
+    preencherFalhaEdicao(falha, p);
+  } else if (falha && (sit.rodando || p.estado === "pendente_revisao")) {
+    falha.classList.add("oculto");
+    falha.textContent = "";
+  }
   for (const s of p.shorts) {
     const tela = card.querySelector(`.short[data-indice="${s.indice}"] .tela`);
     if (!tela) continue;
@@ -176,6 +190,21 @@ async function abrirEtapa(painel, p, etapa) {
 }
 
 /* ------------------------------------------------------------ etapas simples */
+function preencherFalhaEdicao(falha, p) {
+  const assinatura = JSON.stringify([p.detalhe, p.erro_tecnico]);
+  if (falha.dataset.erro === assinatura) {
+    falha.classList.remove("oculto");
+    return;
+  }
+  falha.dataset.erro = assinatura;
+  falha.replaceChildren(el("p", { text: p.detalhe || "A edição não terminou. Tente novamente." }));
+  if (p.erro_tecnico) {
+    falha.append(el("details", {}, el("summary", { text: "Ver detalhes do erro" }),
+      el("pre", { text: p.erro_tecnico, style: "white-space:pre-wrap;overflow-wrap:anywhere" })));
+  }
+  falha.classList.remove("oculto");
+}
+
 function painelBaixar(p) {
   const feito = p.etapa >= 1;
   const caixa = el("div", { class: "etapa-texto" },
@@ -194,6 +223,9 @@ function painelBaixar(p) {
 
 function painelEditar(p, editavel, aoMudar) {
   const c = canal() || {};
+  const falha = el("div", { class: `aviso erro falha-edicao ${p.estado === "erro" ? "" : "oculto"}`, role: "alert",
+    text: p.estado === "erro" ? p.detalhe || "A edição não terminou. Tente novamente." : "" });
+  if (p.estado === "erro") preencherFalhaEdicao(falha, p);
   let modelo = (p.opcoes && p.opcoes.modelo) || c.modelo || "padrao";
   const botao = el("button", { class: "botao cta", type: "button", text: p.shorts.length ? "↻ Refazer todos os Shorts" : "🎬 Editar os Shorts agora" });
   botao.disabled = !editavel || p.etapa < 2;
@@ -202,9 +234,14 @@ function painelEditar(p, editavel, aoMudar) {
       await postar(`${projetoUrl(p)}/etapas/edicao`, { opcoes: { modelo } });
       avisar("O editor começou. Acompanhe a barra de progresso.", "ok");
       aoMudar("editar");
-    } catch (e) { avisar(e.message, "erro"); }
+    } catch (e) {
+      falha.textContent = e.message;
+      falha.classList.remove("oculto");
+      avisar(e.message, "erro");
+    }
   }));
   return el("div", { class: "etapa-texto" },
+    falha,
     p.edicao_desatualizada ? el("div", { class: "aviso", text: "Você mudou os momentos: edite os Shorts de novo para aplicar." }) : null,
     el("p", { text: p.etapa < 2 ? "Escolha os momentos antes de editar." : p.shorts.length
       ? `✓ ${p.shorts.length} Short(s) editado(s): corte, enquadramento no modelo do canal, legenda palavra por palavra e música.`

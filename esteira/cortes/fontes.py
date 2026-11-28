@@ -32,7 +32,7 @@ class Fonte:
     credito: str = ""
     autorizacao: str = ""
     monitorar: bool = True
-    ids: list = field(default_factory=list)  # channel_id, @handle, login da Twitch/Kick
+    ids: list = field(default_factory=list)  # identificadores qualificados por plataforma; nunca nomes
 
     @property
     def texto_credito(self) -> str:
@@ -90,25 +90,97 @@ def _normalizar_id(valor: str) -> str:
     return str(valor or "").strip().lower().lstrip("@")
 
 
-def identificadores(info: dict) -> set[str]:
-    """IDs do canal dono de um vídeo/live, a partir do JSON do yt-dlp."""
-    candidatos = {info.get("channel_id"), info.get("uploader_id"), info.get("channel"), info.get("uploader"),
-                  info.get("channel_url"), info.get("uploader_url")}
-    ids = set()
-    for c in candidatos:
-        if not c:
-            continue
-        ids.add(_normalizar_id(c))
-        m = re.search(r"(?:youtube\.com/(?:channel/|@)|twitch\.tv/|kick\.com/)([\w.-]+)", str(c))
-        if m:
-            ids.add(_normalizar_id(m.group(1)))
-    return {i for i in ids if i}
+def _plataforma_info(info: dict, plataforma: str = "") -> str:
+    plataformas = {plataforma} if plataforma else set()
+    for campo in ("webpage_url", "original_url", "channel_url", "uploader_url"):
+        if info.get(campo):
+            try:
+                plataformas.add(plataforma_da_url(info[campo]))
+            except ValueError:
+                continue
+    return plataformas.pop() if len(plataformas) == 1 else ""
+
+
+def _id_forte(valor, plataforma: str) -> str:
+    valor = str(valor or "").strip()
+    padrao = r"UC[A-Za-z0-9_-]+" if plataforma == "youtube" else r"[0-9]+"
+    return f"{plataforma}:id:{valor}" if re.fullmatch(padrao, valor) else ""
+
+
+def _url_canal(url: str, plataforma: str) -> str:
+    """Identidade por endereço do canal, sem confundir links de vídeos ou nomes de exibição."""
+    try:
+        if plataforma_da_url(url) != plataforma:
+            return ""
+    except ValueError:
+        return ""
+    partes = urlparse(str(url).strip())
+    host = (partes.hostname or "").lower().removeprefix("www.").removeprefix("m.")
+    caminho = partes.path.strip("/").split("/")
+    if plataforma == "youtube" and host == "youtube.com":
+        if len(caminho) >= 2 and caminho[0] == "channel" and _id_forte(caminho[1], plataforma):
+            return f"youtube:url:youtube.com/channel/{caminho[1]}"
+        if caminho[0].startswith("@") and re.fullmatch(r"@[\w.-]+", caminho[0]):
+            return f"youtube:url:youtube.com/{caminho[0].lower()}"
+    elif host == {"twitch": "twitch.tv", "kick": "kick.com"}.get(plataforma):
+        login = caminho[0].lower()
+        if re.fullmatch(r"[a-z0-9_-]+", login) and login not in {"videos", "directory", "downloads", "settings", "search"}:
+            return f"{plataforma}:url:{host}/{login}"
+    return ""
+
+
+def identificadores(info: dict, plataforma: str = "") -> set[str]:
+    """Identidade do dono: plataforma + ID estável ou endereço canônico, nunca channel/uploader (nomes)."""
+    plataforma = _plataforma_info(info, plataforma)
+    if not plataforma:
+        return set()
+    ids = {_id_forte(info.get("channel_id"), plataforma)}
+    # VODs Twitch/Kick trazem o login em uploader_id, mas clips Twitch usam o curador nesse campo.
+    url_live = str(info.get("webpage_url") or "")
+    clip_twitch = plataforma == "twitch" and ("clips.twitch.tv/" in url_live or "/clip/" in url_live)
+    for campo in (("channel_url",) if clip_twitch else ("channel_url", "uploader_url")):
+        canal_url = _url_canal(info.get(campo, ""), plataforma)
+        ids.add(canal_url)
+        if plataforma == "youtube" and "/channel/" in canal_url:
+            ids.add(_id_forte(canal_url.rsplit("/", 1)[-1], plataforma))
+    if not clip_twitch and plataforma in PLATAFORMAS_HLS:
+        login = str(info.get("uploader_id") or "").strip().lower()
+        if re.fullmatch(r"[a-z0-9_-]+", login):
+            host = "twitch.tv" if plataforma == "twitch" else "kick.com"
+            ids.add(_url_canal(f"https://{host}/{login}", plataforma))
+    return ids - {""}
+
+
+def _identificadores_fonte(fonte: Fonte) -> set[str]:
+    ids = {_url_canal(fonte.url, fonte.plataforma)}
+    for valor in fonte.ids:
+        texto = str(valor or "").strip()
+        if texto.startswith((f"{fonte.plataforma}:id:", f"{fonte.plataforma}:url:")):
+            ids.add(texto)
+        else:  # legado: só IDs fortes e URLs; os antigos nomes e logins soltos são ignorados
+            ids.add(_id_forte(texto, fonte.plataforma))
+            ids.add(_url_canal(texto, fonte.plataforma))
+    if fonte.plataforma == "youtube":
+        canal_url = _url_canal(fonte.url, fonte.plataforma)
+        if "/channel/" in canal_url:
+            ids.add(_id_forte(canal_url.rsplit("/", 1)[-1], fonte.plataforma))
+    return ids - {""}
+
+
+def _mesma_identidade(ids: set[str], outros: set[str], plataforma: str) -> bool:
+    fortes = {i for i in ids if i.startswith(f"{plataforma}:id:")}
+    outros_fortes = {i for i in outros if i.startswith(f"{plataforma}:id:")}
+    if fortes and outros_fortes:
+        return bool(fortes & outros_fortes)  # ID divergente nunca é compensado por nome/login/URL
+    return bool(ids & outros)
 
 
 def localizar(canal: Canal, info: dict) -> Fonte | None:
+    """Sem plataforma/identidade verificável, mantém a live pendente de autorização."""
+    plataforma = _plataforma_info(info)
     ids = identificadores(info)
     for fonte in carregar(canal):
-        if ids & {_normalizar_id(i) for i in fonte.ids}:
+        if fonte.plataforma == plataforma and _mesma_identidade(ids, _identificadores_fonte(fonte), plataforma):
             return fonte
     return None
 
@@ -125,13 +197,17 @@ def adicionar(canal: Canal, url: str, tipo: str, nome: str = "", credito: str = 
     from . import ingestao
 
     plataforma = plataforma_da_url(url)
-    info = info or ingestao.info_canal(url)
+    info = info if info is not None else ingestao.info_canal(url)
+    if _plataforma_info(info, plataforma) != plataforma:
+        raise ValueError("A plataforma dos dados da live difere do link do canal. Confira a fonte e tente novamente.")
     nome = nome or info.get("channel") or info.get("uploader") or info.get("title") or url
     fonte = Fonte(nome=nome, url=url.rstrip("/"), plataforma=plataforma, tipo=tipo, credito=credito,
-                  autorizacao=autorizacao.strip(), monitorar=monitorar, ids=sorted(identificadores(info)))
+                  autorizacao=autorizacao.strip(), monitorar=monitorar, ids=sorted(identificadores(info, plataforma)))
     if not fonte.ids:
-        raise ValueError(f"Não consegui identificar o canal de {url}.")
-    fontes = [f for f in carregar(canal) if not (set(f.ids) & set(fonte.ids))]
+        raise ValueError(f"Não consegui identificar o canal de {url}: faltam ID estável ou endereço canônico nos "
+                         "dados da live. Confira o link e tente novamente.")
+    fontes = [f for f in carregar(canal) if f.plataforma != plataforma or not
+              _mesma_identidade(set(fonte.ids), _identificadores_fonte(f), plataforma)]
     fontes.append(fonte)
     salvar(canal, fontes)
     return fonte

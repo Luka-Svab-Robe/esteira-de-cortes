@@ -1,0 +1,91 @@
+"""Retomada e publicação parcial: somente arquivos e renderizador sintéticos."""
+import copy
+import sys
+import tempfile
+import unittest
+from contextlib import nullcontext
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from esteira import util
+from esteira.projeto import Projeto
+from esteira.cortes import orquestrador as orq, edicao
+
+
+class RetomadaEdicao(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.p = Projeto(root / "canal" / "live")
+        self.p.p("fonte").mkdir(parents=True)
+        self.p.p("fonte", "fonte.mp4").write_bytes(b"fonte sintetica")
+        self.canal = SimpleNamespace(id="canal", pasta=root / "canal_cfg",
+            cfg={"cortes": {"gerar_trilhas": False}}, editorial={"chamada_final": ""},
+            pasta_trilhas=root / "trilhas")
+        self.canal.pasta.mkdir()
+        self.p.salvar_status({"estado": "erro", "fonte": {"nome":"Fonte", "url":"https://twitch.tv/teste",
+            "plataforma":"twitch", "tipo":"proprio"}, "live":{"titulo":"Teste", "url":"https://twitch.tv/videos/1"},
+            "etapas": {}, "youtube": {}})
+        self.cortes = [{"indice":n,"inicio":n*100,"fim":n*100+30,"gancho":f"Gancho {n}",
+            "titulo":f"Titulo {n}","descricao":"Descricao","tags":[]} for n in range(1,4)]
+        self.p.salvar("analise/cortes.json", self.cortes)
+        self.calls = []
+        self.fail = 3
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def render(self, projeto, canal, corte, *args):
+        n = corte["indice"]
+        self.calls.append(n)
+        if n == self.fail:
+            raise RuntimeError("falha sintetica no terceiro corte")
+        arquivo = projeto.p("shorts", f"corte_{n}.mp4")
+        arquivo.parent.mkdir(exist_ok=True)
+        arquivo.write_bytes(f"resultado {n}: {corte['gancho']}".encode())
+        return {**corte,"arquivo":f"shorts/corte_{n}.mp4","duracao":30,"trilha":"nenhuma"}
+
+    def executar(self):
+        with patch.object(orq, "Navegador", return_value=nullcontext(None)), \
+             patch.object(orq.edicao, "renderizar", side_effect=self.render):
+            return orq.editar(self.p, self.canal)
+
+    def test_falha_preserva_concluidos_e_retoma_somente_restante(self):
+        with self.assertRaisesRegex(RuntimeError, "terceiro"):
+            self.executar()
+        self.assertEqual(len(self.p.ler("shorts/shorts.json", [])), 2)
+        antes = self.p.p("shorts", "corte_1.mp4").read_bytes()
+        self.fail = None
+        self.calls.clear()
+        self.executar()
+        self.assertEqual(self.calls, [3])
+        self.assertEqual(self.p.p("shorts", "corte_1.mp4").read_bytes(), antes)
+        self.calls.clear()
+        cortes = self.p.ler("analise/cortes.json")
+        cortes[1]["gancho"] = "Novo gancho"
+        self.p.salvar("analise/cortes.json", cortes)
+        self.executar()
+        self.assertEqual(self.calls, [2])
+
+    def test_saida_invalida_nao_substitui_video_anterior(self):
+        antigo = self.p.p("shorts", "corte_1.mp4")
+        antigo.parent.mkdir()
+        antigo.write_bytes(b"video anterior")
+        novo = antigo.with_suffix(".tmp.mp4")
+        novo.write_bytes(b"video incompleto")
+        with patch.object(edicao.ffmpeg, "info_midia", return_value={"duracao":1,"tem_audio":True}):
+            with self.assertRaises(ValueError):
+                edicao.concluir_video(novo, antigo, 30)
+        self.assertEqual(antigo.read_bytes(), b"video anterior")
+
+    def test_projeto_parcialmente_enviado_nao_pode_ser_refeito(self):
+        self.p.atualizar_status(estado="erro_publicacao", youtube={"shorts":[{"indice":1,"id":"id-sintetico"}]})
+        with self.assertRaisesRegex(ValueError, "cancele"):
+            self.executar()
+        self.assertEqual(self.calls, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

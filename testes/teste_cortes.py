@@ -111,7 +111,7 @@ def rodadas_usam_as_sugestoes_que_sobraram():
     import json
     import os
 
-    from esteira import projeto as projeto_mod
+    from esteira import log, projeto as projeto_mod
     from esteira.cortes import orquestrador as orq
 
     class HistoricoFalso:  # não escreve no historico.db de verdade
@@ -159,6 +159,8 @@ def rodadas_usam_as_sugestoes_que_sobraram():
             textos.write_text(json.dumps({"cortes": [{"candidato": 1, "gancho": "x"}]}))
             assert not orq._tem_textos_para(textos, cands[2:]) and orq._tem_textos_para(textos, cands)
         finally:
+            for arquivo in Path(tmp).rglob("execucao.log"):
+                log.remover_arquivo(arquivo)
             projeto_mod.PASTA_PROJETOS, orq.Historico = original, historico
 
 
@@ -524,8 +526,9 @@ def cadastro_de_criador_autorizado_usa_os_dados_da_live():
             raise AssertionError("cadastrou criador de terceiros sem autorização")
         f = fontes.adicionar(canal, "https://kick.com/criador_c", "autorizado", nome="Criador C",
                              autorizacao="Confirmado no painel", monitorar=False, info=info)
-        assert f.plataforma == "kick" and "criador_c" in f.ids and not f.monitorar
-        assert fontes.localizar(canal, {"uploader_id": "Criador C"}) is not None
+        assert f.plataforma == "kick" and "kick:id:1234567" in f.ids and not f.monitorar
+        assert fontes.localizar(canal, {"uploader_id": "Criador C"}) is None
+        assert fontes.localizar(canal, {**info, "webpage_url": "https://kick.com/criador_c/videos/abc"}) is not None
 
 
 @teste

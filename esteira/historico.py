@@ -5,6 +5,8 @@ import datetime as dt
 import math
 import sqlite3
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -54,10 +56,15 @@ class Historico:
         with self._con() as con:
             con.executescript(ESQUEMA)
 
-    def _con(self) -> sqlite3.Connection:
+    @contextmanager
+    def _con(self) -> Iterator[sqlite3.Connection]:
         con = sqlite3.connect(str(self.caminho), timeout=30)
-        con.row_factory = sqlite3.Row
-        return con
+        try:
+            con.row_factory = sqlite3.Row
+            with con:
+                yield con
+        finally:
+            con.close()
 
     # ---------------------------------------------------------------- vídeos
     def registrar(self, tema: str, projeto: str, titulo: str = "", resumo: str = "",

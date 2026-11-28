@@ -167,10 +167,24 @@ def montar_sinais(duracao: int, chat: list[float], heatmap: list[dict], energia:
         sinais["chat"] = _zscore(_suavizar(contagem, 15))
     if heatmap:
         valores = [0.0] * duracao
+        tem_intervalo = False
         for h in heatmap:
-            for s in range(int(h.get("start_time", 0)), min(duracao, int(math.ceil(h.get("end_time", 0))))):
-                valores[s] = float(h.get("value", 0))
-        sinais["repetidos"] = _zscore(valores)
+            if not isinstance(h, dict):
+                continue
+            try:
+                inicio, fim, valor = (float(h[campo]) for campo in ("start_time", "end_time", "value"))
+            except (KeyError, TypeError, ValueError, OverflowError):
+                continue
+            if not all(math.isfinite(v) for v in (inicio, fim, valor)):
+                continue
+            inicio, fim = max(0.0, inicio), min(duracao, fim)
+            if fim <= inicio:
+                continue
+            tem_intervalo = True
+            for s in range(math.floor(inicio), math.ceil(fim)):
+                valores[s] = valor
+        if tem_intervalo:
+            sinais["repetidos"] = _zscore(valores)
     if energia:
         sinais["energia"] = _zscore(_suavizar((energia + [energia[-1]] * duracao)[:duracao], 5))
     pesos = {"chat": 0.45, "repetidos": 0.35, "energia": 0.2}

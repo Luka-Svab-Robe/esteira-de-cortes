@@ -5,6 +5,7 @@ import math
 import os
 import shutil
 import statistics
+import uuid
 from pathlib import Path
 
 from .. import ffmpeg, log, templates, util
@@ -25,6 +26,8 @@ def palavras_do_corte(video: Path, idioma: str | None = None) -> tuple[list[dict
     idioma=None detecta sozinho: a etiqueta de idioma da live costuma estar errada (ex.: live brasileira
     marcada como "inglês", ou jogo em inglês com narração em português).
     """
+    if ffmpeg.info_midia(video).get("tem_audio") is False:
+        raise ValueError("O vídeo deste corte está sem áudio. Reúna o áudio ao vídeo da live antes de editar.")
     global _modelo_whisper
     from faster_whisper import WhisperModel
 
@@ -366,6 +369,14 @@ def _audio(bruto: Path, saida: Path, canal: Canal, projeto: Projeto, duracao: fl
     mix.unlink(missing_ok=True)
 
 
+def concluir_video(temporario: Path, saida: Path, duracao: float) -> None:
+    info = ffmpeg.info_midia(temporario)
+    if (not temporario.is_file() or temporario.stat().st_size == 0
+            or not info.get("tem_audio") or abs(info.get("duracao", 0) - duracao) > 0.6):
+        raise ValueError("O vídeo gerado está incompleto; a versão anterior foi preservada.")
+    temporario.replace(saida)
+
+
 def renderizar(projeto: Projeto, canal: Canal, corte: dict, fonte_video: Path, credito: str, idioma: str | None,
                nav: Navegador) -> dict:
     from .orquestrador import cfg_cortes  # import tardio: o orquestrador importa este módulo
@@ -386,7 +397,17 @@ def renderizar(projeto: Projeto, canal: Canal, corte: dict, fonte_video: Path, c
         palavras, idioma_fala = editada["palavras"], editada.get("idioma")
         log.info(f"Corte {n}: usando a legenda ajustada por você")
     else:
-        palavras, idioma_fala = palavras_do_corte(bruto, cfg.get("idioma_fala") or None)
+        transcricao_cache = projeto.p("cortes", f"corte_{n}_transcricao_cache.json")
+        origem_st = Path(origem).stat()
+        chave_transcricao = util.hash_dados({"v": 1, "fonte": [str(origem), origem_st.st_size, origem_st.st_mtime_ns],
+              "inicio": inicio_origem, "duracao": duracao, "idioma": cfg.get("idioma_fala"),
+              "modelo": env("WHISPER_MODELO", "small")})
+        cache = util.ler_json(transcricao_cache, {}) or {}
+        if cache.get("chave") == chave_transcricao:
+            palavras, idioma_fala = cache["palavras"], cache.get("idioma")
+        else:
+            palavras, idioma_fala = palavras_do_corte(bruto, cfg.get("idioma_fala") or None)
+            util.salvar_json(transcricao_cache, {"chave": chave_transcricao, "palavras": palavras, "idioma": idioma_fala})
         projeto.salvar(f"cortes/corte_{n}_palavras.json", palavras)
     info = ffmpeg.info_midia(bruto)
     tema = templates.tema_canal(canal)
@@ -461,10 +482,15 @@ def renderizar(projeto: Projeto, canal: Canal, corte: dict, fonte_video: Path, c
         grafo += "[c1]null[c2];"
     grafo += "[c2]fade=t=in:st=0:d=0.25,format=yuv420p[v]"
     saida = pasta_shorts / f"corte_{n}.mp4"
-    ffmpeg.rodar(["-i", str(bruto), "-i", titulo_png.name, "-i", str(audio), "-filter_complex", grafo, "-map", "[v]",
+    nova_saida = pasta_shorts / f".corte_{n}_{uuid.uuid4().hex}.mp4"
+    try:
+        ffmpeg.rodar(["-i", str(bruto), "-i", titulo_png.name, "-i", str(audio), "-filter_complex", grafo, "-map", "[v]",
                   "-map", "2:a:0", "-t", f"{duracao:.3f}", "-r", "30", *ffmpeg.args_video("short"), "-c:a", "aac",
-                  "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", saida.name],
+                  "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", nova_saida.name],
                  cwd=pasta_shorts, descricao=f"Renderização do corte {n}")
+        concluir_video(nova_saida, saida, duracao)
+    finally:
+        nova_saida.unlink(missing_ok=True)
     for temporario in (html, titulo_png, audio, bruto):
         Path(temporario).unlink(missing_ok=True)
     return {"indice": n, "arquivo": f"shorts/{saida.name}", "inicio": corte["inicio"], "duracao": duracao,

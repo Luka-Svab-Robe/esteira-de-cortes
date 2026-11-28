@@ -3,12 +3,52 @@ from __future__ import annotations
 
 import logging
 import sys
+import threading
 from pathlib import Path
+from weakref import WeakKeyDictionary
 
 _log = logging.getLogger("esteira")
 _arquivos: dict[str, logging.Handler] = {}
+_donos: WeakKeyDictionary[threading.Thread, str] = WeakKeyDictionary()
+_trava_arquivos = threading.RLock()
 
 SIMBOLOS = {"etapa": "▶", "ok": "✔", "aviso": "⚠", "erro": "✖", "info": "•"}
+
+
+class _ArquivoPorEmissao(logging.FileHandler):
+    """O painel fica aberto por dias; nenhum projeto deve prender seu arquivo no Windows."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            super().emit(record)
+        finally:
+            # Handler.handle já protege a emissão com seu lock.
+            if self.stream is not None:
+                self.stream.close()
+                self.stream = None
+
+
+class _DaThread(logging.Filter):
+    def __init__(self, chave: str):
+        super().__init__()
+        self.chave = chave
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        with _trava_arquivos:
+            return _donos.get(threading.current_thread()) == self.chave
+
+
+def _limpar_arquivos() -> None:
+    """Chamado sob a trava; assinaturas de threads encerradas não acumulam handlers."""
+    for thread in list(_donos):
+        if not thread.is_alive():
+            del _donos[thread]
+    ativos = set(_donos.values())
+    for chave in list(_arquivos):
+        if chave not in ativos:
+            manipulador = _arquivos.pop(chave)
+            _log.removeHandler(manipulador)
+            manipulador.close()
 
 
 def preparar_console() -> None:
@@ -34,21 +74,26 @@ def configurar(nivel: int = logging.INFO) -> None:
 def anexar_arquivo(caminho: Path) -> None:
     configurar()
     chave = str(caminho.resolve())
-    if chave in _arquivos:
-        return
-    caminho.parent.mkdir(parents=True, exist_ok=True)
-    manipulador = logging.FileHandler(caminho, encoding="utf-8")
-    manipulador.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%Y-%m-%d %H:%M:%S"))
-    _log.addHandler(manipulador)
-    _arquivos[chave] = manipulador
+    with _trava_arquivos:
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        # Um job por thread: o projeto substitui também a cópia do log do worker.
+        _donos[threading.current_thread()] = chave
+        _limpar_arquivos()
+        if chave not in _arquivos:
+            manipulador = _ArquivoPorEmissao(caminho, encoding="utf-8", delay=True)
+            manipulador.addFilter(_DaThread(chave))
+            manipulador.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%Y-%m-%d %H:%M:%S"))
+            _log.addHandler(manipulador)
+            _arquivos[chave] = manipulador
 
 
 def remover_arquivo(caminho: Path) -> None:
     chave = str(caminho.resolve())
-    manipulador = _arquivos.pop(chave, None)
-    if manipulador:
-        _log.removeHandler(manipulador)
-        manipulador.close()
+    with _trava_arquivos:
+        thread = threading.current_thread()
+        if _donos.get(thread) == chave:
+            del _donos[thread]
+        _limpar_arquivos()
 
 
 def etapa(msg: str) -> None:

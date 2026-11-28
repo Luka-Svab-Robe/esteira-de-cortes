@@ -15,14 +15,11 @@ from ..cortes import hashtags as hashtags_cortes
 from ..config import caminho_env
 from ..historico import Historico
 from ..projeto import Projeto
+from ..trava_publicacao import ErroPublicacao, exclusiva_por_canal
 
 ESCOPOS = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.force-ssl"]
 DIAS = {"seg": 0, "ter": 1, "qua": 2, "qui": 3, "sex": 4, "sab": 5, "sáb": 5, "dom": 6}
 REPETIVEIS = (500, 502, 503, 504)
-
-
-class ErroPublicacao(RuntimeError):
-    pass
 
 
 # ---------------------------------------------------------------- OAuth2
@@ -302,6 +299,7 @@ def planejar(projeto: Projeto, canal: Canal, youtube=None) -> dict:
     return {"video": video, "shorts": list(zip(shorts_sel, horarios_shorts)), "ocupados": ocupados}
 
 
+@exclusiva_por_canal
 def cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
     """Tira do agendamento os vídeos/Shorts já enviados de um projeto: ficam PRIVADOS no canal (nada é apagado).
 
@@ -335,6 +333,7 @@ def cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
     return resultado
 
 
+@exclusiva_por_canal
 def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool = False) -> dict:
     log.etapa(f"Módulo 6 — Publicação no YouTube ({'simulação' if simular else 'envio real'})")
     if not simular and not forcar and projeto.estado not in ("aprovado", "erro_publicacao", "publicando"):
@@ -425,6 +424,7 @@ def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool
     return status_yt
 
 
+@exclusiva_por_canal
 def reagendar_cortes(canal: Canal, youtube=None) -> list[dict]:
     """Espalha de novo, na ordem, os Shorts já agendados (ainda não publicados) pelos horários atuais do canal —
     ex.: depois de passar para um Short por dia. Só muda a data no YouTube (nada é reenviado)."""
@@ -491,6 +491,7 @@ def _sem_shorts_repetidos(projeto: Projeto, meta: dict, selecionados: list[dict]
     return ficam
 
 
+@exclusiva_por_canal
 def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> dict:
     """Canal de cortes: publica só os Shorts selecionados no painel, cada um com seus próprios textos."""
     cfg = canal.publicacao

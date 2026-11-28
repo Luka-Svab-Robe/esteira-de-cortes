@@ -291,6 +291,15 @@ def executar_worker(canal_id: str, quantidade: int | None = None) -> list:
             except ErroPublicacao as exc:
                 log.aviso(f"Publicação de {projeto.id} ainda falhou: {exc}")
         revisao = bool(canal.automacao.get("revisao_humana_obrigatoria", True))
+        if canal.editorial.get("tipo_canal") == "cortes":
+            from .modulos import restricoes_youtube
+            from .trava_publicacao import trava_publicacao
+
+            try:  # manter a vigilância mesmo se a fila estiver cheia de revisões
+                with trava_publicacao(canal):
+                    restricoes_youtube.conferir(canal)
+            except Exception as exc:
+                log.aviso(f"Não consegui conferir as restrições no YouTube agora ({exc}).")
         pendentes = Projeto.listar(canal_id, ("pendente_revisao", "reprovado", "aguardando_roteiro"))
         limite = int(canal.automacao.get("max_pendentes_revisao", 3))
         if revisao and len(pendentes) >= limite:
@@ -298,12 +307,6 @@ def executar_worker(canal_id: str, quantidade: int | None = None) -> list:
             return produzidos
         if canal.editorial.get("tipo_canal") == "cortes":
             from .cortes.orquestrador import monitorar
-            from .modulos import restricoes_youtube
-
-            try:  # Short que o YouTube restringiu (direitos, idade, país) sai da agenda antes de ir ao ar
-                restricoes_youtube.conferir(canal)
-            except Exception as exc:
-                log.aviso(f"Não consegui conferir as restrições no YouTube agora ({exc}).")
 
             projeto = monitorar(canal_id)  # olheiro: processa a live nova mais recente das fontes
             return [projeto] if projeto else []

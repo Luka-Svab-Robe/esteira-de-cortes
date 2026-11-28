@@ -135,6 +135,12 @@ class Projeto:
     def estado(self) -> str:
         return self.status.get("estado", "em_producao")
 
+    def tem_envios_youtube(self) -> bool:
+        """IDs ativos exigem cancelamento antes de substituir a versão local."""
+        youtube = self.status.get("youtube") or {}
+        return bool((youtube.get("video") or {}).get("id")
+                    or any(s.get("id") for s in youtube.get("shorts", [])))
+
     def definir_estado(self, estado: str, detalhe: str = "") -> None:
         if estado not in ESTADOS:
             raise ValueError(f"Estado desconhecido: {estado}")

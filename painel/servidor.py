@@ -313,6 +313,7 @@ def _resumo_cortes(p: Projeto) -> dict:
     return {"id": p.id, "canal": p.canal_id, "estado": p.estado, "estado_texto": ESTADOS.get(p.estado, p.estado),
             "detalhe": progresso.mensagem_de_erro(st.get("detalhe_estado")) if p.estado == "erro"
                         else st.get("detalhe_estado", ""), "criado_em": st.get("criado_em", ""),
+            "erro_tecnico": progresso.detalhes_do_erro(st.get("detalhe_estado")) if p.estado == "erro" else "",
             "atualizado_em": st.get("atualizado_em", ""),
             "live": {"id": live.get("id", ""), "titulo": live.get("titulo", ""), "url": live.get("url", ""), "canal": live.get("canal", ""),
                      "plataforma": live.get("plataforma", ""), "duracao": live.get("duracao")},

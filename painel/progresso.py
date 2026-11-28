@@ -11,6 +11,7 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _PCT_YTDLP = re.compile(r"\[download\]\s+([\d.]+)%")
 LER_BYTES_FINAIS = 12000
 ERROS_CONHECIDOS = (
+    (r"sem áudio|sem audio|no audio stream", "O vídeo baixado está sem áudio. Reúna o som ao vídeo da live antes de editar."),
     (r"403|Forbidden", "O YouTube recusou o download agora. Tente de novo em alguns minutos."),
     (r"No space left|sem espaço", "Acabou o espaço no disco do computador."),
     (r"ainda está no ar|is_live|transmissão contínua", "A live ainda está no ar. Espere ela terminar para cortar."),
@@ -58,6 +59,16 @@ def ultima_falha(caminho_log: str | Path | None) -> str:
     """Erro de um processo que terminou mal, já em linguagem simples."""
     linhas = [l for l in _linhas_finais(Path(caminho_log)) if l.strip()] if caminho_log else []
     return mensagem_de_erro("\n".join(linhas[-15:]))
+
+
+def detalhes_do_erro(texto: str | None) -> str:
+    """Causa registrada, sem links de acesso nem valores de credenciais."""
+    texto = _ANSI.sub("", texto or "")
+    texto = re.sub(r"https?://\S+", "[endereço omitido]", texto)
+    texto = re.sub(r"""(?i)\b[\w-]*(?:key|token|secret|senha|password|authorization)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s,;]+)""",
+                   "[credencial omitida]", texto)
+    texto = re.sub(r"(?i)\bBearer\s+[^\s,;]+", "[credencial omitida]", texto)
+    return texto[:500].strip()
 
 
 def etapa_atual(p: Projeto) -> int:

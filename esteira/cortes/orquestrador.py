@@ -16,7 +16,7 @@ from ..projeto import Projeto
 from . import analise, camera, edicao, fontes, hashtags, ingestao
 
 ETAPAS = ("ingestao", "analise", "edicao")
-CAMPOS_INFO = ("id", "title", "channel", "channel_id", "uploader", "uploader_id", "duration", "live_status", "is_live",
+CAMPOS_INFO = ("id", "title", "channel", "channel_id", "channel_url", "uploader", "uploader_id", "uploader_url", "duration", "live_status", "is_live",
                "heatmap", "language", "webpage_url", "timestamp", "release_timestamp")
 
 
@@ -623,6 +623,18 @@ def _fixar_textos(projeto: Projeto, cortes: list[dict], resultados: list[dict]) 
 def reeditar_corte(projeto: Projeto, indice: int, gancho: str | None = None, inicio: float | None = None,
                    fim: float | None = None, trilha: str | None = None, modelo: str | None = None,
                    layout: str | None = None) -> dict:
+    from ..trava_publicacao import trava_publicacao
+
+    canal = Canal.carregar(projeto.canal_id)
+    with trava_publicacao(canal):
+        if projeto.tem_envios_youtube():
+            raise ValueError("Este projeto tem envios no YouTube: cancele o agendamento antes de editar.")
+        return _reeditar_corte(projeto, indice, gancho, inicio, fim, trilha, modelo, layout)
+
+
+def _reeditar_corte(projeto: Projeto, indice: int, gancho: str | None = None, inicio: float | None = None,
+                    fim: float | None = None, trilha: str | None = None, modelo: str | None = None,
+                    layout: str | None = None) -> dict:
     """Refaz só um Short (gancho, começo/fim, música, modelo visual ou layout), mantendo os outros e os textos do dono."""
     if projeto.estado in ("publicando", "agendado", "aprovado"):
         raise ValueError("Este Short já foi para o YouTube: cancele o agendamento antes de refazer.")
@@ -691,7 +703,35 @@ def reeditar_corte(projeto: Projeto, indice: int, gancho: str | None = None, ini
     return r
 
 
+def _assinatura_arquivo(arquivo: Path) -> list | None:
+    if not arquivo.is_file():
+        return None
+    st = arquivo.stat()
+    return [str(arquivo.resolve()), st.st_size, st.st_mtime_ns]
+
+
+def _chave_edicao(projeto: Projeto, canal: Canal, corte: dict, video: Path) -> str:
+    campos = ("indice", "inicio", "fim", "gancho", "titulo", "descricao", "tags", "trilha", "layout", "modelo")
+    assets = canal.pasta / "assets"
+    arquivos = [p for pasta in (assets, canal.pasta_trilhas) if pasta.exists()
+                for p in sorted(pasta.iterdir()) if p.is_file()]
+    return util.hash_dados({"versao": 1, "fonte": _assinatura_arquivo(video), "config": canal.cfg,
+                           "corte": {k: corte.get(k) for k in campos},
+                           "legenda": _assinatura_arquivo(projeto.p("cortes", f"corte_{corte['indice']}_legenda_editada.json")),
+                           "assets": [_assinatura_arquivo(p) for p in arquivos],
+                           "templates": [_assinatura_arquivo(p) for p in sorted(edicao.templates.PASTA_TEMPLATES.rglob("*")) if p.is_file()]})
+
+
 def editar(projeto: Projeto, canal: Canal) -> list[dict]:
+    from ..trava_publicacao import trava_publicacao
+
+    with trava_publicacao(canal):
+        if projeto.tem_envios_youtube():
+            raise ValueError("Este projeto tem envios no YouTube: cancele o agendamento antes de editar.")
+        return _editar(projeto, canal)
+
+
+def _editar(projeto: Projeto, canal: Canal) -> list[dict]:
     log.etapa("Editor — cortando, enquadrando, legendando e colocando música")
     status = projeto.status
     cortes, repetidos = analise.sem_repetidos(projeto.ler("analise/cortes.json", []) or [])
@@ -703,13 +743,26 @@ def editar(projeto: Projeto, canal: Canal) -> list[dict]:
     credito = fonte.texto_credito
     live = status.get("live", {})
     video = _video_fonte(projeto)
-    for antigo in projeto.p("shorts").glob("corte_*"):
-        antigo.unlink(missing_ok=True)
+    cache = projeto.ler("cortes/cache_edicao.json", {}) or {}
     resultados = []
     with Navegador() as nav:
         for k, corte in enumerate(cortes):
             projeto.progresso(50 + 45 * k / max(1, len(cortes)), f"Editando o Short {k + 1} de {len(cortes)}")
-            resultados.append(edicao.renderizar(projeto, canal, corte, video, credito, live.get("idioma"), nav))
+            n = str(corte["indice"])
+            salvo = cache.get(n, {})
+            resultado = salvo.get("resultado") or {}
+            arquivo = projeto.p("shorts", f"corte_{corte['indice']}.mp4")
+            if (salvo.get("chave") == _chave_edicao(projeto, canal, corte, video)
+                    and salvo.get("saida") == _assinatura_arquivo(arquivo)):
+                log.info(f"Short {n}: reaproveitando edição concluída")
+            else:
+                resultado = edicao.renderizar(projeto, canal, corte, video, credito, live.get("idioma"), nav)
+                _fixar_textos(projeto, cortes, [resultado])
+                cache[n] = {"chave": _chave_edicao(projeto, canal, corte, video),
+                            "saida": _assinatura_arquivo(arquivo), "resultado": resultado}
+                projeto.salvar("cortes/cache_edicao.json", cache)
+            resultados.append(resultado)
+            projeto.salvar("shorts/shorts.json", resultados)
     projeto.progresso(95, "Escrevendo títulos e descrições")
     projeto.salvar("shorts/shorts.json", resultados)
     _fixar_textos(projeto, cortes, resultados)

@@ -13,6 +13,8 @@ import secrets
 import sqlite3
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -39,13 +41,18 @@ _trava = threading.Lock()
 
 
 # ------------------------------------------------------------------ banco
-def _con() -> sqlite3.Connection:
+@contextmanager
+def _con() -> Iterator[sqlite3.Connection]:
     PASTA_DADOS.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(BANCO, timeout=15, isolation_level=None)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA foreign_keys=ON")
-    return con
+    try:
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA foreign_keys=ON")
+        with con:
+            yield con
+    finally:
+        con.close()
 
 
 def iniciar() -> None:
