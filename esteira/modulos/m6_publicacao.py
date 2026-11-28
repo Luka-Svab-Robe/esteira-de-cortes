@@ -212,10 +212,18 @@ def _iso_utc(quando: dt.datetime) -> str:
 
 # -------------------------------------------------------------- envio
 def _enviar_video(youtube, arquivo: Path, corpo: dict, rotulo: str) -> str:
-    from googleapiclient.errors import HttpError
     from googleapiclient.http import MediaFileUpload
 
     midia = MediaFileUpload(str(arquivo), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
+    try:
+        return _enviar_midia(youtube, arquivo, corpo, rotulo, midia)
+    finally:
+        midia.stream().close()
+
+
+def _enviar_midia(youtube, arquivo, corpo, rotulo, midia) -> str:
+    from googleapiclient.errors import HttpError
+
     try:
         pedido = youtube.videos().insert(part="snippet,status", body=corpo, media_body=midia)
     except HttpError as exc:

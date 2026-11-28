@@ -36,6 +36,12 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## B06 — Recursos e instalação
+
+As correções iniciais de SQLite, logs e retorno do instalador foram verificadas: os dez testes de recursos/instalação passam. A suíte original de cortes passa 28/28 e a de plataforma, 17/17 no Windows atual, sem exceção de limpeza. Além disso, o arquivo de upload agora é fechado explicitamente em sucesso e falha; um teste mantém referência ao objeto de mídia e confere fechamento e remoção imediata do arquivo no Windows (as duas variantes falharam antes da correção).
+
+Limitações: não houve instalação em Windows limpo, teste em segunda plataforma, mudança de dependências nem ensaio de atualização/reversão. Esses itens de B06 continuam abertos. A configuração opcional de narração/tradução ausente no diagnóstico não foi alterada.
+
 ## B05 — Preservação do manifesto durante nova edição
 
 O estado inicial já incluía cache de transcrição, manifesto de edição e troca do MP4 após validação. Corrigida uma lacuna adicional: ao reprocessar lote existente, salvar o primeiro resultado não remove mais os demais Shorts do manifesto. Os vídeos aguardando substituição recebem `versao_anterior`; uma falha conserva o arquivo reproduzível e essa identificação no painel. A aprovação recusa uma prévia antiga enquanto a edição pedida não terminar.
