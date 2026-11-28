@@ -123,6 +123,9 @@ def _salvar_legenda(srv, p, canal, indice, corpo):
             "traduzida_de": atual.get("traduzida_de")})
     corte["legenda_editada"] = not automatica
     p.salvar("analise/cortes.json", cortes)
+    from esteira.versoes_publicacao import solicitar_reedicao
+
+    solicitar_reedicao(p, indice)
     live = p.status.get("live", {}) or {}
     envio = srv._iniciar_processo(canal, ["cortes", "reeditar", "--projeto", p.id, "--indice", str(int(indice))],
                                   live.get("url", ""), titulo=f"Refazendo a legenda do Short {indice}",

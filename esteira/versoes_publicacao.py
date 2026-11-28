@@ -14,6 +14,8 @@ def versao_previa(projeto):
         arquivos.append([p.name, st.st_size, st.st_mtime_ns])
     return util.hash_dados({"arquivos": arquivos, "meta": projeto.ler("metadados.json", {}),
                            "shorts": projeto.ler("shorts/shorts.json", []),
+                           "edicoes_pendentes": projeto.status.get("edicoes_pendentes"),
+                           "cortes": projeto.ler("analise/cortes.json", []),
                            "opcoes": projeto.status.get("opcoes"), "desatualizada": projeto.status.get("edicao_desatualizada")})
 
 
@@ -40,6 +42,8 @@ def sincronizar(projeto, canal, *, aprovar=False) -> dict:
     if aprovar:
         resultados = {int(r["indice"]): r for r in (projeto.ler("shorts/shorts.json", []) or [])}
         for s in (projeto.ler("metadados.json", {}) or {}).get("shorts", []):
+            if s.get("selecionado") and str(int(s["indice"])) in (projeto.status.get("edicoes_pendentes") or {}):
+                raise ErroPublicacao(f"Short {s['indice']}: existe uma edição pendente; aguarde ou refaça a edição solicitada.")
             pendencias = (resultados.get(int(s["indice"]), {}).get("editorial") or {}).get("pendencias", [])
             if s.get("selecionado") and pendencias:
                 raise ErroPublicacao(f"Short {s['indice']}: resolva as pendências editoriais antes de aprovar: {' '.join(pendencias)}")
@@ -58,6 +62,22 @@ def sincronizar(projeto, canal, *, aprovar=False) -> dict:
     if not aprovar and registros != anteriores and projeto.estado in ("aprovado", "erro_publicacao"):
         projeto.definir_estado("pendente_revisao", "Os Shorts mudaram e precisam de nova aprovação.")
     return registros
+
+
+def solicitar_reedicao(projeto, indice):
+    pendentes = projeto.status.get("edicoes_pendentes") or {}
+    pendentes[str(int(indice))] = {"solicitada_em": util.agora_iso()}
+    projeto.atualizar_status(edicoes_pendentes=pendentes)
+    projeto.salvar("shorts/shorts.json", [
+        {**s, "versao_anterior": True} if int(s["indice"]) == int(indice) else s
+        for s in (projeto.ler("shorts/shorts.json", []) or [])])
+
+
+def concluir_reedicao(projeto, indices):
+    pendentes = projeto.status.get("edicoes_pendentes") or {}
+    for indice in indices:
+        pendentes.pop(str(int(indice)), None)
+    projeto.atualizar_status(edicoes_pendentes=pendentes)
 
 
 def validar(projeto, canal) -> dict:

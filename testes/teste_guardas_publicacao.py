@@ -73,6 +73,18 @@ class GuardasPublicacao(AmbientePublicacao):
                 rotas_agenda.retirar("teste", "agendado", 1)
         self.assertNotIn("restricao", p.status["youtube"]["shorts"][0])
 
+    def test_aprovacao_recusa_legenda_aguardando_subprocesso(self):
+        p = self.projeto(estado="pendente_revisao")
+        p.salvar("shorts/shorts.json", [{"indice": 1, "duracao": 30}])
+        p.salvar("analise/cortes.json", [{"indice": 1, "inicio": 0, "fim": 30}])
+        srv = SimpleNamespace(_projeto=lambda *a: p, _canal_cortes=lambda *a: self.canal, _envios={},
+                              _url=lambda *a: None, _iniciar_processo=lambda *a, **k: {"id": "falso"})
+        with patch.object(rotas_legenda, "_srv", return_value=srv):
+            rotas_legenda.salvar_legenda("teste", "live", 1, {"automatica": True})
+        with patch.object(orq.Canal, "carregar", return_value=self.canal), patch.object(orq, "Historico", HistoricoFalso):
+            with self.assertRaisesRegex(m6.ErroPublicacao, "edição|anterior|pendente"):
+                orq.aprovar(p, publicar=False)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

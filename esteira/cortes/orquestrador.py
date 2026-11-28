@@ -693,7 +693,10 @@ def _reeditar_corte(projeto: Projeto, indice: int, gancho: str | None = None, in
         n = int(x["indice"])
         if n == int(indice):
             velho = velhos.get(n, {})
-            manter = gancho is None and bool(velho)  # só mudou tempo/música: os textos continuam os mesmos
+            editorial_antigo = next((a.get("editorial") or {} for a in anteriores if int(a["indice"]) == n), {})
+            retraduzido = (editorial_antigo.get("traducao_textos") == "pendente" and
+                          (r.get("editorial") or {}).get("traducao_textos") == "concluida")
+            manter = gancho is None and bool(velho) and (not retraduzido or velho.get("editado"))
             entrada = _meta_short(r, {**velho, "editado": True} if manter else velho, fonte.texto_credito, live,
                                   canal, status)
             if manter and not velho.get("editado"):
@@ -703,8 +706,9 @@ def _reeditar_corte(projeto: Projeto, indice: int, gancho: str | None = None, in
             novos.append(velhos.get(n) or _meta_short(x, {}, fonte.texto_credito, live, canal, status))
     meta["shorts"] = novos
     projeto.salvar("metadados.json", meta)
-    from ..versoes_publicacao import sincronizar
+    from ..versoes_publicacao import sincronizar, concluir_reedicao
 
+    concluir_reedicao(projeto, [indice])
     sincronizar(projeto, canal)
     projeto.definir_estado("pendente_revisao", f"Short {indice} refeito")
     projeto.progresso(100, f"Short {indice} refeito")
@@ -798,6 +802,9 @@ def _editar(projeto: Projeto, canal: Canal) -> list[dict]:
     projeto.salvar("fontes.json", [{"id": 1, "titulo": f"{live.get('titulo', '')} (live original)",
                                     "url": live.get("url", ""), "origem": live.get("plataforma", ""), "citada": True}])
     projeto.salvar("metadados.json", meta)
+    from ..versoes_publicacao import concluir_reedicao
+
+    concluir_reedicao(projeto, [r["indice"] for r in resultados])
     projeto.marcar_etapa("edicao", True, shorts=len(resultados))
     projeto.progresso(100, "Shorts prontos para você revisar")
     log.ok(f"{len(resultados)} Short(s) pronto(s) para revisão")

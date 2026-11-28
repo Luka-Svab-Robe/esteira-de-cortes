@@ -36,6 +36,12 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## Segunda revisão — reedição assíncrona e nova tradução
+
+O painel grava a pendência de reedição e marca o vídeo como anterior antes de iniciar o subprocesso de legenda/refazer. Aprovação consulta essa pendência, mesmo se o processo não chegou a iniciar. A marca só sai depois de salvar os resultados concluídos. A versão da prévia também inclui o pedido e os cortes.
+
+Repetir uma tradução automática que havia falhado agora substitui os textos automáticos pendentes pelos novos textos em português; edições humanas identificadas continuam preservadas. Seis testes de guardas e seis de retomada passaram, além do teste DOM e da suíte de plataforma (17/17).
+
 ## Segunda revisão — cota na abertura da sessão
 
 O publicador diferencia a recusa de abertura da sessão (`ResumableUploadError`, sem URI nem bytes transmitidos) da falha após possível transmissão. Cota recusada nesse ponto conserva o fluxo de retomada, sem bloquear o canal como resultado desconhecido. Erro 404 de sessão após possibilidade de envio continua bloqueado.

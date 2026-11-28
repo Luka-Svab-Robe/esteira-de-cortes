@@ -827,7 +827,19 @@ def gerar_trilhas(canal: str):
 def refazer_short(canal: str, pasta: str, indice: int, corpo: dict = Body(default={})):
     """Refaz um Short só: novo gancho, ajuste de começo/fim (em segundos) e/ou outra música."""
     p = _projeto(canal, pasta)
-    _canal_cortes(canal)
+    c = _canal_cortes(canal)
+    from esteira.guarda_edicao import exigir_sem_publicacao
+    from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
+
+    try:
+        with trava_publicacao(c):
+            exigir_sem_publicacao(p)
+            return _refazer_short(p, canal, indice, corpo)
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from exc
+
+
+def _refazer_short(p, canal, indice, corpo):
     if p.estado in ("publicando", "agendado", "aprovado"):
         raise HTTPException(409, {"mensagem": "Este Short já foi para o YouTube: cancele o agendamento antes."})
     if any(e.get("projeto") == p.id and e["proc"].poll() is None for e in _envios.values()):
@@ -859,6 +871,9 @@ def refazer_short(canal: str, pasta: str, indice: int, corpo: dict = Body(defaul
         args += ["--modelo", modelo]
     if len(args) == 6:
         raise HTTPException(400, {"mensagem": "Nada mudou neste Short."})
+    from esteira.versoes_publicacao import solicitar_reedicao
+
+    solicitar_reedicao(p, indice)
     live = p.status.get("live", {}) or {}
     envio = _iniciar_processo(canal, args, live.get("url", ""), titulo=f"Refazendo o Short {indice}",
                               projeto=p.id, indice=int(indice))

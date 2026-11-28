@@ -116,6 +116,20 @@ class RetomadaEdicao(unittest.TestCase):
             self.executar()
         self.assertEqual(self.calls, [])
 
+    def test_retraducao_substitui_texto_automatico_pendente(self):
+        self.p.salvar("shorts/shorts.json", [{"indice": 1, "editorial": {"traducao_textos": "pendente"}}])
+        self.p.salvar("metadados.json", {"shorts": [{"indice": 1, "titulo": "English title", "descricao": "English description"}]})
+        resultado = {**self.cortes[0], "arquivo": "shorts/corte_1.mp4", "duracao": 30,
+                     "titulo": "Título traduzido", "descricao": "Descrição traduzida", "gancho": "Gancho traduzido",
+                     "editorial": {"traducao_textos": "concluida", "pendencias": []}}
+        with patch.object(orq.Canal, "carregar", return_value=self.canal), \
+             patch.object(orq, "Navegador", return_value=nullcontext(None)), \
+             patch.object(orq.edicao, "renderizar", return_value=resultado):
+            orq.reeditar_corte(self.p, 1)
+        titulo = self.p.ler("metadados.json")["shorts"][0]["titulo"]
+        self.assertTrue(titulo.startswith("Título traduzido"))
+        self.assertNotIn("English", titulo)
+
 
 if __name__ == "__main__":
     unittest.main()
