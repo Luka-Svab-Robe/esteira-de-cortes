@@ -163,6 +163,34 @@ class ContextoWorker(unittest.TestCase):
             self.rodar("ana", lambda _: vistos.append(llm.obter_cliente().chave))
         self.assertEqual(vistos, ["chave-global-ficticia"])
 
+    def test_copiloto_sem_conexao_nao_envia_fala_a_ia_global(self):
+        from painel import copiloto
+
+        with patch.object(llm.requests, "post", side_effect=AssertionError("não deve enviar a fala")), \
+             patch.object(llm, "modelos_ollama", side_effect=AssertionError("sem Ollama cadastrado")):
+            sugestao = copiloto.sugerir(self.usuarios[1]["id"], "titulo", {"fala": "Uma frase do trecho sintético."})
+        self.assertEqual(sugestao["motor"], "regras")
+        self.assertTrue(sugestao["sugestoes"])
+
+    def test_copiloto_descobre_modelo_no_ollama_da_conta(self):
+        from painel import copiloto
+
+        contas.salvar_conexoes(self.usuarios[0]["id"], {"OLLAMA_URL": "http://ana.invalid:11434/v1"})
+        consultas = []
+        def modelos(url, **kwargs):
+            consultas.append(url)
+            return SimpleNamespace(ok=True, json=lambda: {"models": [{"name": "modelo-ana:7b"}]})
+        def resposta(url, **kwargs):
+            self.assertEqual(url, "http://ana.invalid:11434/api/chat")
+            self.assertEqual(kwargs["json"]["model"], "modelo-ana:7b")
+            return SimpleNamespace(raise_for_status=lambda: None,
+                json=lambda: {"message": {"content": '{"sugestoes": ["Título local"]}'}})
+        with patch.object(llm.requests, "get", side_effect=modelos), \
+             patch.object(llm.requests, "post", side_effect=resposta):
+            sugestoes = copiloto._via_ollama("titulo", {"fala": "Frase sintética"}, self.usuarios[0]["id"])
+        self.assertEqual(sugestoes, ["Título local"])
+        self.assertEqual(consultas, ["http://ana.invalid:11434/api/tags"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

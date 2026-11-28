@@ -14,7 +14,7 @@ Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commi
 | B06 | Recursos encerrados, propagação de falhas do instalador verificada | Instalação limpa, segunda plataforma e atualização/reversão ensaiada |
 | B07 | Rascunho de textos por usuário, prévia/erro atualizados, campos acessíveis e recuperação | Rascunhos completos dos formulários de vídeo, momentos e legenda; revisão completa por teclado |
 | B08 | Pendências de tradução/legenda persistidas e aprovação bloqueada quando necessário | Checklist humano completo e piloto autorizado/bilíngue |
-| B09 | Worker resolve dono ativo, isola conexões por execução e separa cache de tradução | Unificar sugestões do painel e ampliar evidências de falha/configuração |
+| B09 | Worker e copiloto usam conexões isoladas; dono ativo e cache de tradução conferidos | Exibir pendência de configuração na interface; testes com provedores reais não realizados |
 | B10 | Nenhuma implementação | Instrumentação de custo, relatório de espaço e restauração isolada |
 
 Prioridade mantida nas garantias de publicação: a revisão independente trouxe casos reproduzíveis adicionais, corrigidos antes de ampliar B09/B10. O backlog completo permanece em execução; as notas abaixo registram cada incremento e seus testes no momento da entrega.
@@ -30,6 +30,12 @@ Retomada a partir de `283d677`, com árvore limpa (não havia alterações para 
 O worker resolve o proprietário ativo a cada execução e aplica as mesmas variáveis permitidas do painel em contexto local à execução, sem alterar `os.environ` de outras threads. Conexões ausentes não recebem chaves, modelos ou endpoints globais. Canal sem dono/inativo produz erro e pendência persistente; conta sem IA conserva o caminho sem IA e informa onde configurar. Instalações sem contas mantêm o modo CLI global. O cache de modelo Ollama distingue endereço e modelo, e só acessa Ollama no contexto de usuário quando cadastrado. O cliente Anthropic recebe credencial explícita e é fechado após uso; não depende da descoberta global do SDK. O log do worker também é liberado em erro/retorno antecipado.
 
 Verificação: seis regressões falharam antes da implementação; nove testes de contexto passaram depois, incluindo dois donos, nova execução, endpoint sem chave, SDK com token global fictício, threads simultâneas, conta inativa e limpeza após erro. A suíte conjunta passou com 100 testes. Apenas banco temporário e fornecedores substituídos; sem chamada paga ou alteração de conta real. Sugestões do copiloto ainda precisam usar a mesma regra de isolamento.
+
+### B09 — Sugestões do painel
+
+O copiloto também usa o contexto completo da conta. Sem conexão cadastrada, as sugestões por regras continuam disponíveis e a fala não segue para uma IA global. A descoberta do modelo Ollama consulta o endereço daquela conta. Assim, o modo manual e o agendado compartilham a escolha de provedor/modelo/credencial, sem fallback silencioso entre pessoas.
+
+Verificação: duas regressões falharam antes (envio da fala a fornecedor global e descoberta no endereço errado). Após a correção, os 102 testes conjuntos passaram. A pendência do worker fica em `automacao/estado.json`; sua apresentação no painel ainda será ampliada.
 
 ## B01 — Identidade da fonte
 
