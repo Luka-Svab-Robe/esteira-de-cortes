@@ -14,12 +14,12 @@ Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commi
 | B06 | Recursos encerrados, propagação de falhas do instalador verificada | Instalação limpa, segunda plataforma e atualização/reversão ensaiada |
 | B07 | Rascunhos dos quatro formulários, navegação assíncrona e prévia conferida | Revisão completa por teclado e acessibilidade além das amostras DOM |
 | B08 | Pendências de tradução/legenda persistidas e aprovação bloqueada quando necessário | Checklist humano completo e piloto autorizado/bilíngue |
-| B09 | Worker e copiloto usam conexões isoladas; dono ativo e cache de tradução conferidos | Exibir pendência de configuração na interface; testes com provedores reais não realizados |
-| B10 | Inventário/retenção, medições e subtotal com tarifas explícitas | Rede/tempo humano automáticos, limpeza efetiva e restauração isolada |
+| B09 | Worker/copiloto isolados, processos filhos conferidos e pendência visível no painel | Implantação/fornecedores reais e ferramentas externas arbitrárias não validados |
+| B10 | Inventário, prévia de retenção, medições e subtotal com tarifas explícitas | Rede/tempo humano automáticos, limpeza efetiva e restauração isolada |
 
-Prioridade mantida nas garantias de publicação: a revisão independente trouxe casos reproduzíveis adicionais, corrigidos antes de ampliar B09/B10. O backlog completo permanece em execução; as notas abaixo registram cada incremento e seus testes no momento da entrega.
+As rodadas iniciais priorizaram garantias de publicação. Esta continuação avançou B09/B10/B07 e corrigiu os casos adicionais da revisão independente. O backlog completo permanece em execução; as notas abaixo registram cada incremento e seus testes no momento da entrega.
 
-Verificação desta continuação: 131 testes `unittest` juntos; cortes 28/28 na verificação anterior deste pedido; plataforma 18/18. Cinco roteiros DOM em Chromium cobrem textos, vídeo, legenda, momentos e erros, com amostras de 360 e 1280 px. JavaScript passou na verificação de sintaxe. Sem publicação ou chamada paga. Não houve validação audiovisual real.
+Verificação desta continuação: 131 testes `unittest` juntos; cortes 28/28; plataforma 19/19. Seis roteiros DOM em Chromium cobrem textos, vídeo, legenda, momentos, erros e pendência da automação, com amostras de 360 e 1280 px. JavaScript passou na verificação de sintaxe. Sem publicação ou chamada paga. Não houve validação audiovisual real.
 
 Ambiente observado: Windows, Python 3.13.7, yt-dlp 2026.11.23, OpenCV headless 4.14.0.94, FastAPI 0.165.0, google-api-python-client 2.202.0, Playwright 1.65.2, Faster-Whisper 1.2.1 e cryptography 50.0.2. É evidência deste ambiente, não um novo conjunto fixado de dependências.
 
@@ -108,6 +108,12 @@ A revisão independente desta continuação cobriu conexões, subprocessos, conc
 Os momentos também preservam os tempos digitados (inclusive frações), gancho, título e opções por projeto/conta. Troca de etapa e recarga restauram o rascunho; mudança na versão exige recuperação/conferência explícita. O aceite do salvamento limpa somente os valores enviados, conservando edições feitas enquanto a resposta estava pendente. A rota confere a versão e a ausência de envios ativos sob a mesma guarda antes de gravar.
 
 Verificação: a perda do tempo digitado na navegação foi reproduzida antes da correção. O roteiro DOM passou com recarga, versão diferente, recuperação e edição durante o envio; o pedido preservou `62.5` segundos. A regressão de backend recusou momentos obsoletos e envio ativo sem modificar os cortes. Suíte conjunta: 131 testes; plataforma 18/18. A revisão desse incremento posterior foi local, sem nova rodada de subagente.
+
+### B09 — Pendência visível no painel
+
+O painel recebe a pendência de contexto do canal e a mostra no Modo automático como resultado da **última execução**. Isso evita confundir uma falha antiga com a configuração atual ou esconder que falta cadastrar a conexão. A mensagem desaparece quando uma execução posterior registra a configuração resolvida; o aviso não liga/desliga produção nem muda a revisão humana.
+
+Verificação: a ausência da mensagem foi reproduzida no navegador antes da correção. O roteiro DOM passou com automação ligada, mensagem removida e automação pausada, mantendo os controles como estavam. Plataforma 19/19 inclui a passagem do campo pela API com dados temporários; cortes 28/28 também passou após as alterações nos subprocessos.
 
 ## B01 — Identidade da fonte
 
@@ -235,4 +241,4 @@ Verificação: três testes novos de vigia passaram, incluindo independência da
 
 Infraestrutura dos testes de B04/B06: corrigida uma trava no próprio teste de queda de processo no Windows. Após `terminate()`, não se pode sinalizar o `Event` cujo semáforo o processo morto pode ter adquirido. As duas execuções presas foram encerradas; a suíte de segurança passou seus seis testes em nova execução, inclusive recuperação da trava abandonada.
 
-Revisar B02 e avançar nos contratos de B03/B04: versão aprovada, cancelamento persistente e envio com resultado incerto. Depois, revisar as entregas existentes de B05/B06 e seguir os demais itens dentro do orçamento disponível. Tarefas grandes permanecem parciais até cumprir os seus critérios; não confundir travas locais com reconciliação de upload após queda.
+Próxima retomada: procedimento assistido de reconciliação do ID nunca salvo (B03/B04), vigia com painel fechado, ensaio isolado de atualização/restauração (B06/B10) e checklist/piloto audiovisual autorizado (B08). Ampliar medições de rede e tempo humano somente com definição de coleta. As caixas da auditoria original continuam preservadas: entregas parciais não equivalem à conclusão integral das tarefas.

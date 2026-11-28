@@ -409,6 +409,20 @@ def reedicao_recusa_previa_obsoleta():
         assert not p.status.get("edicoes_pendentes"), "pedido obsoleto marcou reedição"
 
 
+@teste
+def painel_expoe_pendencia_da_automacao_do_canal():
+    from unittest.mock import patch
+    from painel import servidor
+    from esteira.projeto import Projeto
+
+    with _ServidorIsolado(), patch.object(Projeto, "listar", return_value=[]), \
+         patch.object(servidor, "_status_automacao", return_value={
+             "canal_teste": {"ativo": True, "pendencia_contexto": "Configure Conexões"}}):
+        dados = servidor.dados_do_painel()
+    c = next(c for c in dados["canais"] if c["id"] == "canal_teste")
+    assert c["automacao"]["pendencia"] == "Configure Conexões" and c["automacao"]["ativa"]
+
+
 def _pedido(host: str, cliente: str) -> SimpleNamespace:
     return SimpleNamespace(headers={"host": host}, client=SimpleNamespace(host=cliente), cookies={})
 

@@ -111,6 +111,9 @@ function renderAuto() {
   $("#texto-vigia").textContent = !c.automacao.ativa ? "Desligado: só corta as lives que você escolher."
     : !vigiados ? "Ligado, mas nenhum canal está marcado para vigiar: marque na aba Canais."
       : `Procura live nova a cada ${c.automacao.intervalo} min em ${vigiados} canal(is)${m ? ` (próxima: ${m[3]}/${m[2]} às ${m[4]})` : ""} e corta sozinho.`;
+  const textoVigia = $("#texto-vigia");
+  textoVigia.setAttribute("aria-live", "polite");
+  if (c.automacao.pendencia) textoVigia.textContent += ` Última execução: ${c.automacao.pendencia}`;
   revisao.checked = !c.revisao;
   $("#texto-revisao").textContent = c.revisao ? "Desligado: os Shorts esperam você aprovar." : "Os Shorts vão direto para a agenda do YouTube.";
 }

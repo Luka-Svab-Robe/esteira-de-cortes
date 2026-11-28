@@ -433,7 +433,7 @@ def dados_do_painel() -> dict:
             "youtube": {"conectado": c.caminho_token_youtube.exists(), "nome": info_yt.get("titulo", ""),
                         "handle": info_yt.get("handle", ""), **_conexoes.get(c.id, {})},
             "automacao": {"ativa": bool(a.get("ativo")), "intervalo": c.automacao.get("intervalo_minutos", 60),
-                          "proxima": a.get("proxima_execucao", "")},
+                          "proxima": a.get("proxima_execucao", ""), "pendencia": a.get("pendencia_contexto", "")},
             "revisao": bool(c.automacao.get("revisao_humana_obrigatoria", True)),
             "modelo": c.cfg.get("cortes", {}).get("modelo", "padrao"),
             "layout": c.cfg.get("cortes", {}).get("layout", "moldura"),
