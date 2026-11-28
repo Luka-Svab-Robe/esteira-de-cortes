@@ -159,6 +159,30 @@ class ReconciliacaoAssistida(AmbientePublicacao):
             m6.publicar(self.p, self.canal)
         self.assertEqual(self.youtube.envios, [])
 
+    def test_reaprovacao_explicita_apos_reconciliar_retoma_sem_reenviar_id(self):
+        from esteira import orquestrador as orq
+        from teste_seguranca_publicacao import HistoricoFalso
+
+        previa = self.conferir()
+        self.conferir(previa["confirmacao"])
+        with patch.object(orq.Canal, "carregar", return_value=self.canal), \
+             patch.object(orq, "Historico", HistoricoFalso):
+            orq.aprovar(self.p, publicar=False)
+        self.assertEqual(self.p.estado, "aprovado")
+        m6.publicar(self.p, self.canal)
+        self.assertEqual(self.youtube.envios, [])
+        self.assertEqual(self.p.status["youtube"]["shorts"][0]["id"], "id-ficticio")
+
+    def test_reaprovacao_recusa_versao_diferente_do_id_reconciliado(self):
+        from esteira import orquestrador as orq
+
+        previa = self.conferir()
+        self.conferir(previa["confirmacao"])
+        self.p.p("shorts/corte_1.mp4").write_bytes(b"outra versao")
+        with patch.object(orq.Canal, "carregar", return_value=self.canal):
+            with self.assertRaisesRegex(m6.ErroPublicacao, "cancel|versão"):
+                orq.aprovar(self.p, publicar=False)
+
     def test_listagem_local_nao_usa_servico_nem_expoe_campos_arbitrarios(self):
         self.p.salvar(intencoes.ARQUIVO, {"short_1": {**self.registro, "segredo": "nao-exibir"}})
         with patch.object(m6, "servico", side_effect=AssertionError("listagem é local")):

@@ -151,7 +151,7 @@ def _aprovar(projeto: Projeto, canal: Canal, edicoes: dict | None, publicar: boo
         salvar_edicoes(projeto, edicoes)
     if projeto.status.get("tipo") == "cortes":
         if projeto.tem_envios_youtube():
-            versoes.validar(projeto, canal)
+            versoes.validar_envios_existentes(projeto, versoes.descrever(projeto, canal))
         versoes.sincronizar(projeto, canal, aprovar=True)
     projeto.definir_estado("aprovado")
     Historico(canal.caminho_db).atualizar(projeto.id, estado="aprovado")

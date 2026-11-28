@@ -84,6 +84,18 @@ def concluir_reedicao(projeto, indices):
     projeto.atualizar_status(edicoes_pendentes=pendentes)
 
 
+def validar_envios_existentes(projeto, atuais):
+    """Uma nova aprovação pode conservar IDs da mesma versão; nunca substituir seus bytes."""
+    import copy
+    from . import intencoes_publicacao
+
+    intencoes_publicacao.verificar(projeto)
+    youtube = intencoes_publicacao.incorporar_ids(projeto, copy.deepcopy(projeto.status.get("youtube") or {}))
+    for remoto in youtube.get("shorts", []):
+        if remoto.get("id") and remoto.get("versao") != atuais.get(str(remoto["indice"])):
+            raise ErroPublicacao("Um envio antigo não corresponde à versão atual. Cancele o agendamento antes de substituir.")
+
+
 def validar(projeto, canal) -> dict:
     if projeto.estado not in ("aprovado", "erro_publicacao", "publicando", "agendado"):
         raise ErroPublicacao("Os Shorts precisam de aprovação no painel antes do envio.")
@@ -97,7 +109,5 @@ def validar(projeto, canal) -> dict:
         sincronizar(projeto, canal)
         projeto.definir_estado("pendente_revisao", "A seleção ou versão dos Shorts mudou; revise e aprove o conjunto atualizado.")
         raise ErroPublicacao("A versão dos Shorts mudou após a aprovação. Revise e aprove novamente no painel.")
-    for remoto in (projeto.status.get("youtube") or {}).get("shorts", []):
-        if remoto.get("id") and remoto.get("versao") != atuais.get(str(remoto["indice"])):
-            raise ErroPublicacao("Um envio antigo não corresponde à versão atual. Cancele o agendamento antes de substituir.")
+    validar_envios_existentes(projeto, atuais)
     return atuais
