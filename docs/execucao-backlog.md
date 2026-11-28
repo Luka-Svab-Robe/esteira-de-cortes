@@ -36,6 +36,12 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## Segunda revisão — retirada parcial e janela de encerramento
+
+Retirada individual agora exige o ID confirmado na conta conectada. Um ID ausente não impede a vigia/cancelamento de privatizar os demais vídeos confirmados; a operação termina pendente pelos ausentes. Ao concluir cancelamento, as intenções são limpas antes de retirar o pedido. Recuperação e reagendamento ignoram pedidos pendentes, impedindo reativar IDs já privatizados após uma falha de disco.
+
+Verificação: oito testes de intenções, cinco de guardas e quatro de vigia passaram. Casos novos incluem ID ausente antes de outro bloqueado e falha ao limpar intenções depois da privatização. A pendência continua visível até comprovação completa.
+
 ## Revisão independente — recuperação por canal e reservas
 
 A recuperação local incorpora IDs concluídos no status e restaura a agenda pelo ID, de forma idempotente, usando a data durável original. Roda sob a trava antes de publicar, no worker e na vigia do painel. Publicação interrompida passa a erro retomável quando os resultados são conhecidos; se houver intenção pendente, fica explícita como incerta. Estado antigo `publicando` sem intenção também pede conferência, sem pressupor ausência de upload.

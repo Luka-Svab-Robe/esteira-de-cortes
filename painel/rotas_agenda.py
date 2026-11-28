@@ -165,9 +165,14 @@ def _retirar_short(p, c, indice, m6, restricoes):
         raise HTTPException(404, {"mensagem": "Este Short não está agendado."})
     try:
         youtube = m6.servico(c)
-        itens = youtube.videos().list(part="status", id=short["id"]).execute().get("items", [])
-        if itens:
-            restricoes.tornar_privado(youtube, itens[0])
+        from esteira.intencoes_publicacao import validar_canal
+
+        validar_canal(p, youtube)
+        resposta = youtube.videos().list(part="status", id=short["id"]).execute()
+        itens = resposta.get("items")
+        if not isinstance(itens, list) or len(itens) != 1 or itens[0].get("id") != short["id"]:
+            raise ValueError("Não foi possível confirmar o ID na conta conectada. Conecte o canal original.")
+        restricoes.tornar_privado(youtube, itens[0])
     except Exception as exc:
         raise HTTPException(502, {"mensagem": f"O YouTube não respondeu agora: {str(exc)[:200]}"}) from exc
     restricoes.registrar_retirada(p, c, indice, short["id"], MOTIVO_DONO)

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from teste_seguranca_publicacao import AmbientePublicacao, HistoricoFalso
+from teste_seguranca_publicacao import AmbientePublicacao, HistoricoFalso, Pedido
 from esteira import orquestrador as orq, versoes_publicacao as versoes
 from esteira.modulos import m6_publicacao as m6
 from painel import rotas_legenda, rotas_agenda
@@ -62,6 +62,16 @@ class GuardasPublicacao(AmbientePublicacao):
                 rotas_agenda.retirar("teste", "agendado", 1)
         self.assertEqual(erro.exception.status_code, 409)
         self.assertEqual(self.youtube.alteracoes, [])
+
+    def test_retirada_individual_nao_confirma_id_ausente(self):
+        p = self.projeto(estado="agendado")
+        p.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "antigo"}]})
+        srv = SimpleNamespace(_projeto=lambda *a: p, _canal_cortes=lambda *a: self.canal)
+        with patch.object(rotas_agenda, "_srv", return_value=srv), \
+             patch.object(self.youtube, "list", return_value=Pedido({"items": []})):
+            with self.assertRaises(HTTPException):
+                rotas_agenda.retirar("teste", "agendado", 1)
+        self.assertNotIn("restricao", p.status["youtube"]["shorts"][0])
 
 
 if __name__ == "__main__":

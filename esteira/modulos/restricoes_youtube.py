@@ -122,10 +122,12 @@ def _conferir(canal: Canal, youtube, pendentes) -> list[dict]:
             raise ValueError("Resposta incompleta da consulta de restrições.")
         itens.update({i["id"]: i for i in resposta.get("items", [])})
     retirados = []
+    ausentes = []
     for projeto, short in pendentes:
         item = itens.get(short["id"])
         if item is None:
-            raise ValueError("Um vídeo não foi encontrado na conta conectada; confirme o canal original antes de retirar seus registros.")
+            ausentes.append(short["id"])
+            continue
         razao = motivo(item)
         if not razao:
             continue
@@ -134,6 +136,8 @@ def _conferir(canal: Canal, youtube, pendentes) -> list[dict]:
         registrar_retirada(projeto, canal, int(short["indice"]), short["id"], razao)
         log.aviso(f"Short {short['indice']} de {projeto.id} retirado da agenda: {razao}")
         retirados.append({"projeto": projeto.id, "indice": short["indice"], "id": short["id"], "motivo": razao})
+    if ausentes:
+        raise ValueError(f"{len(ausentes)} ID(s) ausente(s) na conta conectada; os demais foram conferidos. Confirme o canal original.")
     if not retirados:
         log.ok(f"{len(pendentes)} Short(s) conferido(s) no YouTube: nenhum com restrição")
     return retirados

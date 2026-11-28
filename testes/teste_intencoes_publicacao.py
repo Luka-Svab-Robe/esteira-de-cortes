@@ -85,6 +85,33 @@ class IntencoesPublicacao(AmbientePublicacao):
         self.assertTrue(p.ler("cancelamento.json"))
         self.assertEqual(self.youtube.alteracoes, [])
 
+    def test_falha_ao_limpar_intencoes_nao_remove_pedido_nem_restaura_agenda(self):
+        p = self.projeto()
+        m6.publicar(p, self.canal)
+        salvar = p.salvar
+
+        def falhar(nome, dados):
+            if nome == "publicacao/intencoes.json" and dados == {}:
+                raise OSError("falha sintética de disco")
+            return salvar(nome, dados)
+
+        with patch.object(p, "salvar", side_effect=falhar):
+            with self.assertRaises(m6.ErroPublicacao):
+                m6.cancelar_agendamento(p, self.canal)
+        self.assertTrue(p.ler("cancelamento.json"))
+        m6.recuperar_canal(self.canal)
+        self.assertEqual(p.status["youtube"], {})
+
+    def test_cancelamento_com_id_ausente_privatiza_os_demais(self):
+        p = self.projeto()
+        p.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "ausente"}, {"indice": 2, "id": "conhecido"}]})
+        with patch.object(self.youtube, "list", return_value=Pedido({"items": [
+            {"id": "conhecido", "status": {"privacyStatus": "private", "publishAt": "2099-01-01T12:00:00Z"}}]})):
+            with self.assertRaises(m6.ErroPublicacao):
+                m6.cancelar_agendamento(p, self.canal)
+        self.assertEqual([a["id"] for a in self.youtube.alteracoes], ["conhecido"])
+        self.assertTrue(p.ler("cancelamento.json"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

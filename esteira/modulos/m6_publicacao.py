@@ -372,13 +372,16 @@ def _cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
     resultado = {"privados": [], "nao_encontrados": []}
     for vid in ids:
         if vid not in atuais:
-            raise ErroPublicacao("Um ID não foi encontrado no canal conectado. Conecte o canal original e confirme o cancelamento.")
+            resultado["nao_encontrados"].append(vid)
+            continue
         novo = {k: v for k, v in atuais[vid].items()
                 if k in ("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")}
         novo["privacyStatus"] = "private"  # sem publishAt = sai da agenda
         youtube.videos().update(part="status", body={"id": vid, "status": novo}).execute()
         resultado["privados"].append(vid)
         log.ok(f"{vid}: fora da agenda (privado)")
+    if resultado["nao_encontrados"]:
+        raise ErroPublicacao("Um ID não foi encontrado no canal conectado. Os demais ficaram privados; conecte o canal original e confirme o cancelamento.")
     intencoes.verificar(projeto)
     historico = Historico(canal.caminho_db)
     historico.cancelar_agendamentos(projeto.id)
@@ -389,8 +392,8 @@ def _cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
                             youtube_cancelamentos=[*projeto.status.get("youtube_cancelamentos", []), registro])
     projeto.definir_estado("pendente_revisao", f"agendamento cancelado; {len(resultado['privados'])} envio(s) "
                                                "ficaram privados no YouTube")
-    projeto.p("cancelamento.json").unlink(missing_ok=True)
     projeto.salvar(intencoes.ARQUIVO, {})
+    projeto.p("cancelamento.json").unlink(missing_ok=True)
     return resultado
 
 
@@ -402,6 +405,8 @@ def recuperar_canal(canal: Canal) -> None:
     historico = Historico(canal.caminho_db)
     for p in Projeto.listar(canal.id):
         status = p.status
+        if p.ler("cancelamento.json"):
+            continue  # somente o fluxo de cancelamento pode reconciliar esses IDs
         registros = p.ler(intencoes.ARQUIVO, {}) or {}
         antes = status.get("youtube") or {}
         youtube = intencoes.incorporar_ids(p, copy.deepcopy(antes))
@@ -541,6 +546,8 @@ def reagendar_cortes(canal: Canal, youtube=None) -> list[dict]:
     agora = dt.datetime.now(dt.timezone.utc)
     fila = []
     for projeto in Projeto.listar(canal.id):
+        if projeto.ler("cancelamento.json") or projeto.estado in ("cancelamento_pendente", "publicacao_incerta"):
+            continue
         for short in (projeto.status.get("youtube") or {}).get("shorts", []):
             try:
                 quando = dt.datetime.fromisoformat(short.get("publicar_em", ""))
@@ -555,6 +562,8 @@ def reagendar_cortes(canal: Canal, youtube=None) -> list[dict]:
     novos = proximos_horarios(cfg["horarios_shorts"], cfg["dias_semana"], cfg["fuso_horario"], [], apos, len(fila),
                               int(cfg.get("intervalo_min_minutos", 60)))
     youtube = youtube or servico(canal)
+    for projeto in {p.id: p for _, p, _ in fila}.values():
+        intencoes.validar_canal(projeto, youtube)
     mudar = [(velho, novo, projeto, short) for (velho, projeto, short), novo in zip(fila, novos) if velho != novo]
     atuais = {}
     ids = [short["id"] for *_, short in mudar]
