@@ -148,7 +148,8 @@ def identificadores(info: dict, plataforma: str = "") -> set[str]:
         if re.fullmatch(r"[a-z0-9_-]+", login):
             host = "twitch.tv" if plataforma == "twitch" else "kick.com"
             ids.add(_url_canal(f"https://{host}/{login}", plataforma))
-    return ids - {""}
+    fortes = {i for i in ids if i.startswith(f"{plataforma}:id:")}
+    return (ids - {""}) if len(fortes) <= 1 else set()
 
 
 def _identificadores_fonte(fonte: Fonte) -> set[str]:
@@ -170,6 +171,8 @@ def _identificadores_fonte(fonte: Fonte) -> set[str]:
 def _mesma_identidade(ids: set[str], outros: set[str], plataforma: str) -> bool:
     fortes = {i for i in ids if i.startswith(f"{plataforma}:id:")}
     outros_fortes = {i for i in outros if i.startswith(f"{plataforma}:id:")}
+    if len(fortes) > 1 or len(outros_fortes) > 1:
+        return False  # dados contraditórios exigem reconfirmação, sem alterar o cadastro
     if fortes and outros_fortes:
         return bool(fortes & outros_fortes)  # ID divergente nunca é compensado por nome/login/URL
     return bool(ids & outros)
@@ -179,10 +182,9 @@ def localizar(canal: Canal, info: dict) -> Fonte | None:
     """Sem plataforma/identidade verificável, mantém a live pendente de autorização."""
     plataforma = _plataforma_info(info)
     ids = identificadores(info)
-    for fonte in carregar(canal):
-        if fonte.plataforma == plataforma and _mesma_identidade(ids, _identificadores_fonte(fonte), plataforma):
-            return fonte
-    return None
+    correspondentes = [f for f in carregar(canal)
+                      if f.plataforma == plataforma and _mesma_identidade(ids, _identificadores_fonte(f), plataforma)]
+    return correspondentes[0] if len(correspondentes) == 1 else None
 
 
 def adicionar(canal: Canal, url: str, tipo: str, nome: str = "", credito: str = "", autorizacao: str = "",

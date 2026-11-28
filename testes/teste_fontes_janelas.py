@@ -118,6 +118,22 @@ class FontesIdentidade(unittest.TestCase):
             fontes.adicionar(self.canal, "https://youtube.com/channel/UCOutro", "proprio", info=info)
         self.assertEqual(len(fontes.carregar(self.canal)), 1)
 
+    def test_cadastro_legado_com_ids_contraditorios_exige_reconfirmacao(self):
+        fontes.salvar(self.canal, [fontes.Fonte(
+            "Canal", "https://youtube.com/channel/UCAbc", "youtube",
+            ids=["UCOutro"], autorizacao="Declaração antiga preservada")])
+        self.assertIsNone(fontes.localizar(self.canal, {
+            "channel_id": "UCAbc", "webpage_url": "https://youtube.com/watch?v=abc"}))
+        self.assertEqual(fontes.carregar(self.canal)[0].autorizacao, "Declaração antiga preservada")
+
+    def test_fontes_duplicadas_ambiguas_nao_escolhem_primeira_autorizacao(self):
+        fontes.salvar(self.canal, [
+            fontes.Fonte("Próprio", "https://kick.com/antigo", "kick", tipo="proprio", ids=["123"]),
+            fontes.Fonte("Terceiro", "https://kick.com/novo", "kick", ids=["123"]),
+        ])
+        self.assertIsNone(fontes.localizar(self.canal, {
+            "channel_id": "123", "webpage_url": "https://kick.com/novo/videos/1"}))
+
 
 class JanelasHeatmap(unittest.TestCase):
     def test_intervalos_fora_da_janela_nao_pontuam(self):

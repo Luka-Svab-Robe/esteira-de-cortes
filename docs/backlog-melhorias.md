@@ -2,6 +2,8 @@
 
 **Data:** 27/11/2026. **Base:** revisão `dd848ef` e [relatório de avaliação](relatorio-melhorias.md). Este arquivo especifica trabalho futuro; nenhuma tarefa foi implementada nesta auditoria. Achados F01–F16 e propostas M01–M09 remetem ao relatório.
 
+**Execução iniciada em 28/11/2026:** [registro de avanços e limitações](execucao-backlog.md). O texto e as caixas da auditoria abaixo são a referência original; o registro diferencia entregas parciais de tarefas concluídas.
+
 ## Regras para execução futura
 
 - Usar dados temporários, fontes sintéticas e substitutos locais dos fornecedores nos testes de regressão. Nenhum teste deve publicar, aprovar conteúdo real, alterar canais reais ou consumir API paga.
