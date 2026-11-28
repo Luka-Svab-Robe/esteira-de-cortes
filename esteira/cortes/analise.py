@@ -167,7 +167,7 @@ def montar_sinais(duracao: int, chat: list[float], heatmap: list[dict], energia:
             if 0 <= int(t) < duracao:
                 contagem[int(t)] += 1
         sinais["chat"] = _zscore(_suavizar(contagem, 15))
-    if heatmap:
+    if isinstance(heatmap, (list, tuple)) and heatmap:
         valores = [0.0] * duracao
         tem_intervalo = False
         for h in heatmap:
@@ -179,7 +179,7 @@ def montar_sinais(duracao: int, chat: list[float], heatmap: list[dict], energia:
                 fim -= deslocamento
             except (KeyError, TypeError, ValueError, OverflowError):
                 continue
-            if not all(math.isfinite(v) for v in (inicio, fim, valor)):
+            if not all(math.isfinite(v) for v in (inicio, fim, valor)) or not 0 <= valor <= 1:
                 continue
             inicio, fim = max(0.0, inicio), min(duracao, fim)
             if fim <= inicio:

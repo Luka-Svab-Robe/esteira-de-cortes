@@ -134,8 +134,19 @@ class FontesIdentidade(unittest.TestCase):
         self.assertIsNone(fontes.localizar(self.canal, {
             "channel_id": "123", "webpage_url": "https://kick.com/novo/videos/1"}))
 
+    def test_url_legada_com_id_contraditorio_tambem_exige_reconfirmacao(self):
+        fontes.salvar(self.canal, [fontes.Fonte("Canal", "https://youtube.com/@canal", "youtube",
+                                              ids=["UCUm", "https://youtube.com/channel/UCDois"])])
+        self.assertIsNone(fontes.localizar(self.canal, {
+            "channel_id": "UCUm", "webpage_url": "https://youtube.com/watch?v=abc"}))
+
 
 class JanelasHeatmap(unittest.TestCase):
+    def test_colecao_invalida_e_valores_fora_do_dominio_sao_ignorados(self):
+        for mapa in (7, "erro", {"start_time": 0}, [{"start_time": 1, "end_time": 3, "value": 1e200}],
+                     [{"start_time": 1, "end_time": 3, "value": -1}]):
+            with self.subTest(mapa=mapa):
+                self.assertEqual(analise.montar_sinais(10, [], mapa, []), {"combinado": [0.0] * 10, "disponiveis": []})
     def test_trecho_deslocado_uma_vez_com_intervalos_invalidos(self):
         mapa = [None, {}, {"start_time": "inválido", "end_time": 3604, "value": 1},
                 {"start_time": 10, "end_time": 20, "value": 1},

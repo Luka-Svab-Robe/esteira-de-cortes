@@ -96,6 +96,20 @@ class RetomadaEdicao(unittest.TestCase):
         self.assertEqual(self.p.p("shorts", "corte_2.mp4").read_bytes(), antes)
         self.assertFalse(manifesto[1]["versao_anterior"])
 
+    def test_opcoes_da_live_e_legenda_manual_invalidam_cache(self):
+        self.falhar_indice = None
+        self.executar()
+        self.calls.clear()
+        self.p.atualizar_status(opcoes={"modelo": "centro", "layout": "vertical"})
+        self.executar()
+        self.assertEqual(self.calls, [1, 2, 3])
+        self.calls.clear()
+        cortes = self.p.ler("analise/cortes.json")
+        cortes[0]["legenda_editada"] = True
+        self.p.salvar("analise/cortes.json", cortes)
+        self.executar()
+        self.assertEqual(self.calls, [1])
+
     def test_projeto_parcialmente_enviado_nao_pode_ser_refeito(self):
         self.p.atualizar_status(estado="erro_publicacao", youtube={"shorts":[{"indice":1,"id":"id-sintetico"}]})
         with self.assertRaisesRegex(ValueError, "cancele"):

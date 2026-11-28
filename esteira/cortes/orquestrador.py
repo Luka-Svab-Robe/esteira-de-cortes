@@ -718,11 +718,12 @@ def _assinatura_arquivo(arquivo: Path) -> list | None:
 
 
 def _chave_edicao(projeto: Projeto, canal: Canal, corte: dict, video: Path) -> str:
-    campos = ("indice", "inicio", "fim", "gancho", "titulo", "descricao", "tags", "trilha", "layout", "modelo")
+    campos = ("indice", "inicio", "fim", "gancho", "titulo", "descricao", "tags", "trilha", "layout", "modelo", "legenda_editada")
     assets = canal.pasta / "assets"
     arquivos = [p for pasta in (assets, canal.pasta_trilhas) if pasta.exists()
                 for p in sorted(pasta.iterdir()) if p.is_file()]
-    return util.hash_dados({"versao": 1, "fonte": _assinatura_arquivo(video), "config": canal.cfg,
+    return util.hash_dados({"versao": 2, "fonte": _assinatura_arquivo(video), "config": canal.cfg,
+                           "opcoes": projeto.status.get("opcoes"), "config_efetiva": cfg_cortes(canal, projeto),
                            "corte": {k: corte.get(k) for k in campos},
                            "legenda": _assinatura_arquivo(projeto.p("cortes", f"corte_{corte['indice']}_legenda_editada.json")),
                            "assets": [_assinatura_arquivo(p) for p in arquivos],

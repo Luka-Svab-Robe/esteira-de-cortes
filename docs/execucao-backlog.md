@@ -36,6 +36,12 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## Revisão independente — entradas e cache
+
+Regressões adicionais confirmaram conflito de ID dentro de URLs legadas, coleção inválida/valor extremo no mapa de repetição e cache que ignorava opções da live. Agora todo endereço de canal do YouTube contribui para a contagem de IDs conflitantes. O mapa aceita somente coleção de intervalos e valores normalizados entre zero e um. A chave de edição inclui opções efetivas da live (modelo/layout etc.) e o indicador de legenda manual.
+
+Verificação: 25 testes de fontes/janelas e cinco de retomada passaram, após reproduzir as falhas. A versão da chave foi incrementada; saídas antigas podem precisar ser refeitas uma vez, mas os arquivos anteriores permanecem preservados até a nova renderização terminar.
+
 ## Revisão independente — guardas e aprovação atômica
 
 A revisão identificou caminhos auxiliares sem a proteção comum. Descarte agora recusa ID/intenção ativa, resultado incerto ou cancelamento pendente sob a trava do canal. Retirada individual e alteração de legenda adquirem a mesma trava antes de ler/gravar; a legenda de envio parcial aparece como não editável. O painel omite descarte nesses casos.

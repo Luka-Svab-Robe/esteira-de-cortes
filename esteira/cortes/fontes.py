@@ -162,9 +162,9 @@ def _identificadores_fonte(fonte: Fonte) -> set[str]:
             ids.add(_id_forte(texto, fonte.plataforma))
             ids.add(_url_canal(texto, fonte.plataforma))
     if fonte.plataforma == "youtube":
-        canal_url = _url_canal(fonte.url, fonte.plataforma)
-        if "/channel/" in canal_url:
-            ids.add(_id_forte(canal_url.rsplit("/", 1)[-1], fonte.plataforma))
+        for canal_url in list(ids):
+            if canal_url.startswith("youtube:url:youtube.com/channel/"):
+                ids.add(_id_forte(canal_url.rsplit("/", 1)[-1], fonte.plataforma))
     return ids - {""}
 
 
