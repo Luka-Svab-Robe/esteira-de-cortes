@@ -221,7 +221,7 @@ def short_com_restricao_sai_da_agenda():
             (pasta / "metadados.json").write_text(json.dumps({"shorts": [{"indice": 1, "selecionado": True},
                                                                          {"indice": 2, "selecionado": True}]}))
             yt = YouTubeFalso()
-            canal = SimpleNamespace(id="canal_r", caminho_db=Path(tmp) / "h.db")
+            canal = SimpleNamespace(id="canal_r", pasta=Path(tmp), caminho_db=Path(tmp) / "h.db")
             retirados = r.conferir(canal, yt)
             assert [x["id"] for x in retirados] == ["cid"] and HistoricoFalso.cancelados == ["cid"]
             assert yt.atualizados == [{"id": "cid", "status": {"embeddable": True, "privacyStatus": "private"}}]

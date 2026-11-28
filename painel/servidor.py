@@ -945,7 +945,10 @@ def iniciar(porta: int | None = None, abrir_navegador: bool = True) -> None:
     log.ok(f"Painel de revisão em {url} (Ctrl+C para encerrar)")
     if abrir_navegador:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    uvicorn.run(app, host="127.0.0.1", port=porta, log_level="warning")
+    from esteira.vigia import em_segundo_plano
+
+    with em_segundo_plano():
+        uvicorn.run(app, host="127.0.0.1", port=porta, log_level="warning")
 
 
 if __name__ == "__main__":

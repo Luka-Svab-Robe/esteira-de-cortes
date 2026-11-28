@@ -114,6 +114,8 @@ def _previsoes(canal, ocupados: list[dt.datetime], quantidade: int) -> list[str]
 
 @router.get("/api/agenda")
 def ver_agenda(canal: str):
+    from esteira.modulos.restricoes_youtube import situacao
+
     c = _srv()._canal_cortes(canal)
     agora = dt.datetime.now(dt.timezone.utc)
     enviados, fila = [], []
@@ -136,7 +138,7 @@ def ver_agenda(canal: str):
     return {"agendados": [s for s in enviados if s["situacao"] == "agendado"],
             "publicados": [s for s in enviados if s["situacao"] == "publicado"][::-1],
             "retirados": [s for s in enviados if s["situacao"] == "retirado"], "fila": fila,
-            "horarios": c.publicacao.get("horarios_shorts", [])}
+            "horarios": c.publicacao.get("horarios_shorts", []), "vigilancia": situacao(c)}
 
 
 @router.post("/api/agenda/{canal}/{pasta}/{indice}/retirar")

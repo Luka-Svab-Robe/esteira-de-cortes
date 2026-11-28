@@ -79,6 +79,8 @@ export async function renderAgendados(forcar = false) {
   assinatura = nova;
   const horario = (d.horarios || []).join(", ");
   raiz.replaceChildren(...[
+    d.agendados.length && d.vigilancia && (d.vigilancia.atrasada || d.vigilancia.estado === "erro")
+      ? el("div", { class: "aviso", role: "status", text: `Consulta de restrições pendente ou atrasada. Última consulta válida: ${d.vigilancia.ultima_valida_em ? quando(d.vigilancia.ultima_valida_em) : "ainda não realizada"}.` }) : null,
     el("div", { class: "resumo-agenda" },
       el("div", { class: "numero" }, el("strong", { text: String(d.agendados.length) }), "agendados"),
       el("div", { class: "numero" }, el("strong", { text: String(d.fila.length) }), "na fila de envio"),

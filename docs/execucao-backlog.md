@@ -44,6 +44,14 @@ Recusas explícitas da API admitem nova tentativa; falha de transporte fica pend
 
 Limitação deliberada: não há busca automática confiável do ID perdido nem comando de reconciliação nesta entrega. O caso permanece bloqueado para conferência assistida; não limpar a intenção para tentar de novo. Serialização local já existia no estado inicial e segue testada entre processos. A vigilância independente e o registro de consultas ainda serão ampliados.
 
+## B04 — Vigia independente e consulta obrigatória
+
+O painel inicia uma vigia independente a cada dez minutos, enquanto permanecer aberto, apenas para canais com Shorts agendados no futuro. Pausar produção ou atingir o limite de revisão não interrompe esse caminho. O worker também mantém sua verificação antes do limite de revisão. Cada consulta registra tentativa, última conclusão válida e falha; a agenda expõe atraso superior a quinze minutos e o último horário válido.
+
+Falha na consulta obrigatória antes de publicar impede novos envios. Restrições consultáveis são recusa, bloqueio por país, idade e ausência do vídeo; mensagens não atribuem automaticamente a causa a Content ID nem garantem ausência universal de direitos autorais. A vigia não funciona com painel fechado e automação desligada; o computador precisa estar ligado.
+
+Verificação: três testes novos de vigia passaram, incluindo independência da produção e preservação da última consulta válida após falha. Os oito testes de segurança continuam passando. Nenhuma consulta à conta real foi feita.
+
 Infraestrutura dos testes de B04/B06: corrigida uma trava no próprio teste de queda de processo no Windows. Após `terminate()`, não se pode sinalizar o `Event` cujo semáforo o processo morto pode ter adquirido. As duas execuções presas foram encerradas; a suíte de segurança passou seus seis testes em nova execução, inclusive recuperação da trava abandonada.
 
 Revisar B02 e avançar nos contratos de B03/B04: versão aprovada, cancelamento persistente e envio com resultado incerto. Depois, revisar as entregas existentes de B05/B06 e seguir os demais itens dentro do orçamento disponível. Tarefas grandes permanecem parciais até cumprir os seus critérios; não confundir travas locais com reconciliação de upload após queda.

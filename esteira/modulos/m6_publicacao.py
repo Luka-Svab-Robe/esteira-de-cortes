@@ -570,8 +570,10 @@ def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> di
 
         try:
             restricoes_youtube.conferir(canal, youtube)
-        except Exception as exc:  # a checagem não impede o envio; ela roda de novo depois
-            log.aviso(f"Não consegui conferir as restrições no YouTube agora ({exc}).")
+        except Exception as exc:
+            mensagem = "Consulta de restrições pendente. Não haverá novo envio até conseguir conferir o YouTube."
+            projeto.alertar("publicacao", mensagem)
+            raise ErroPublicacao(mensagem) from exc
     ocupados = [a["quando"] for a in historico.agendamentos_futuros()]
     if youtube is not None:
         try:
