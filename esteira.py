@@ -467,6 +467,35 @@ def cmd_worker(args) -> int:
     return 0
 
 
+def cmd_vigia(args) -> int:
+    from esteira import vigia
+
+    with log.console_em(sys.stderr if args.json else sys.stdout):
+        if args.acao == "executar":
+            resultado = vigia.ciclo(args.canal)
+        elif args.acao == "status":
+            resultado = vigia.status(args.canal)
+        else:
+            if not args.canal:
+                raise ValueError("Informe o canal para ativar ou pausar a vigia.")
+            resultado = (vigia.ativar if args.acao == "ativar" else vigia.pausar)(args.canal)
+    if args.json:
+        print(json.dumps(resultado, ensure_ascii=False, indent=2))
+    elif args.acao == "executar":
+        for canal in resultado:
+            print(f"- {canal['canal']}: {canal['estado']}")
+    elif args.acao == "status":
+        for canal, dados in resultado.items():
+            agendamento, consulta = dados["agendamento"], dados["consulta"]
+            print(f"- {canal}: vigia {'configurada a cada 10 min' if agendamento.get('ativo') else 'sem agendamento independente'}"
+                  f" | última consulta válida: {consulta.get('ultima_valida_em') or 'não registrada'}"
+                  f" | {'consulta atrasada' if consulta['atrasada'] else 'consulta recente'}")
+    else:
+        print("Vigia independente " + ("configurada a cada 10 minutos. O computador precisa estar ligado e o usuário com sessão ativa."
+              if resultado["ativo"] else "pausada. A produção conserva sua configuração."))
+    return int(args.acao == "executar" and any(c["estado"] in ("erro", "ocupado") for c in resultado))
+
+
 def cmd_automacao(args) -> int:
     from esteira import automacao
 
@@ -740,6 +769,12 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--confirmar", help="código da consulta após conferência humana do conteúdo e da versão")
     s.add_argument("--json", action="store_true", help="resultado estruturado da reconciliação")
     s.set_defaults(func=cmd_youtube)
+
+    s = sub.add_parser("vigia", help="confere agendados sem depender do painel nem da produção")
+    s.add_argument("acao", choices=["executar", "ativar", "pausar", "status"])
+    s.add_argument("--canal", help="canal; executar/status sem canal consultam todos")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_vigia)
 
     s = sub.add_parser("worker", help="consome o próximo tema da fila (usado pelo agendador)")
     s.add_argument("--canal", required=True)

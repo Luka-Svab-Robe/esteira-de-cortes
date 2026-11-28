@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
 import sys
 import threading
 from pathlib import Path
@@ -69,6 +70,21 @@ def configurar(nivel: int = logging.INFO) -> None:
     _log.addHandler(manipulador)
     _log.setLevel(nivel)
     _log.propagate = False
+
+
+@contextmanager
+def console_em(fluxo):
+    """Redireciona mensagens de uma CLI para não misturá-las à saída JSON."""
+    configurar()
+    manipuladores = [(h, h.stream) for h in _log.handlers
+                     if isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)]
+    try:
+        for h, _ in manipuladores:
+            h.setStream(fluxo)
+        yield
+    finally:
+        for h, anterior in manipuladores:
+            h.setStream(anterior)
 
 
 def anexar_arquivo(caminho: Path) -> None:
