@@ -274,6 +274,26 @@ def cmd_metricas(args) -> int:
     return 0
 
 
+def cmd_custos(args) -> int:
+    from esteira.custos import calcular
+    from esteira.projeto import Projeto
+
+    projetos = Projeto.listar(args.canal) if args.canal else [_projeto(args.projeto)]
+    precos = util.ler_json(Path(args.precos))
+    dados = calcular(projetos, precos, args.aprovados, args.minutos_humanos)
+    if args.json:
+        print(json.dumps(dados, ensure_ascii=False, indent=2))
+    else:
+        print(f"Subtotal conhecido: {dados['moeda']} {dados['subtotal_conhecido']:.6f}")
+        print(f"Aprovados informados pelo operador: {dados['aprovados_informados']}")
+        if dados["por_aprovado_subtotal"] is not None:
+            print(f"Subtotal por aprovado: {dados['moeda']} {dados['por_aprovado_subtotal']:.6f}")
+        print(dados["formula"])
+        for pendencia in dados["pendencias"]:
+            print(f"  ⚠ {pendencia}")
+    return 0
+
+
 def cmd_pendencias(args) -> int:
     from esteira.projeto import Projeto
 
@@ -620,6 +640,16 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--projeto", default="ultimo")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_metricas)
+
+    s = sub.add_parser("custos", help="subtotal parcial com preços e quantidade de aprovados informados pelo operador")
+    origem = s.add_mutually_exclusive_group(required=True)
+    origem.add_argument("--projeto")
+    origem.add_argument("--canal", help="inclui todos os projetos do canal, inclusive descartados")
+    s.add_argument("--precos", required=True, help="arquivo JSON de tarifas na mesma moeda")
+    s.add_argument("--aprovados", type=int, required=True, help="quantidade apurada pelo operador; não aprova vídeos")
+    s.add_argument("--minutos-humanos", type=float, help="tempo humano ativo medido, separado da duração das etapas")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_custos)
 
     s = sub.add_parser("pendencias", help="lista reprovações e erros com a sugestão de correção")
     s.add_argument("--canal")

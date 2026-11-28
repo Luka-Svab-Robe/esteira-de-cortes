@@ -78,6 +78,17 @@ class Medicoes(unittest.TestCase):
         for segredo in ("chave-privada", "PROMPT PRIVADO", "FALA PRIVADA", "https://falso.invalid"):
             self.assertNotIn(segredo, texto)
 
+    def test_tokens_de_cache_nao_sao_cobrados_duas_vezes(self):
+        from esteira import metricas
+
+        resposta = {"choices": [{"message": {"content": '{"ok": true}'}}], "usage": {
+            "prompt_tokens": 120, "completion_tokens": 30, "prompt_tokens_details": {"cached_tokens": 20}}}
+        with metricas.medir(self.p, "analise"), \
+             patch.object(llm.requests, "post", return_value=SimpleNamespace(status_code=200, json=lambda: resposta)):
+            llm.ClienteLLM("openai", "ficticio", "https://falso.invalid").gerar_json("s", "u", {})
+        uso = next(r["uso"] for r in self.registros() if r["tipo"] == "llm")
+        self.assertEqual(uso, {"entrada_tokens": 100, "saida_tokens": 30, "cache_leitura_tokens": 20})
+
     def test_falha_na_finalizacao_nao_mascara_erro_da_etapa(self):
         from esteira import metricas, util
 

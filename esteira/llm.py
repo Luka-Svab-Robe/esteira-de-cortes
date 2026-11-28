@@ -158,7 +158,12 @@ class ClienteLLM:
             try:
                 dados = resposta.json()
                 uso = dados.get("usage") or {}
-                metricas.registrar_uso(entrada_tokens=uso.get("prompt_tokens"), saida_tokens=uso.get("completion_tokens"))
+                entrada = uso.get("prompt_tokens")
+                cache = (uso.get("prompt_tokens_details") or {}).get("cached_tokens")
+                if type(entrada) is int and type(cache) is int and 0 <= cache <= entrada:
+                    entrada -= cache  # o total da API compatível inclui os tokens atendidos pelo cache
+                    metricas.registrar_uso(cache_leitura_tokens=cache)
+                metricas.registrar_uso(entrada_tokens=entrada, saida_tokens=uso.get("completion_tokens"))
                 conteudo = dados["choices"][0]["message"]["content"]
                 return extrair_json(conteudo)
             except (KeyError, IndexError, json.JSONDecodeError) as exc:

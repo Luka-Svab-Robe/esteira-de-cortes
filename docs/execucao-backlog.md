@@ -15,7 +15,7 @@ Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commi
 | B07 | Rascunho de textos por usuário, prévia/erro atualizados, campos acessíveis e recuperação | Rascunhos completos dos formulários de vídeo, momentos e legenda; revisão completa por teclado |
 | B08 | Pendências de tradução/legenda persistidas e aprovação bloqueada quando necessário | Checklist humano completo e piloto autorizado/bilíngue |
 | B09 | Worker e copiloto usam conexões isoladas; dono ativo e cache de tradução conferidos | Exibir pendência de configuração na interface; testes com provedores reais não realizados |
-| B10 | Inventário/retencão; tentativas, duração, cache e uso de IA por projeto | Cálculo com preços informados, rede/tempo humano, limpeza efetiva e restauração isolada |
+| B10 | Inventário/retenção, medições e subtotal com tarifas explícitas | Rede/tempo humano automáticos, limpeza efetiva e restauração isolada |
 
 Prioridade mantida nas garantias de publicação: a revisão independente trouxe casos reproduzíveis adicionais, corrigidos antes de ampliar B09/B10. O backlog completo permanece em execução; as notas abaixo registram cada incremento e seus testes no momento da entrega.
 
@@ -52,6 +52,16 @@ Novas execuções de download principal, análise, edição e reedição de cort
 `python esteira.py metricas --projeto P [--json]` resume duração e falhas sem somar novamente a duração dos cortes/serviços já contida nas etapas. Não inventa medições retroativas. Tempo humano ativo e bytes de rede permanecem desconhecidos; tamanhos de artefatos não equivalem a tráfego. A instrumentação inicial não cobre todos os caminhos de narração, chamadas externas ao contexto do projeto, tentativas internas de SDK ou o download de chat/legendas.
 
 Verificação: cinco testes do medidor e um teste de integração da edição passaram. O cenário falha no terceiro corte, retoma e registra seis passagens, com dois reaproveitamentos e uma falha. Concorrência conserva os dois registros. Falha de disco ao finalizar uma medição não mascara o erro original do trabalho. Suíte conjunta: 116 testes passaram.
+
+### B10 — Subtotal e custo por aprovado informado
+
+`python esteira.py custos --projeto P --precos tarifas.json --aprovados N [--minutos-humanos M] [--json]` calcula o subtotal conhecido. `--canal C` agrega todos os projetos, inclusive descartados. Esses argumentos não aprovam conteúdo: quantidade de aprovados e tempo humano ativo são dados apurados e informados pelo operador. Tarifas precisam estar na mesma moeda e ser finitas/não negativas.
+
+Formato do arquivo de preços: `moeda` (ex.: `BRL`), `processamento_hora`, `humano_hora` e `modelos`, um objeto cujas chaves são `provedor/modelo`. Cada modelo aceita `entrada_milhao`, `saida_milhao`, `cache_leitura_milhao` e `cache_criacao_milhao`. Nenhum preço de mercado é presumido. Tokens de cache informados pela API compatível são separados do total de entrada para evitar cobrança duplicada.
+
+Fórmula: duração medida das etapas ÷ 3600 × tarifa de processamento + minutos humanos ativos ÷ 60 × tarifa humana + tokens retornados ÷ um milhão × tarifa correspondente. O tempo de serviços/cortes já contido na etapa não é somado novamente. Falhas e repetições permanecem no custo; projetos repetidos na entrada não duplicam o total. Sem aprovados, o valor por aprovado fica ausente. Uso/tarifa/duração ausentes geram pendência, e o relatório identifica sempre um subtotal parcial: rede, armazenamento, chamadas não instrumentadas e trabalho antigo não viram custo zero comprovado.
+
+Verificação: sete testes de custos e uma regressão de cache passaram. A entrada pública JSON foi exercitada com arquivos temporários e confirmou que o estado de aprovação não muda. Suíte conjunta: 124 testes; suítes originais: cortes 28/28 e plataforma 17/17. Nenhuma consulta a preços, cobrança real ou publicação.
 
 ## B01 — Identidade da fonte
 
