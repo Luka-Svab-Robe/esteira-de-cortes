@@ -441,7 +441,7 @@ def canal_conectado_nao_vira_fonte_e_vigia_por_fonte():
         antes = (pasta / "fontes.yaml").read_text(encoding="utf-8")
         assert fontes.definir_monitorar(canal, "https://www.twitch.tv/outro", False) is None
         assert (pasta / "fontes.yaml").read_text(encoding="utf-8") == antes
-        assert fontes.localizar(canal, {"channel_id": "UCabc", "uploader_id": "@canal_x"}) is None
+        assert fontes.localizar(canal, {"channel_id": "UCabc", "uploader_id": "@canal_x"}, "youtube") is None
         assert fontes.remover(canal, "https://kick.com/b") and [f.nome for f in fontes.carregar(canal)] == ["A"]
 
 
@@ -529,6 +529,17 @@ def cadastro_de_criador_autorizado_usa_os_dados_da_live():
         assert f.plataforma == "kick" and "kick:id:1234567" in f.ids and not f.monitorar
         assert fontes.localizar(canal, {"uploader_id": "Criador C"}) is None
         assert fontes.localizar(canal, {**info, "webpage_url": "https://kick.com/criador_c/videos/abc"}) is not None
+        assert fontes.localizar(canal, {"uploader_id": "Criador C"}, "kick") is None
+        assert fontes.localizar(canal, {"channel": "Criador C", "uploader": "Criador C"}, "kick") is None
+        assert fontes.localizar(canal, {"uploader_id": "criador_c"}, "kick") is not None
+        assert fontes.localizar(canal, {"uploader_id": "criador_c"}, "twitch") is None
+        twitch = fontes.Fonte(nome="Criador C (Twitch)", url="https://www.twitch.tv/criador_c", plataforma="twitch",
+                              tipo="autorizado", autorizacao="x", ids=["criador_c"])
+        fontes.salvar(canal, fontes.carregar(canal) + [twitch])
+        assert len(fontes.carregar(canal)) == 2
+        fontes.adicionar(canal, "https://kick.com/criador_c", "autorizado", nome="Criador C",
+                         autorizacao="Confirmado de novo", monitorar=False, info=info)
+        assert sorted(x.plataforma for x in fontes.carregar(canal)) == ["kick", "twitch"]
 
 
 @teste
@@ -734,6 +745,25 @@ def _rotas_de_fontes_recusam_pedidos_errados(servidor) -> None:
             assert exc.status_code == codigo, (rota.__name__, args, kwargs, exc.status_code, exc.detail)
         else:
             raise AssertionError(f"{rota.__name__} aceitou {args} {kwargs}")
+
+
+@teste
+def mapa_de_repeticao_fora_da_janela_nao_quebra_os_sinais():
+    """B02: intervalos antes do trecho (início negativo) e depois dele não escrevem no fim da lista nem geram erro."""
+    from esteira.cortes import analise
+
+    heatmap = [{"start_time": -40, "end_time": -5, "value": 0.9},   # totalmente antes do trecho
+               {"start_time": -3.5, "end_time": 2.2, "value": 0.4},  # cruza o início
+               {"start_time": 8, "end_time": 500, "value": 1.0}]     # cruza o fim
+    sinais = analise.montar_sinais(10, [], heatmap, [])
+    assert sinais["disponiveis"] == ["repetidos"], sinais
+    combinado = sinais["combinado"]
+    assert len(combinado) == 10
+    assert [i for i, valor in enumerate(combinado) if valor > 0] == [0, 1, 2, 8, 9]
+    # o intervalo de -40..-5 não pode escrever no fim da lista nem reduzir o peso dos outros sinais
+    sem_repeticao = analise.montar_sinais(10, [], [heatmap[0]], [])
+    assert sem_repeticao["disponiveis"] == []
+    assert all(abs(x) < 1e-9 for x in sem_repeticao["combinado"]), sem_repeticao["combinado"]
 
 
 def main() -> int:

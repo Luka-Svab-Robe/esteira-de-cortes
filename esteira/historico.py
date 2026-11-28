@@ -14,6 +14,7 @@ from . import log, util
 
 ESTADOS_ATIVOS = ("em_producao", "pendente_revisao", "reprovado", "aprovado", "agendado", "publicado")
 
+
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS videos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

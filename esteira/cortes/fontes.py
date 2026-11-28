@@ -178,10 +178,10 @@ def _mesma_identidade(ids: set[str], outros: set[str], plataforma: str) -> bool:
     return bool(ids & outros)
 
 
-def localizar(canal: Canal, info: dict) -> Fonte | None:
+def localizar(canal: Canal, info: dict, plataforma: str = "") -> Fonte | None:
     """Sem plataforma/identidade verificável, mantém a live pendente de autorização."""
-    plataforma = _plataforma_info(info)
-    ids = identificadores(info)
+    plataforma = _plataforma_info(info, plataforma)
+    ids = identificadores(info, plataforma)
     correspondentes = [f for f in carregar(canal)
                       if f.plataforma == plataforma and _mesma_identidade(ids, _identificadores_fonte(f), plataforma)]
     return correspondentes[0] if len(correspondentes) == 1 else None
