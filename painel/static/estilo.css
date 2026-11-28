@@ -283,6 +283,42 @@ input[type="email"], input[type="password"] {
 .botao.grande { padding: 13px 18px; font-size: 16px; width: 100%; }
 .botao.ia { border-color: rgba(255, 210, 63, .45); color: var(--sol); background: rgba(255, 210, 63, .06); }
 .dialogo.largo { max-width: min(760px, calc(100vw - 32px)); width: 100%; }
+.dialogo#dialogo-youtube { max-height: calc(100dvh - 32px); overflow-y: auto; }
+.youtube-wizard { min-width: 0; }
+.youtube-destino { color: var(--turquesa); margin: 0 0 14px; font-size: 13px; }
+.dialogo .youtube-passos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0; list-style: none; margin: 0 0 24px; }
+.youtube-passos li { display: grid; justify-items: center; gap: 5px; font-size: 12px; text-align: center; color: var(--suave); }
+.youtube-numero { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--borda); font-weight: 700; }
+.youtube-passos .atual { color: var(--texto); }
+.youtube-passos .atual .youtube-numero { color: var(--noite); background: var(--turquesa); border-color: var(--turquesa); }
+.youtube-passos .feito .youtube-numero { border-color: var(--rosa); color: var(--rosa); }
+.youtube-etapa { display: grid; gap: 14px; }
+.youtube-etapa h3 { margin: 0; font-size: 21px; line-height: 1.35; }
+.youtube-etapa h3:focus-visible { outline: 2px solid var(--turquesa); outline-offset: 4px; }
+.youtube-etapa p { margin: 0; }
+.youtube-guia, .youtube-ajuda { border: 1px solid var(--borda); border-radius: 12px; padding: 14px; }
+.youtube-guia summary, .youtube-ajuda summary { cursor: pointer; padding: 5px 0; font-weight: 600; }
+.dialogo .youtube-instrucoes { padding-left: 22px; display: grid; gap: 18px; margin: 16px 0 4px; font-size: 14px; }
+.youtube-instrucoes li { padding-left: 4px; }
+.youtube-instrucoes .botao { display: flex; width: fit-content; max-width: 100%; margin-top: 8px; min-height: 44px; }
+.youtube-arquivo, .youtube-arquivo input { min-width: 0; width: 100%; max-width: 100%; }
+.youtube-identidade { display: grid; justify-items: start; gap: 8px; padding: 18px; border: 1px solid var(--turquesa); border-radius: 12px; }
+.youtube-identidade strong { font-size: 20px; overflow-wrap: anywhere; }
+.youtube-horarios { display: grid; gap: 10px; }
+.youtube-horario { display: flex; gap: 12px; align-items: end; }
+.youtube-horario .campo { flex: 1; min-width: 0; }
+.youtube-dias { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 6px; border: 1px solid var(--borda); border-radius: 12px; padding: 12px; }
+.youtube-dias legend { font-size: 13px; color: var(--suave); padding: 0 5px; }
+.youtube-dias label { min-height: 44px; }
+.youtube-acoes { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--borda); }
+.youtube-wizard .botao { min-height: 44px; white-space: normal; }
+@media (max-width: 520px) {
+  .dialogo#dialogo-youtube { padding: 16px; }
+  .youtube-acoes .botao { width: 100%; }
+  .youtube-passos li { font-size: 11px; }
+  .youtube-etapa > .botao { width: 100%; }
+  .youtube-dias { grid-template-columns: 1fr; }
+}
 .faixa-aviso { text-align: center; padding: 6px 12px; font-size: 13.5px; background: rgba(255, 138, 61, .15); color: #ffd6b8; }
 
 /* ---------------------------------------------------------------- entrada (login) */
