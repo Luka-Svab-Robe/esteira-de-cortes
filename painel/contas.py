@@ -380,19 +380,38 @@ def conexoes_mascaradas(usuario_id: int) -> list[dict]:
 
 
 def ambiente_do_usuario(usuario_id: int) -> dict:
-    """Variáveis de ambiente para os processos da esteira deste usuário (as conexões dele têm prioridade)."""
+    """Contexto completo: campos ausentes não herdam conexões de outra conta ou do .env."""
+    from esteira.llm import PROVEDORES_COMPATIVEIS
+
     valores = conexoes_do_usuario(usuario_id)
-    extra = {k: v for k, v in valores.items() if k != "WEBHOOK_URL"}
-    if valores.get("OPENAI_BASE_URL"):
-        # endpoint escolhido pelo usuário nunca recebe a chave da plataforma (.env): vai a dele ou nenhuma
-        extra["OPENAI_API_KEY"] = valores.get("OPENAI_API_KEY", "")
-        if not valores.get("ANTHROPIC_API_KEY"):
-            extra.setdefault("LLM_PROVEDOR", "openai")
+    chaves = set(CONEXOES) | {"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "LLM_ESFORCO", "ANTHROPIC_FALLBACK"}
+    for chave, url, _, modelo, _ in PROVEDORES_COMPATIVEIS.values():
+        chaves.update(k for k in (chave, url, modelo) if k)
+    extra = {k: valores.get(k, "") for k in chaves}
+    extra["ESTEIRA_CONTEXTO_USUARIO"] = str(usuario_id)
     if valores.get("ANTHROPIC_API_KEY"):
-        extra.setdefault("LLM_PROVEDOR", "anthropic")
-    elif valores.get("OPENAI_API_KEY"):
-        extra.setdefault("LLM_PROVEDOR", "openai")
+        extra["LLM_PROVEDOR"] = "anthropic"
+    elif valores.get("OPENAI_API_KEY") or valores.get("OPENAI_BASE_URL"):
+        extra["LLM_PROVEDOR"] = "openai"
+    elif valores.get("OLLAMA_URL"):
+        extra["LLM_PROVEDOR"] = "ollama"
+        extra["OLLAMA_MODELO"] = valores.get("TRADUCAO_MODELO", "")
+    else:
+        extra["LLM_PROVEDOR"] = "off"
     return extra
+
+
+def ambiente_do_canal(canal_id: str) -> dict:
+    """Instalação sem contas mantém o modo CLI global; com contas exige dono ativo."""
+    if not BANCO.exists() or not existe_algum_usuario():
+        return {}
+    dono = dono_do_canal(canal_id)
+    if dono is None:
+        raise ValueError("Canal sem proprietário. Vincule o canal a uma conta antes de executar a automação.")
+    pessoa = usuario(dono)
+    if not pessoa or not pessoa["ativo"]:
+        raise ValueError("O proprietário do canal está inativo. Revise a conta antes de executar a automação.")
+    return ambiente_do_usuario(dono)
 
 
 # ------------------------------------------------------------------ canais de cada usuário

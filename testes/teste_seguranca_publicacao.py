@@ -115,11 +115,16 @@ class AmbientePublicacao(unittest.TestCase):
         cfg = copy.deepcopy(canal_mod.PADRAO)
         cfg["editorial"]["tipo_canal"] = "cortes"
         self.canal = Canal("teste", pasta, cfg)
+        from painel import contas
+
         for objeto, nome, valor in (
             (config, "carregar_env", lambda *a, **k: None),
             (projeto_mod, "PASTA_PROJETOS", self.raiz / "projetos"),
             (m6, "Historico", HistoricoFalso),
             (restricoes_youtube, "Historico", HistoricoFalso),
+            (contas, "BANCO", self.raiz / "dados/plataforma.db"),
+            (automacao, "PASTA_AUTOMACAO", self.raiz / "automacao"),
+            (automacao, "PASTA_LOGS", self.raiz / "logs"),
         ):
             p = patch.object(objeto, nome, valor)
             p.start()

@@ -51,6 +51,7 @@ class ClienteLLM:
         self.modelo = modelo
         self.base_url = base_url
         self.chave = chave
+        self.token = env("ANTHROPIC_AUTH_TOKEN") if provedor == "anthropic" else ""
         self.esforco = env("LLM_ESFORCO", "medium")
 
     @property
@@ -68,7 +69,9 @@ class ClienteLLM:
             import anthropic
         except ImportError as exc:
             raise ErroLLM("Pacote 'anthropic' não instalado (rode python instalar.py).") from exc
-        cliente = anthropic.Anthropic(api_key=self.chave, max_retries=3) if self.chave else anthropic.Anthropic(max_retries=3)
+        # Argumentos explícitos impedem que o SDK recupere credenciais globais fora do contexto do job.
+        credencial = {"api_key": self.chave} if self.chave else {"auth_token": self.token or ""}
+        cliente = anthropic.Anthropic(**credencial, base_url=self.base_url or "https://api.anthropic.com", max_retries=3)
         parametros = dict(
             model=self.modelo, max_tokens=max_tokens, system=sistema,
             messages=[{"role": "user", "content": usuario}],
@@ -91,6 +94,8 @@ class ClienteLLM:
             raise ErroLLM(f"Erro da API Anthropic ({exc.status_code}); tente de novo mais tarde.") from exc
         except anthropic.APIConnectionError as exc:
             raise ErroLLM("Sem conexão com a API Anthropic.") from exc
+        finally:
+            cliente.close()
         if mensagem.stop_reason == "refusal":
             raise ErroLLM("O modelo recusou gerar este conteúdo. Reformule o tema.")
         if mensagem.stop_reason == "max_tokens":
@@ -177,7 +182,8 @@ def _cliente_para(provedor: str, exigir_chave: bool = True) -> ClienteLLM | None
         tem_credencial = bool(env("ANTHROPIC_API_KEY") or env("ANTHROPIC_AUTH_TOKEN"))
         if exigir_chave and not tem_credencial:
             return None
-        return ClienteLLM("anthropic", env("ANTHROPIC_MODELO", "claude-opus-5-5"))
+        return ClienteLLM("anthropic", env("ANTHROPIC_MODELO", "claude-opus-5-5"),
+                          env("ANTHROPIC_BASE_URL", "https://api.anthropic.com"), env("ANTHROPIC_API_KEY"))
     if provedor in PROVEDORES_COMPATIVEIS:
         var_chave, var_url, url_padrao, var_modelo, modelo_padrao = PROVEDORES_COMPATIVEIS[provedor]
         chave = env(var_chave) if var_chave else None

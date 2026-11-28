@@ -17,7 +17,7 @@ from ..config import env
 
 IDIOMAS = {"en": "inglês", "es": "espanhol", "fr": "francês", "de": "alemão", "it": "italiano", "ja": "japonês",
            "ko": "coreano", "zh": "chinês", "ru": "russo", "ar": "árabe", "hi": "hindi", "pt": "português"}
-_cache_modelo: dict[str, str | None] = {}
+_cache_modelo: dict[tuple[str, str], str | None] = {}
 
 
 def nome_idioma(codigo: str | None) -> str:
@@ -30,8 +30,11 @@ def precisa_traduzir(idioma: str | None, destino: str = "pt") -> bool:
 
 def _modelo_ollama() -> str | None:
     """Maior modelo de texto instalado no Ollama (ou TRADUCAO_MODELO do .env)."""
-    if "modelo" in _cache_modelo:
-        return _cache_modelo["modelo"]
+    if env("ESTEIRA_CONTEXTO_USUARIO") and not env("OLLAMA_URL"):
+        return None
+    chave = (env("OLLAMA_URL", "http://localhost:11434/v1"), env("TRADUCAO_MODELO"))
+    if chave in _cache_modelo:
+        return _cache_modelo[chave]
     escolhido = env("TRADUCAO_MODELO") or None
     if not escolhido:
         from ..llm import modelos_ollama
@@ -44,7 +47,7 @@ def _modelo_ollama() -> str | None:
 
         candidatos = sorted(instalados, key=tamanho, reverse=True)
         escolhido = candidatos[0] if candidatos and tamanho(candidatos[0]) >= 1.5 else None
-    _cache_modelo["modelo"] = escolhido
+    _cache_modelo[chave] = escolhido
     return escolhido
 
 

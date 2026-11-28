@@ -274,6 +274,25 @@ class Trava:
 
 
 def executar_worker(canal_id: str, quantidade: int | None = None) -> list:
+    from painel import contas
+    from .config import ambiente_execucao
+
+    try:
+        ambiente = contas.ambiente_do_canal(canal_id)
+    except ValueError as exc:
+        _salvar_estado(canal_id, pendencia_contexto=str(exc))
+        raise RuntimeError(str(exc)) from exc
+    pendencia = ("Configure a IA em Conta → Conexões; tradução e sugestões de IA ficam indisponíveis."
+                 if ambiente.get("LLM_PROVEDOR") == "off" else "")
+    _salvar_estado(canal_id, pendencia_contexto=pendencia)
+    with ambiente_execucao(ambiente):
+        try:
+            return _executar_worker(canal_id, quantidade)
+        finally:
+            log.remover_arquivo(PASTA_LOGS / f"worker_{canal_id}.log")
+
+
+def _executar_worker(canal_id: str, quantidade: int | None = None) -> list:
     from . import orquestrador
     from .modulos.m1_roteiro import TemaDuplicado
     from .modulos.m6_publicacao import ErroPublicacao, cancelar_agendamento, publicar, recuperar_canal
@@ -282,6 +301,15 @@ def executar_worker(canal_id: str, quantidade: int | None = None) -> list:
     canal = Canal.carregar(canal_id)
     log.anexar_arquivo(PASTA_LOGS / f"worker_{canal_id}.log")
     log.etapa(f"Worker do canal '{canal.nome}' — {util.agora_iso()}")
+    from .config import env
+
+    if env("ESTEIRA_CONTEXTO_USUARIO"):
+        provedor = env("LLM_PROVEDOR")
+        modelo = env({"anthropic": "ANTHROPIC_MODELO", "openai": "OPENAI_MODELO", "ollama": "OLLAMA_MODELO"}.get(
+            provedor, "LLM_PROVEDOR"), "padrão do provedor")
+        log.info(f"Proprietário {env('ESTEIRA_CONTEXTO_USUARIO')} · IA: {provedor} · modelo: {modelo}")
+        if provedor == "off":
+            log.aviso("Configure a IA em Conta → Conexões; nenhuma conexão global será usada neste trabalho.")
     produzidos = []
     with Trava(canal):
         try:

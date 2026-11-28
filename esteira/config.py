@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -17,6 +19,17 @@ PASTA_AUTOMACAO = RAIZ / "automacao"
 PASTA_PAINEL = RAIZ / "painel"
 
 _env_carregado = False
+_ambiente_execucao: ContextVar[dict[str, str]] = ContextVar("ambiente_execucao", default={})
+
+
+@contextmanager
+def ambiente_execucao(valores: dict[str, str]):
+    """Preferências do trabalho atual, sem modificar o ambiente de outras threads."""
+    token = _ambiente_execucao.set({**_ambiente_execucao.get(), **valores})
+    try:
+        yield
+    finally:
+        _ambiente_execucao.reset(token)
 
 
 def _limpar_valor(valor: str) -> str:
@@ -56,6 +69,9 @@ def carregar_env(forcar: bool = False) -> None:
 
 
 def env(nome: str, padrao: str = "") -> str:
+    contexto = _ambiente_execucao.get()
+    if nome in contexto:
+        return contexto[nome].strip() or padrao
     carregar_env()
     valor = os.environ.get(nome)
     if valor is None or not valor.strip():

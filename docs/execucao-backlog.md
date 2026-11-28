@@ -14,7 +14,7 @@ Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commi
 | B06 | Recursos encerrados, propagação de falhas do instalador verificada | Instalação limpa, segunda plataforma e atualização/reversão ensaiada |
 | B07 | Rascunho de textos por usuário, prévia/erro atualizados, campos acessíveis e recuperação | Rascunhos completos dos formulários de vídeo, momentos e legenda; revisão completa por teclado |
 | B08 | Pendências de tradução/legenda persistidas e aprovação bloqueada quando necessário | Checklist humano completo e piloto autorizado/bilíngue |
-| B09 | Inspeção do caminho do worker e conexões | Implementação e provas de contexto do proprietário; não se declara isolamento do worker resolvido |
+| B09 | Worker resolve dono ativo, isola conexões por execução e separa cache de tradução | Unificar sugestões do painel e ampliar evidências de falha/configuração |
 | B10 | Nenhuma implementação | Instrumentação de custo, relatório de espaço e restauração isolada |
 
 Prioridade mantida nas garantias de publicação: a revisão independente trouxe casos reproduzíveis adicionais, corrigidos antes de ampliar B09/B10. O backlog completo permanece em execução; as notas abaixo registram cada incremento e seus testes no momento da entrega.
@@ -22,6 +22,14 @@ Prioridade mantida nas garantias de publicação: a revisão independente trouxe
 Verificação final: 91 testes `unittest` juntos; suíte original de cortes 28/28; plataforma 17/17; dois roteiros DOM em Chromium, incluindo larguras de 360 e 1280 px. JavaScript passou na verificação de sintaxe. Sem publicação ou chamada paga. Não houve validação audiovisual real.
 
 Ambiente observado: Windows, Python 3.13.7, yt-dlp 2026.11.23, OpenCV headless 4.14.0.94, FastAPI 0.165.0, google-api-python-client 2.202.0, Playwright 1.65.2, Faster-Whisper 1.2.1 e cryptography 50.0.2. É evidência deste ambiente, não um novo conjunto fixado de dependências.
+
+## Continuação — B09: contexto do proprietário no worker
+
+Retomada a partir de `283d677`, com árvore limpa (não havia alterações para um commit inicial adicional). O diagnóstico rápido passou sem falhas obrigatórias. Mantida a execução na árvore solicitada e a ordem das pendências já registradas; nenhuma entrega anterior foi refeita.
+
+O worker resolve o proprietário ativo a cada execução e aplica as mesmas variáveis permitidas do painel em contexto local à execução, sem alterar `os.environ` de outras threads. Conexões ausentes não recebem chaves, modelos ou endpoints globais. Canal sem dono/inativo produz erro e pendência persistente; conta sem IA conserva o caminho sem IA e informa onde configurar. Instalações sem contas mantêm o modo CLI global. O cache de modelo Ollama distingue endereço e modelo, e só acessa Ollama no contexto de usuário quando cadastrado. O cliente Anthropic recebe credencial explícita e é fechado após uso; não depende da descoberta global do SDK. O log do worker também é liberado em erro/retorno antecipado.
+
+Verificação: seis regressões falharam antes da implementação; nove testes de contexto passaram depois, incluindo dois donos, nova execução, endpoint sem chave, SDK com token global fictício, threads simultâneas, conta inativa e limpeza após erro. A suíte conjunta passou com 100 testes. Apenas banco temporário e fornecedores substituídos; sem chamada paga ou alteração de conta real. Sugestões do copiloto ainda precisam usar a mesma regra de isolamento.
 
 ## B01 — Identidade da fonte
 
