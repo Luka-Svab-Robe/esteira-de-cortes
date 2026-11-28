@@ -32,7 +32,7 @@ class RetomadaEdicao(unittest.TestCase):
             "titulo":f"Titulo {n}","descricao":"Descricao","tags":[]} for n in range(1,4)]
         self.p.salvar("analise/cortes.json", self.cortes)
         self.calls = []
-        self.fail = 3
+        self.falhar_indice = 3
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -40,7 +40,7 @@ class RetomadaEdicao(unittest.TestCase):
     def render(self, projeto, canal, corte, *args):
         n = corte["indice"]
         self.calls.append(n)
-        if n == self.fail:
+        if n == self.falhar_indice:
             raise RuntimeError("falha sintetica no terceiro corte")
         arquivo = projeto.p("shorts", f"corte_{n}.mp4")
         arquivo.parent.mkdir(exist_ok=True)
@@ -57,7 +57,7 @@ class RetomadaEdicao(unittest.TestCase):
             self.executar()
         self.assertEqual(len(self.p.ler("shorts/shorts.json", [])), 2)
         antes = self.p.p("shorts", "corte_1.mp4").read_bytes()
-        self.fail = None
+        self.falhar_indice = None
         self.calls.clear()
         self.executar()
         self.assertEqual(self.calls, [3])
@@ -79,6 +79,22 @@ class RetomadaEdicao(unittest.TestCase):
             with self.assertRaises(ValueError):
                 edicao.concluir_video(novo, antigo, 30)
         self.assertEqual(antigo.read_bytes(), b"video anterior")
+
+    def test_falha_em_nova_edicao_preserva_manifesto_dos_outros_shorts(self):
+        self.falhar_indice = None
+        self.executar()
+        antes = self.p.p("shorts", "corte_2.mp4").read_bytes()
+        cortes = self.p.ler("analise/cortes.json")
+        cortes[1]["gancho"] = "Gancho solicitado depois da primeira edição"
+        self.p.salvar("analise/cortes.json", cortes)
+        self.falhar_indice = 2
+        with self.assertRaisesRegex(RuntimeError, "terceiro"):
+            self.executar()
+        manifesto = {s["indice"]: s for s in self.p.ler("shorts/shorts.json")}
+        self.assertEqual(set(manifesto), {1, 2, 3})
+        self.assertTrue(manifesto[2]["versao_anterior"])
+        self.assertEqual(self.p.p("shorts", "corte_2.mp4").read_bytes(), antes)
+        self.assertFalse(manifesto[1]["versao_anterior"])
 
     def test_projeto_parcialmente_enviado_nao_pode_ser_refeito(self):
         self.p.atualizar_status(estado="erro_publicacao", youtube={"shorts":[{"indice":1,"id":"id-sintetico"}]})

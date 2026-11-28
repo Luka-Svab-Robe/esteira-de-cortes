@@ -61,7 +61,10 @@ class VersoesPublicacao(AmbientePublicacao):
         self.assertEqual(p.ler("metadados.json"), antes)
 
     def test_retomada_do_painel_nao_concede_nova_aprovacao(self):
-        from painel import servidor
+        from painel import contas
+
+        with patch.object(contas, "iniciar"):
+            from painel import servidor
 
         p = self.projeto()
         with patch.object(orq, "aprovar", side_effect=AssertionError("retomada não é aprovação")), \
@@ -74,6 +77,12 @@ class VersoesPublicacao(AmbientePublicacao):
         p = self.projeto()
         p.p("shorts", "corte_1.mp4").unlink()
         with self.assertRaisesRegex(m6.ErroPublicacao, "arquivo|vídeo"):
+            self.aprovar(p)
+
+    def test_nao_aprova_video_preservado_de_edicao_anterior(self):
+        p = self.projeto()
+        p.salvar("shorts/shorts.json", [{"indice": 1, "versao_anterior": True}])
+        with self.assertRaisesRegex(m6.ErroPublicacao, "anterior|edição"):
             self.aprovar(p)
 
     def test_simulacao_com_cancelamento_nao_chama_youtube(self):

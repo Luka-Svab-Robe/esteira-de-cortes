@@ -36,6 +36,12 @@ Verificação: oito testes novos de versão passaram, além dos oito de seguran�
 
 ## Próximos incrementos
 
+## B05 — Preservação do manifesto durante nova edição
+
+O estado inicial já incluía cache de transcrição, manifesto de edição e troca do MP4 após validação. Corrigida uma lacuna adicional: ao reprocessar lote existente, salvar o primeiro resultado não remove mais os demais Shorts do manifesto. Os vídeos aguardando substituição recebem `versao_anterior`; uma falha conserva o arquivo reproduzível e essa identificação no painel. A aprovação recusa uma prévia antiga enquanto a edição pedida não terminar.
+
+Verificação: quatro testes de retomada passam, incluindo falha na segunda edição de um lote completo. Os testes conferem preservação dos bytes e da lista de três Shorts. O teste de versão antiga falhou antes da guarda. Ainda falta medir capacidade com material autorizado e validar audiovisual real curto; não há percentual de ganho alegado.
+
 ## B04 — Intenção de envio e resultado incerto
 
 Antes de enviar, grava-se intenção com identificador de tentativa, versão, índice e data. O ID retornado é salvo nesse registro antes do `status.json`. Se o status não for salvo, a retomada reutiliza o ID e a data original. Se a queda ocorrer antes de salvar o ID, `publicacao_incerta` impede reenvio cego e cancelamento falsamente concluído. Cancelamento incorpora IDs duráveis ainda ausentes do status e conserva as intenções no histórico.

@@ -668,6 +668,9 @@ def _reeditar_corte(projeto: Projeto, indice: int, gancho: str | None = None, in
     fonte = fontes.Fonte(**status["fonte"])
     live = status.get("live", {})
     projeto.progresso(10, f"Refazendo o Short {indice}")
+    anteriores = projeto.ler("shorts/shorts.json", []) or []
+    projeto.salvar("shorts/shorts.json", [
+        {**r, "versao_anterior": True} if int(r["indice"]) == int(indice) else r for r in anteriores])
     try:
         with Navegador() as nav:
             r = edicao.renderizar(projeto, canal, corte, _video_fonte(projeto), fonte.texto_credito,
@@ -746,6 +749,13 @@ def _editar(projeto: Projeto, canal: Canal) -> list[dict]:
     live = status.get("live", {})
     video = _video_fonte(projeto)
     cache = projeto.ler("cortes/cache_edicao.json", {}) or {}
+    preservados = {int(r["indice"]): r for r in (projeto.ler("shorts/shorts.json", []) or [])}
+    for corte in cortes:
+        n = int(corte["indice"])
+        if n in preservados:
+            preservados[n] = {**preservados[n], "versao_anterior":
+                              cache.get(str(n), {}).get("chave") != _chave_edicao(projeto, canal, corte, video)}
+    projeto.salvar("shorts/shorts.json", list(preservados.values()))
     resultados = []
     with Navegador() as nav:
         for k, corte in enumerate(cortes):
@@ -763,8 +773,10 @@ def _editar(projeto: Projeto, canal: Canal) -> list[dict]:
                 cache[n] = {"chave": _chave_edicao(projeto, canal, corte, video),
                             "saida": _assinatura_arquivo(arquivo), "resultado": resultado}
                 projeto.salvar("cortes/cache_edicao.json", cache)
+            resultado = {**resultado, "versao_anterior": False}
             resultados.append(resultado)
-            projeto.salvar("shorts/shorts.json", resultados)
+            preservados[int(corte["indice"])] = resultado
+            projeto.salvar("shorts/shorts.json", sorted(preservados.values(), key=lambda r: int(r["indice"])))
     projeto.progresso(95, "Escrevendo títulos e descrições")
     projeto.salvar("shorts/shorts.json", resultados)
     _fixar_textos(projeto, cortes, resultados)

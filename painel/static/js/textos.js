@@ -70,6 +70,7 @@ function cardShort(p, s, editavel, aoMudar) {
   if (yt.url) meta.append(el("a", { href: yt.url, target: "_blank", rel: "noopener", text: "Ver no YouTube" }));
   legenda.append(meta);
   if (s.erro_refazer) legenda.append(el("div", { class: "aviso erro", text: `Não deu para refazer: ${s.erro_refazer}` }));
+  if (s.versao_anterior) legenda.append(el("div", { class: "aviso", role: "status", text: "Você está vendo a versão anterior. A edição solicitada ainda não foi concluída." }));
   fig.append(legenda);
   if (editavel) fig.append(editorVideo(p, s, fig, aoMudar));
   return fig;

@@ -24,7 +24,11 @@ def descrever(projeto, canal, meta=None) -> dict:
 
 def sincronizar(projeto, canal, *, aprovar=False) -> dict:
     if aprovar:
+        resultados = {int(r["indice"]): r for r in (projeto.ler("shorts/shorts.json", []) or [])}
         for s in (projeto.ler("metadados.json", {}) or {}).get("shorts", []):
+            if s.get("selecionado") and (projeto.status.get("edicao_desatualizada") or
+                                          resultados.get(int(s["indice"]), {}).get("versao_anterior")):
+                raise ErroPublicacao(f"Short {s['indice']}: a edição solicitada não terminou; a prévia ainda é da versão anterior.")
             arquivo = projeto.p("shorts", f"corte_{int(s['indice'])}.mp4")
             if s.get("selecionado") and (not arquivo.is_file() or arquivo.stat().st_size == 0):
                 raise ErroPublicacao(f"O arquivo do Short {s['indice']} está ausente ou vazio. Refaça o vídeo antes de aprovar.")
