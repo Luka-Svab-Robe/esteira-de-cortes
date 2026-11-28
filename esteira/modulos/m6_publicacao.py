@@ -15,7 +15,7 @@ from ..cortes import hashtags as hashtags_cortes
 from ..config import caminho_env
 from ..historico import Historico
 from ..projeto import Projeto
-from ..trava_publicacao import ErroPublicacao, exclusiva_por_canal
+from ..trava_publicacao import CanalOcupado, ErroPublicacao, exclusiva_por_canal, trava_publicacao
 
 ESCOPOS = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.force-ssl"]
 DIAS = {"seg": 0, "ter": 1, "qua": 2, "qui": 3, "sex": 4, "sab": 5, "sáb": 5, "dom": 6}
@@ -299,8 +299,34 @@ def planejar(projeto: Projeto, canal: Canal, youtube=None) -> dict:
     return {"video": video, "shorts": list(zip(shorts_sel, horarios_shorts)), "ocupados": ocupados}
 
 
-@exclusiva_por_canal
 def cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
+    """Persiste o pedido antes de tentar a trava, inclusive durante upload em curso."""
+    if not projeto.ler("cancelamento.json"):
+        if not projeto.tem_envios_youtube() and projeto.estado != "publicando":
+            raise ErroPublicacao("Este projeto não tem vídeos agendados no YouTube.")
+        projeto.salvar("cancelamento.json", {"pedido_em": util.agora_iso()})
+    try:
+        with trava_publicacao(canal):
+            return _concluir_cancelamento(projeto, canal)
+    except CanalOcupado:
+        return {"pendente": True, "mensagem": "Pedido registrado. Aguardando o envio em curso para retirar todos os IDs da agenda."}
+
+
+def _concluir_cancelamento(projeto: Projeto, canal: Canal) -> dict:
+    try:
+        return _cancelar_agendamento(projeto, canal)
+    except Exception as exc:
+        projeto.definir_estado("cancelamento_pendente", f"Não foi possível concluir o cancelamento: {exc}")
+        raise ErroPublicacao(f"Cancelamento pendente: {exc}") from exc
+
+
+def _cancelar_se_pedido(projeto: Projeto, canal: Canal) -> dict | None:
+    if projeto.ler("cancelamento.json"):
+        return _concluir_cancelamento(projeto, canal)
+    return None
+
+
+def _cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
     """Tira do agendamento os vídeos/Shorts já enviados de um projeto: ficam PRIVADOS no canal (nada é apagado).
 
     O projeto volta para "pendente_revisao" sem IDs do YouTube, então uma nova aprovação envia de novo
@@ -309,10 +335,11 @@ def cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
     status_yt = projeto.status.get("youtube", {}) or {}
     ids = ([status_yt["video"]["id"]] if status_yt.get("video", {}).get("id") else []) + \
           [s["id"] for s in status_yt.get("shorts", []) if s.get("id")]
-    if not ids:
-        raise ErroPublicacao("Este projeto não tem vídeos agendados no YouTube.")
-    youtube = servico(canal)
-    atuais = {i["id"]: i["status"] for i in youtube.videos().list(part="status", id=",".join(ids)).execute().get("items", [])}
+    youtube = servico(canal) if ids else None
+    atuais = {}
+    for lote in util.lotes(list(dict.fromkeys(ids)), 50):
+        atuais.update({i["id"]: i["status"] for i in
+                       youtube.videos().list(part="status", id=",".join(lote)).execute().get("items", [])})
     resultado = {"privados": [], "nao_encontrados": []}
     for vid in ids:
         if vid not in atuais:
@@ -327,15 +354,20 @@ def cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
     historico = Historico(canal.caminho_db)
     historico.cancelar_agendamentos(projeto.id)
     historico.atualizar(projeto.id, estado="pendente_revisao")
-    projeto.atualizar_status(youtube={}, youtube_cancelado={**status_yt, "cancelado_em": util.agora_iso(), **resultado})
+    registro = {**status_yt, "cancelado_em": util.agora_iso(), **resultado}
+    projeto.atualizar_status(youtube={}, youtube_cancelado=registro,
+                            youtube_cancelamentos=[*projeto.status.get("youtube_cancelamentos", []), registro])
     projeto.definir_estado("pendente_revisao", f"agendamento cancelado; {len(resultado['privados'])} envio(s) "
                                                "ficaram privados no YouTube")
+    projeto.p("cancelamento.json").unlink(missing_ok=True)
     return resultado
 
 
 @exclusiva_por_canal
 def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool = False) -> dict:
     log.etapa(f"Módulo 6 — Publicação no YouTube ({'simulação' if simular else 'envio real'})")
+    if not simular and (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
+        return cancelado
     if not simular and not forcar and projeto.estado not in ("aprovado", "erro_publicacao", "publicando"):
         raise ErroPublicacao(f"O projeto está '{projeto.estado}'. Só projetos aprovados no painel são publicados.")
     if projeto.status.get("tipo") == "cortes":
@@ -374,6 +406,8 @@ def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool
                                   "url": f"https://youtu.be/{video_id}"}
             projeto.atualizar_status(youtube=status_yt)
             historico.registrar_agendamento(projeto.id, "video", video_id, meta["titulo"], _iso_utc(publicar_video))
+            if (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
+                return cancelado
             escolhida = int(meta.get("thumbnail_escolhida", 1))
             capa = projeto.p("thumbnails", f"thumb_{escolhida}.jpg")
             if capa.exists():
@@ -392,6 +426,8 @@ def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool
                                      plano["ocupados"] + [publicar_video], publicar_video, len(plano["shorts"]),
                                      int(cfg.get("intervalo_min_minutos", 60))) if plano["shorts"] else []
         for (short, _), quando in zip(plano["shorts"], horarios):
+            if (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
+                return cancelado
             if short["indice"] in enviados:
                 continue
             arquivo = projeto.p("shorts", f"short_{short['indice']}.mp4")
@@ -405,13 +441,15 @@ def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool
                                         "url": f"https://youtube.com/shorts/{sid}"})
             projeto.atualizar_status(youtube=status_yt)
             historico.registrar_agendamento(projeto.id, "short", sid, short.get("titulo", ""), _iso_utc(quando))
+            if (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
+                return cancelado
     except ErroPublicacao as exc:
         projeto.atualizar_status(youtube=status_yt)
-        projeto.definir_estado("erro_publicacao", str(exc))
+        projeto.definir_estado("cancelamento_pendente" if projeto.ler("cancelamento.json") else "erro_publicacao", str(exc))
         raise
     except Exception as exc:
         projeto.atualizar_status(youtube=status_yt)
-        projeto.definir_estado("erro_publicacao", str(exc))
+        projeto.definir_estado("cancelamento_pendente" if projeto.ler("cancelamento.json") else "erro_publicacao", str(exc))
         raise ErroPublicacao(f"Falha inesperada na publicação: {exc}") from exc
     for aviso in avisos:
         projeto.alertar("publicacao", aviso)
@@ -494,6 +532,8 @@ def _sem_shorts_repetidos(projeto: Projeto, meta: dict, selecionados: list[dict]
 @exclusiva_por_canal
 def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> dict:
     """Canal de cortes: publica só os Shorts selecionados no painel, cada um com seus próprios textos."""
+    if not simular and (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
+        return cancelado
     cfg = canal.publicacao
     meta = projeto.ler("metadados.json", {}) or {}
     selecionados = [s for s in meta.get("shorts", []) if s.get("selecionado")]
@@ -521,6 +561,8 @@ def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> di
     fuso = ZoneInfo(cfg["fuso_horario"])
     if simular:
         for short, quando in zip(selecionados, horarios):
+            if (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
+                return cancelado
             log.ok(f"Short {short['indice']} seria publicado em {quando.astimezone(fuso):%d/%m/%Y %H:%M}: {short['titulo']}")
         return {"simulado": True, "shorts": [{"indice": s["indice"], "publicar_em": q.isoformat()}
                                              for s, q in zip(selecionados, horarios)]}
@@ -543,9 +585,11 @@ def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> di
                                         "url": f"https://youtube.com/shorts/{sid}"})
             projeto.atualizar_status(youtube=status_yt)
             historico.registrar_agendamento(projeto.id, "short", sid, short["titulo"], _iso_utc(quando))
+            if (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
+                return cancelado
     except Exception as exc:
         projeto.atualizar_status(youtube=status_yt)
-        projeto.definir_estado("erro_publicacao", str(exc))
+        projeto.definir_estado("cancelamento_pendente" if projeto.ler("cancelamento.json") else "erro_publicacao", str(exc))
         raise exc if isinstance(exc, ErroPublicacao) else ErroPublicacao(f"Falha na publicação: {exc}") from exc
     historico.atualizar(projeto.id, estado="agendado")
     projeto.marcar_etapa("publicacao", True, shorts=len(status_yt["shorts"]))

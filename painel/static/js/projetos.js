@@ -37,7 +37,7 @@ export function situacao(p) {
 function etapaAberta(p, sit) {
   if (estado.abertos.has(p.id)) return estado.abertos.get(p.id);
   if (p.estado === "pendente_revisao" || p.estado === "reprovado") return "textos";
-  if (p.estado === "agendado" || p.estado === "erro_publicacao") return "publicar";
+  if (p.estado === "agendado" || p.estado === "erro_publicacao" || p.estado === "cancelamento_pendente" || p.cancelamento) return "publicar";
   return sit.atual;
 }
 
@@ -270,15 +270,19 @@ function painelPublicar(p, aoMudar) {
   // o canal dono desta live (não o escolhido no topo): os horários e o YouTube são dele
   const c = (estado.dados ? estado.dados.canais : []).find((x) => x.id === p.canal) || canal() || {};
   const semYoutube = !(c.youtube && c.youtube.conectado);
-  if (p.estado === "agendado") {
-    caixa.append(el("p", { text: "✓ Os Shorts estão na agenda do YouTube." }),
+  if (p.estado === "agendado" || p.estado === "cancelamento_pendente" || p.cancelamento) {
+    if (p.cancelamento || p.estado === "cancelamento_pendente") {
+      caixa.append(el("p", { class: "aviso", role: "status", text: "Cancelamento solicitado. Ainda falta confirmar que todos os envios ficaram privados no YouTube." }));
+      if (p.detalhe) caixa.append(el("p", { class: "pequeno", text: p.detalhe }));
+    }
+    caixa.append(el("p", { text: p.cancelamento ? "Envios conhecidos aguardando confirmação do cancelamento:" : "✓ Os Shorts estão na agenda do YouTube." }),
       el("ul", { class: "lista agenda" }, p.shorts.filter((s) => s.youtube && s.youtube.publicar_em).map((s) =>
         el("li", {}, el("span", { class: "data", text: new Date(s.youtube.publicar_em).toLocaleString("pt-BR") }),
           el("span", { class: "titulo" }, s.youtube.url ? el("a", { href: s.youtube.url, target: "_blank", rel: "noopener", text: s.titulo }) : s.titulo)))));
-    const cancelar = el("button", { class: "botao perigo", type: "button", text: "Tirar da agenda" });
+    const cancelar = el("button", { class: "botao perigo", type: "button", text: p.cancelamento ? "Concluir cancelamento" : "Tirar da agenda" });
     cancelar.addEventListener("click", async () => {
       if (!(await confirmar("Tirar estes Shorts da agenda?", { ok: "Tirar da agenda", perigo: true, detalhe: "Eles ficam privados no YouTube (nada é apagado)." }))) return;
-      try { const r = await postar(`${projetoUrl(p)}/cancelar`); avisar(`${(r.privados || []).length} Short(s) tirados da agenda.`, "ok"); aoMudar(); }
+      try { const r = await postar(`${projetoUrl(p)}/cancelar`); avisar(r.pendente ? r.mensagem : `${(r.privados || []).length} Short(s) tirados da agenda.`, r.pendente ? "aviso" : "ok"); aoMudar(); }
       catch (e) { avisar(e.message, "erro"); }
     });
     caixa.append(el("div", { class: "acoes" }, cancelar));

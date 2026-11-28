@@ -322,6 +322,7 @@ def _resumo_cortes(p: Projeto) -> dict:
             "progresso": progresso.do_projeto(p, rodando[-1]["log"] if rodando else None),
             "trabalhando": bool(rodando), "opcoes": st.get("opcoes") or {},
             "edicao_desatualizada": bool(st.get("edicao_desatualizada")),
+            "cancelamento": p.ler("cancelamento.json"),
             "alertas": [a.get("mensagem", "") for a in st.get("alertas", [])], "shorts": shorts,
             "publicando": p.id in _trabalhos and _trabalhos[p.id].is_alive()}
 

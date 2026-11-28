@@ -181,16 +181,39 @@ class SegurancaPublicacao(unittest.TestCase):
         self.assertEqual(outro.estado, "aprovado")
         self.assertEqual(len(self.youtube.envios), 1)
 
-    def test_cancelar_durante_envio_preserva_estado_e_ids(self):
-        projeto = self.projeto(shorts=2)
+    def test_cancelar_durante_segundo_envio_privatiza_todos_e_nao_inicia_terceiro(self):
+        projeto = self.projeto(shorts=3)
         projeto.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "ja-enviado",
                                                      "publicar_em": "2099-01-01T12:00:00+00:00"}]})
-        self.iniciar_upload(projeto)
-        antes = projeto.status
-        with self.assertRaisesRegex(m6.ErroPublicacao, "ocupad|andamento"):
-            m6.cancelar_agendamento(projeto, self.canal)
-        self.assertEqual(projeto.status, antes)
+        thread = self.iniciar_upload(projeto)
+        resultado = m6.cancelar_agendamento(projeto, self.canal)
+        self.assertTrue(resultado["pendente"])
+        self.assertTrue(projeto.ler("cancelamento.json"))
         self.assertEqual(self.youtube.alteracoes, [])
+        self.youtube.liberar.set()
+        thread.join(10)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(len(self.youtube.envios), 1)
+        self.assertEqual({a["id"] for a in self.youtube.alteracoes}, {"ja-enviado", "falso-1"})
+        self.assertTrue(all(a["status"]["privacyStatus"] == "private" and "publishAt" not in a["status"]
+                            for a in self.youtube.alteracoes))
+        self.assertEqual(projeto.estado, "pendente_revisao")
+        self.assertFalse(projeto.status["youtube"])
+        self.assertFalse(projeto.ler("cancelamento.json"))
+
+    def test_falha_ao_privatizar_preserva_pedido_e_retomada_nao_envia(self):
+        projeto = self.projeto()
+        projeto.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "antigo"}]})
+        with patch.object(self.youtube, "update", side_effect=RuntimeError("falha simulada")):
+            with self.assertRaisesRegex(m6.ErroPublicacao, "falha simulada"):
+                m6.cancelar_agendamento(projeto, self.canal)
+        self.assertEqual(projeto.estado, "cancelamento_pendente")
+        self.assertTrue(projeto.ler("cancelamento.json"))
+        reiniciado = Projeto(projeto.pasta)
+        m6.publicar(reiniciado, self.canal)
+        self.assertEqual(self.youtube.envios, [])
+        self.assertEqual(reiniciado.estado, "pendente_revisao")
+        self.assertEqual([a["id"] for a in self.youtube.alteracoes], ["antigo"])
 
     def test_reagendar_durante_envio_recusa_antes_de_alterar_agenda(self):
         projeto = self.projeto(shorts=2)
@@ -202,6 +225,18 @@ class SegurancaPublicacao(unittest.TestCase):
             m6.reagendar_cortes(self.canal, self.youtube)
         self.assertEqual(projeto.status, antes)
         self.assertEqual(self.youtube.alteracoes, [])
+
+    def test_worker_retoma_cancelamento_apos_reinicio(self):
+        projeto = self.projeto(estado="cancelamento_pendente")
+        projeto.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "antigo"}]})
+        projeto.salvar("cancelamento.json", {"pedido_em": "2026-11-28T06:00:00-03:00"})
+        with patch.object(Canal, "carregar", return_value=self.canal), \
+             patch.object(automacao.log, "anexar_arquivo"), \
+             patch("esteira.cortes.orquestrador.monitorar", return_value=None):
+            automacao.executar_worker("teste")
+        self.assertEqual(projeto.estado, "pendente_revisao")
+        self.assertEqual(self.youtube.envios, [])
+        self.assertEqual([a["id"] for a in self.youtube.alteracoes], ["antigo"])
 
     def test_restricoes_conferidas_mesmo_com_limite_de_revisoes(self):
         agendado = self.projeto("agendado", "agendado")

@@ -276,7 +276,7 @@ class Trava:
 def executar_worker(canal_id: str, quantidade: int | None = None) -> list:
     from . import orquestrador
     from .modulos.m1_roteiro import TemaDuplicado
-    from .modulos.m6_publicacao import ErroPublicacao, publicar
+    from .modulos.m6_publicacao import ErroPublicacao, cancelar_agendamento, publicar
     from .projeto import Projeto
 
     canal = Canal.carregar(canal_id)
@@ -284,6 +284,12 @@ def executar_worker(canal_id: str, quantidade: int | None = None) -> list:
     log.etapa(f"Worker do canal '{canal.nome}' — {util.agora_iso()}")
     produzidos = []
     with Trava(canal):
+        for projeto in Projeto.listar(canal_id):
+            if projeto.ler("cancelamento.json"):
+                try:
+                    cancelar_agendamento(projeto, canal)
+                except ErroPublicacao as exc:
+                    log.aviso(f"Cancelamento de {projeto.id} ainda pendente: {exc}")
         for projeto in Projeto.listar(canal_id, ("aprovado", "erro_publicacao")):
             log.info(f"Tentando publicar novamente: {projeto.id}")
             try:

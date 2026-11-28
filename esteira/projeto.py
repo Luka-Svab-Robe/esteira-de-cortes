@@ -18,6 +18,7 @@ ESTADOS = {
     "agendado": "Agendado no YouTube",
     "erro": "Erro na produção",
     "erro_publicacao": "Erro ao publicar",
+    "cancelamento_pendente": "Cancelamento pendente no YouTube",
     "descartado": "Descartado",
 }
 

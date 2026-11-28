@@ -18,6 +18,10 @@ class ErroPublicacao(RuntimeError):
     pass
 
 
+class CanalOcupado(ErroPublicacao):
+    pass
+
+
 _registro = {}
 _registro_lock = threading.Lock()
 _locais = threading.local()
@@ -57,7 +61,7 @@ def trava_publicacao(canal):
     with _registro_lock:
         trava = _registro.setdefault(chave, threading.RLock())
     if not trava.acquire(blocking=False):
-        raise ErroPublicacao(_OCUPADO)
+        raise CanalOcupado(_OCUPADO)
     try:
         ativas = getattr(_locais, "ativas", None)
         if ativas is None:
@@ -78,7 +82,7 @@ def trava_publicacao(canal):
                 _travar_arquivo(arquivo)
             except OSError as exc:
                 if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
-                    raise ErroPublicacao(_OCUPADO) from exc
+                    raise CanalOcupado(_OCUPADO) from exc
                 raise ErroPublicacao("Não consegui obter a trava de publicação deste canal.") from exc
             ativas.add(chave)
             try:

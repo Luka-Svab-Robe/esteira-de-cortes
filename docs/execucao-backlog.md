@@ -18,6 +18,14 @@ Concentrado o deslocamento no combinador de sinais: registros malformados não d
 
 Verificação: `teste_fontes_janelas.py`, 23 testes passaram; o teste novo de trecho deslocado falhou antes da implementação. Sem mídia, rede ou fornecedor.
 
+## B03 — Cancelamento persistente (primeiro incremento)
+
+O pedido é gravado separadamente antes de obter a trava do canal. Durante upload, a resposta informa pendência. O publicador salva o ID recebido, confere o pedido antes de qualquer novo envio e torna privados todos os IDs conhecidos. Falha remota mantém o pedido e o estado `cancelamento_pendente`; a próxima execução do worker tenta concluir antes de publicar. O painel expõe a pendência e permite repetir. O histórico de cancelamentos é preservado.
+
+Verificação: oito testes de segurança passaram. O caso concorrente suspende o segundo envio, registra o pedido e libera a resposta: ambos os IDs ficam privados e o terceiro não começa. Testes adicionais cobrem falha remota e reinício do worker. Todos usam fornecedor falso e arquivos temporários.
+
+Limitação: queda entre aceite remoto e gravação do ID ainda exige o contrato de intenção/resultado desconhecido de B04. Não se declara reconciliação automática desse caso. O registro de versão aprovada por Short é o próximo incremento de B03.
+
 ## Próximos incrementos
 
 Infraestrutura dos testes de B04/B06: corrigida uma trava no próprio teste de queda de processo no Windows. Após `terminate()`, não se pode sinalizar o `Event` cujo semáforo o processo morto pode ter adquirido. As duas execuções presas foram encerradas; a suíte de segurança passou seus seis testes em nova execução, inclusive recuperação da trava abandonada.

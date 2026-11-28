@@ -313,8 +313,11 @@ def cmd_cancelar_agendamento(args) -> int:
 
     projeto = _projeto(args.projeto)
     resultado = m6_publicacao.cancelar_agendamento(projeto, Canal.carregar(projeto.canal_id))
-    log.ok(f"{len(resultado['privados'])} envio(s) tirados da agenda (ficaram privados no YouTube)"
-           + (f"; {len(resultado['nao_encontrados'])} não encontrados (já apagados?)" if resultado["nao_encontrados"] else ""))
+    if resultado.get("pendente"):
+        log.aviso(resultado["mensagem"])
+    else:
+        log.ok(f"{len(resultado['privados'])} envio(s) tirados da agenda (ficaram privados no YouTube)"
+               + (f"; {len(resultado['nao_encontrados'])} não encontrados (já apagados?)" if resultado["nao_encontrados"] else ""))
     print(f"PROJETO={projeto.id}\nESTADO={projeto.estado}")
     return 0
 
