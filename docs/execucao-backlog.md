@@ -15,7 +15,7 @@ Referência: [backlog](backlog-melhorias.md). Estado inicial preservado no commi
 | B07 | Rascunho de textos por usuário, prévia/erro atualizados, campos acessíveis e recuperação | Rascunhos completos dos formulários de vídeo, momentos e legenda; revisão completa por teclado |
 | B08 | Pendências de tradução/legenda persistidas e aprovação bloqueada quando necessário | Checklist humano completo e piloto autorizado/bilíngue |
 | B09 | Worker e copiloto usam conexões isoladas; dono ativo e cache de tradução conferidos | Exibir pendência de configuração na interface; testes com provedores reais não realizados |
-| B10 | Nenhuma implementação | Instrumentação de custo, relatório de espaço e restauração isolada |
+| B10 | Inventário de espaço e prévia conservadora de retenção pela CLI | Instrumentação de custo, limpeza efetiva e restauração isolada |
 
 Prioridade mantida nas garantias de publicação: a revisão independente trouxe casos reproduzíveis adicionais, corrigidos antes de ampliar B09/B10. O backlog completo permanece em execução; as notas abaixo registram cada incremento e seus testes no momento da entrega.
 
@@ -36,6 +36,14 @@ Verificação: seis regressões falharam antes da implementação; nove testes d
 O copiloto também usa o contexto completo da conta. Sem conexão cadastrada, as sugestões por regras continuam disponíveis e a fala não segue para uma IA global. A descoberta do modelo Ollama consulta o endereço daquela conta. Assim, o modo manual e o agendado compartilham a escolha de provedor/modelo/credencial, sem fallback silencioso entre pessoas.
 
 Verificação: duas regressões falharam antes (envio da fala a fornecedor global e descoberta no endereço errado). Após a correção, os 102 testes conjuntos passaram. A pendência do worker fica em `automacao/estado.json`; sua apresentação no painel ainda será ampliada.
+
+## Continuação — B10: inventário e prévia de retenção
+
+Adicionado `python esteira.py espaco [--canal C] [--dias 30] [--json]`. O relatório separa fontes, saídas, intermediários e registros, informa tamanhos lógicos e evita somar hardlinks como arquivos físicos distintos. Só aponta intermediários antigos de projetos agendados/descartados como candidatos para conferência. Trabalho/revisão, marca de worker, edição pendente, cancelamento, envio incerto e controle inválido preservam os intermediários. Fontes, saídas e registros nunca viram candidatos nesta etapa.
+
+Não existe comando de exclusão nesta entrega. A lista é uma prévia que exige nova conferência de uso antes de qualquer limpeza futura; não promete quantidade de espaço recuperável. Credenciais, `.env`, links simbólicos e junções não são percorridos. Não são exportados conteúdo de fala, títulos, IDs remotos ou autorizações.
+
+Verificação: oito testes sintéticos passam, incluindo soma, idade, estado corrompido, trava, hardlink, comando JSON e comparação de hashes/datas antes e depois. A suíte conjunta passou com 110 testes; a ajuda do comando também foi executada pela entrada pública. Ainda faltam instrumentação/custo, política efetiva de limpeza e ensaio isolado de backup/restauração.
 
 ## B01 — Identidade da fonte
 

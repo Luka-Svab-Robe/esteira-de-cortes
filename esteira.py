@@ -233,6 +233,29 @@ def cmd_status(args) -> int:
     return 0
 
 
+def cmd_espaco(args) -> int:
+    from esteira.config import PASTA_PROJETOS
+    from esteira.espaco import inventariar
+
+    dados = inventariar(PASTA_PROJETOS, args.canal, args.dias)
+    if args.json:
+        print(json.dumps(dados, ensure_ascii=False, indent=2))
+        return 0
+    print("Espaço dos projetos — somente consulta; nada será apagado.")
+    for p in dados["projetos"]:
+        print(f"  {p['projeto']}: {p['total_bytes'] / 1024**2:.2f} MiB · {p['estado']}")
+        for categoria, grupo in p["por_categoria"].items():
+            print(f"    {categoria}: {grupo['bytes'] / 1024**2:.2f} MiB ({grupo['arquivos']} arquivos)")
+        print(f"    Intermediários antigos para conferir ({args.dias}+ dias): {p['candidatos_bytes'] / 1024**2:.2f} MiB")
+        for aviso in [*p["protecao"], *p["avisos"]]:
+            print(f"    ⚠ {aviso}")
+    print(f"Total: {dados['total_bytes'] / 1024**2:.2f} MiB lógicos; "
+          f"{dados['bytes_unicos'] / 1024**2:.2f} MiB sem contar hardlinks repetidos.")
+    for aviso in dados["avisos"]:
+        print(f"  {aviso}")
+    return 0
+
+
 def cmd_pendencias(args) -> int:
     from esteira.projeto import Projeto
 
@@ -568,6 +591,12 @@ def construir_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("status", help="mostra o estado detalhado de um projeto")
     s.add_argument("--projeto", default="ultimo")
     s.set_defaults(func=cmd_status)
+
+    s = sub.add_parser("espaco", help="relatório de espaço e prévia de retenção, sem apagar arquivos")
+    s.add_argument("--canal")
+    s.add_argument("--dias", type=int, default=30, help="idade mínima dos intermediários para conferência (padrão: 30)")
+    s.add_argument("--json", action="store_true", help="mostra o relatório estruturado")
+    s.set_defaults(func=cmd_espaco)
 
     s = sub.add_parser("pendencias", help="lista reprovações e erros com a sugestão de correção")
     s.add_argument("--canal")
