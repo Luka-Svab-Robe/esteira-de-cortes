@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from .. import log
-from ..config import env
+from ..config import ambiente_subprocesso, env
 
 
 class ErroIngestao(RuntimeError):
@@ -39,11 +39,14 @@ def _runtime_js() -> list[str]:
 
 
 def _ytdlp(args: list, descricao: str, capturar: bool = True, timeout: int | None = None) -> str:
-    comando = [sys.executable, "-m", "yt_dlp", "--no-warnings", *_runtime_js(), *[str(a) for a in args]]
+    from .. import ffmpeg
+
+    comando = [sys.executable, "-m", "yt_dlp", "--no-warnings",
+               "--ffmpeg-location", ffmpeg.ffmpeg_bin(), *_runtime_js(), *[str(a) for a in args]]
     log.debug("yt-dlp " + " ".join(comando[3:]))
     try:
         proc = subprocess.run(comando, stdout=subprocess.PIPE if capturar else None, stderr=subprocess.PIPE,
-                              timeout=timeout)
+                              timeout=timeout, env=ambiente_subprocesso(False))
     except subprocess.TimeoutExpired as exc:
         raise ErroIngestao(f"{descricao} passou do limite de {timeout / 3600:.1f} h e foi interrompido.") from exc
     if proc.returncode != 0:

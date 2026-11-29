@@ -1,6 +1,7 @@
 /* Aba Conta: perfil (e o que fica visível), senha, conexões (chaves de IA e endpoints), canais e usuários. */
 import { $, api, avisar, comCarregando, confirmar, el, gravar, postar } from "./base.js";
 import { abrirYoutube } from "./canal.js";
+import { abrirInstagram } from "./instagram.js";
 import { estado, guardarPreferencia } from "./estado.js";
 import { seletorModelo } from "./lives.js";
 import { esquecerConexoes } from "./servicos.js";
@@ -200,6 +201,8 @@ function canais() {
         el("div", {}, el("strong", { text: c.nome }), el("div", { class: "pequeno", text: yt.conectado ? `YouTube: ${yt.handle || yt.nome}` : "YouTube não conectado" })),
         el("button", { class: "botao pequeno", type: "button", text: yt.conectado ? "YouTube" : "Conectar YouTube", onclick: () => {
           estado.canalId = c.id; guardarPreferencia("canal", c.id); abrirYoutube(); } })),
+      el("div", { class: "acoes" }, el("button", { class: "botao pequeno", type: "button", text: c.instagram?.conectado ? `Instagram @${c.instagram.perfil?.username || ""}` : "Conectar Instagram",
+        onclick: () => abrirInstagram(c, recarregar) })),
       el("h4", { class: "subtitulo", text: "Modelo visual padrão" }),
       seletorModelo(modelo, (m) => (modelo = m), c.id),
       el("div", { class: "grade-campos" },

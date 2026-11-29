@@ -2,12 +2,15 @@
    Textos → Revisão → Publicar), a barra de progresso real e o painel da etapa escolhida. Nada de log bruto na tela. */
 import { $, ROTULOS, api, avisar, comCarregando, confirmar, el, postar, projetoUrl } from "./base.js";
 import { abrirYoutube } from "./canal.js";
+import { abrirInstagram } from "./instagram.js";
 import { ESTADOS_TRABALHANDO, canal, estado, guardarPreferencia } from "./estado.js";
 import { seletorModelo } from "./lives.js";
 import { painelLegenda } from "./legenda.js";
 import { painelMomentos } from "./momentos.js";
+import { painelReconciliacao } from "./reconciliacao.js";
+import { formularioConferencia } from "./revisao_humana.js";
 import { atualizarBarra, barraProgresso } from "./progresso.js";
-import { edicoes, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
+import { atualizarPrevia, edicoes, limparRascunho, limparTextosEnviados, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
 
 export const ETAPAS = [
   { id: "baixar", nome: "Baixar", icone: "⬇" }, { id: "momentos", nome: "Momentos", icone: "◎" },
@@ -16,7 +19,7 @@ export const ETAPAS = [
   { id: "revisao", nome: "Revisão", icone: "✓" }, { id: "publicar", nome: "Publicar", icone: "▶" },
 ];
 const EDITAVEIS = ["aguardando_etapa", "pendente_revisao", "reprovado", "erro"];
-const APROVADOS = ["aprovado", "publicando", "erro_publicacao", "agendado"];  // a gestão fica na aba Agendados
+const APROVADOS = ["aprovado", "publicando", "agendado"];  // falhas também aparecem na fila de trabalho
 const assinaturas = new Map();
 let recarregar = () => {};
 export function quandoPrecisarRecarregar(fn) { recarregar = fn; }
@@ -37,7 +40,7 @@ export function situacao(p) {
 function etapaAberta(p, sit) {
   if (estado.abertos.has(p.id)) return estado.abertos.get(p.id);
   if (p.estado === "pendente_revisao" || p.estado === "reprovado") return "textos";
-  if (p.estado === "agendado" || p.estado === "erro_publicacao") return "publicar";
+  if (["agendado", "erro_publicacao", "cancelamento_pendente", "publicacao_incerta"].includes(p.estado) || p.cancelamento) return "publicar";
   return sit.atual;
 }
 
@@ -75,7 +78,7 @@ export function renderProjetos() {
     let card = lista.querySelector(`[data-projeto="${CSS.escape(p.id)}"]`);
     const assinatura = JSON.stringify({ ...p, progresso: null, atualizado_em: null,
       shorts: p.shorts.map((s) => ({ ...s, refazendo: false })) });
-    const emUso = card && (card.contains(document.activeElement) || temRascunho(p) || card.querySelector(".momentos-painel[data-sujo], .legenda-painel[data-sujo]"));
+    const emUso = card && (card.contains(document.activeElement) || temRascunho(p) || card.querySelector(".momentos-painel[data-sujo], .legenda-painel[data-sujo], .editor[data-sujo], .conferencia-humana[data-sujo]"));
     if (!card || (assinaturas.get(p.id) !== assinatura && !emUso)) {
       const novo = cardProjeto(p);
       if (card) card.replaceWith(novo); else lista.append(novo);
@@ -106,11 +109,26 @@ function cardComecando(e) {
 /* só o que muda sem você mexer: barra, rótulo e "refazendo" (não apaga o que você está digitando) */
 function atualizarAoVivo(card, p) {
   const sit = situacao(p);
-  const barra = card.querySelector(".progresso");
-  if (barra) atualizarBarra(barra, p.progresso);
+  let barra = card.querySelector(".progresso");
+  if (!barra && (sit.rodando || p.estado === "erro")) {
+    barra = barraProgresso(p.progresso, { erro: p.estado === "erro" });
+    card.querySelector(".pipeline").before(barra);
+  }
+  if (barra) {
+    atualizarBarra(barra, p.progresso);
+    barra.classList.toggle("falhou", p.estado === "erro");
+  }
+  const falha = card.querySelector(".falha-edicao");
+  if (falha && p.estado === "erro") {
+    preencherFalhaEdicao(falha, p);
+  } else if (falha && (sit.rodando || p.estado === "pendente_revisao")) {
+    falha.classList.add("oculto");
+    falha.textContent = "";
+  }
   for (const s of p.shorts) {
     const tela = card.querySelector(`.short[data-indice="${s.indice}"] .tela`);
     if (!tela) continue;
+    atualizarPrevia(tela.closest(".short"), s, p);
     const atual = tela.querySelector(".refazendo");
     if (s.refazendo && !atual) tela.append(sobreposicaoRefazendo());
     if (!s.refazendo && atual) atual.remove();
@@ -146,14 +164,16 @@ function cardProjeto(p) {
     botao.addEventListener("click", () => {
       estado.abertos.set(p.id, etapa.id);
       trilha.querySelectorAll(".etapa-botao").forEach((b) => { b.classList.toggle("aberta", b === botao); b.setAttribute("aria-pressed", String(b === botao)); });
-      abrirEtapa(painel, p, etapa.id);
+      const atual = estado.dados?.projetos.find((projeto) => projeto.id === p.id) || p;
+      abrirEtapa(painel, atual, etapa.id);
     });
     return el("li", {}, botao);
   }));
   card.append(trilha, painel);
   abrirEtapa(painel, p, aberta);
   const rodape = el("div", { class: "acoes rodape" });
-  if (p.estado !== "agendado" && !sit.rodando) {
+  if (!p.tem_envios && !p.cancelamento && !["agendado", "publicacao_incerta", "cancelamento_pendente"].includes(p.estado)
+      && !p.shorts.some((s) => s.youtube?.id) && !sit.rodando) {
     rodape.append(el("button", { class: "botao pequeno perigo", type: "button", text: "Descartar esta live", onclick: () => descartar(p) }));
   }
   card.append(rodape);
@@ -161,6 +181,8 @@ function cardProjeto(p) {
 }
 
 async function abrirEtapa(painel, p, etapa) {
+  const pedido = Symbol("etapa");
+  painel.pedido = pedido;
   const editavel = EDITAVEIS.includes(p.estado) && !p.trabalhando;
   const aoMudar = (proxima) => { if (proxima) estado.abertos.set(p.id, proxima); recarregar(); };
   painel.replaceChildren(el("div", { class: "esqueleto", style: "height:80px" }));
@@ -169,13 +191,30 @@ async function abrirEtapa(painel, p, etapa) {
   else if (etapa === "momentos") conteudo = await painelMomentos(p, aoMudar);
   else if (etapa === "editar") conteudo = painelEditar(p, editavel, aoMudar);
   else if (etapa === "legenda") conteudo = painelLegenda(p, aoMudar);
-  else if (etapa === "textos") conteudo = painelTextos(p, ["pendente_revisao", "reprovado", "erro_publicacao"].includes(p.estado), aoMudar);
-  else if (etapa === "revisao") conteudo = await painelRevisao(p);
-  else conteudo = painelPublicar(p, aoMudar);
+  else if (etapa === "textos") conteudo = painelTextos(p,
+    ["pendente_revisao", "reprovado", "erro_publicacao"].includes(p.estado) && !p.cancelamento && !p.shorts.some((s) => s.youtube?.id), aoMudar);
+  else if (etapa === "revisao") conteudo = await painelRevisao(p, aoMudar);
+  else conteudo = await painelPublicar(p, aoMudar);
+  if (painel.pedido !== pedido) return;
   painel.replaceChildren(conteudo);
 }
 
 /* ------------------------------------------------------------ etapas simples */
+function preencherFalhaEdicao(falha, p) {
+  const assinatura = JSON.stringify([p.detalhe, p.erro_tecnico]);
+  if (falha.dataset.erro === assinatura) {
+    falha.classList.remove("oculto");
+    return;
+  }
+  falha.dataset.erro = assinatura;
+  falha.replaceChildren(el("p", { text: p.detalhe || "A edição não terminou. Tente novamente." }));
+  if (p.erro_tecnico) {
+    falha.append(el("details", {}, el("summary", { text: "Ver detalhes do erro" }),
+      el("pre", { text: p.erro_tecnico, style: "white-space:pre-wrap;overflow-wrap:anywhere" })));
+  }
+  falha.classList.remove("oculto");
+}
+
 function painelBaixar(p) {
   const feito = p.etapa >= 1;
   const caixa = el("div", { class: "etapa-texto" },
@@ -194,6 +233,9 @@ function painelBaixar(p) {
 
 function painelEditar(p, editavel, aoMudar) {
   const c = canal() || {};
+  const falha = el("div", { class: `aviso erro falha-edicao ${p.estado === "erro" ? "" : "oculto"}`, role: "alert",
+    text: p.estado === "erro" ? p.detalhe || "A edição não terminou. Tente novamente." : "" });
+  if (p.estado === "erro") preencherFalhaEdicao(falha, p);
   let modelo = (p.opcoes && p.opcoes.modelo) || c.modelo || "padrao";
   const botao = el("button", { class: "botao cta", type: "button", text: p.shorts.length ? "↻ Refazer todos os Shorts" : "🎬 Editar os Shorts agora" });
   botao.disabled = !editavel || p.etapa < 2;
@@ -202,9 +244,14 @@ function painelEditar(p, editavel, aoMudar) {
       await postar(`${projetoUrl(p)}/etapas/edicao`, { opcoes: { modelo } });
       avisar("O editor começou. Acompanhe a barra de progresso.", "ok");
       aoMudar("editar");
-    } catch (e) { avisar(e.message, "erro"); }
+    } catch (e) {
+      falha.textContent = e.message;
+      falha.classList.remove("oculto");
+      avisar(e.message, "erro");
+    }
   }));
   return el("div", { class: "etapa-texto" },
+    falha,
     p.edicao_desatualizada ? el("div", { class: "aviso", text: "Você mudou os momentos: edite os Shorts de novo para aplicar." }) : null,
     el("p", { text: p.etapa < 2 ? "Escolha os momentos antes de editar." : p.shorts.length
       ? `✓ ${p.shorts.length} Short(s) editado(s): corte, enquadramento no modelo do canal, legenda palavra por palavra e música.`
@@ -214,37 +261,53 @@ function painelEditar(p, editavel, aoMudar) {
     el("div", { class: "acoes" }, botao));
 }
 
-async function painelRevisao(p) {
+async function painelRevisao(p, aoMudar) {
   if (!p.shorts.length) return el("p", { class: "pequeno", text: "A revisão automática roda quando os Shorts ficarem prontos." });
   let r;
   try { r = await api(`${projetoUrl(p)}/revisao`); } catch (e) { return el("div", { class: "aviso erro", text: e.message }); }
-  const resumo = { ok: "✓ Tudo certo para publicar.", aviso: "Dá para publicar, mas veja os avisos.", erro: "Corrija os itens em vermelho antes de publicar." };
+  p.versao_previa = r.versao_previa || p.versao_previa;
+  const resumo = { ok: "Verificações técnicas concluídas. Confira o vídeo antes de aprovar.", aviso: "Há avisos para conferir antes de aprovar.", erro: "Corrija os itens em vermelho antes de publicar." };
   return el("div", { class: "revisao" },
     el("p", { class: `resumo-revisao ${r.nivel}`, text: resumo[r.nivel] }),
     r.desatualizado ? el("div", { class: "aviso", text: "Os momentos mudaram depois da edição: os vídeos ainda são os antigos." }) : null,
     el("div", { class: "lista-revisao" }, r.shorts.map((s) => el("div", { class: `item-revisao ${s.nivel}` },
       el("strong", { text: `Short ${s.indice}` }),
-      el("ul", {}, s.itens.map((i) => el("li", { class: i.nivel, text: i.texto })))))));
+      el("ul", {}, s.itens.map((i) => el("li", { class: i.nivel, text: i.texto }))),
+      r.criterios ? formularioConferencia(p, s, r, aoMudar) : null))));
 }
 
-function painelPublicar(p, aoMudar) {
+async function painelPublicar(p, aoMudar) {
   const caixa = el("div", { class: "etapa-texto" });
+  if (p.estado === "publicacao_incerta") {
+    caixa.append(el("p", { class: "aviso erro", role: "alert", text: p.detalhe || "O resultado de um envio é desconhecido. Confira o YouTube antes de tentar publicar novamente." }));
+    caixa.append(await painelReconciliacao(p, aoMudar), botaoCancelar(p, aoMudar));
+    return caixa;
+  }
   const marcados = edicoes(p).filter((s) => s.selecionado).length;
   // o canal dono desta live (não o escolhido no topo): os horários e o YouTube são dele
   const c = (estado.dados ? estado.dados.canais : []).find((x) => x.id === p.canal) || canal() || {};
-  const semYoutube = !(c.youtube && c.youtube.conectado);
-  if (p.estado === "agendado") {
-    caixa.append(el("p", { text: "✓ Os Shorts estão na agenda do YouTube." }),
+  const selecionados = edicoes(p).filter(s => s.selecionado);
+  const usaYoutube = selecionados.some(s => (s.destinos || ["youtube"]).includes("youtube"));
+  const usaInstagram = selecionados.some(s => (s.destinos || ["youtube"]).includes("instagram"));
+  const semYoutube = usaYoutube && !(c.youtube && c.youtube.conectado);
+  const semInstagram = usaInstagram && !c.instagram?.conectado;
+  if (!["agendado", "cancelamento_pendente"].includes(p.estado) && !p.cancelamento && p.shorts.some((s) => s.youtube?.id)) {
+    caixa.append(el("p", { class: "aviso", text: "Parte dos Shorts já foi enviada. Você pode retomar os restantes ou cancelar os envios para editar a seleção e os textos." }),
+      botaoCancelar(p, aoMudar));
+  }
+  if (p.estado === "agendado" || p.estado === "cancelamento_pendente" || p.cancelamento) {
+    if (p.cancelamento || p.estado === "cancelamento_pendente") {
+      caixa.append(el("p", { class: "aviso", role: "status", text: "Cancelamento solicitado. Ainda falta confirmar que todos os envios ficaram privados no YouTube." }));
+      if (p.detalhe) caixa.append(el("p", { class: "pequeno", text: p.detalhe }));
+      caixa.append(await painelReconciliacao(p, aoMudar));
+    }
+    caixa.append(el("p", { text: p.cancelamento ? "Envios conhecidos aguardando confirmação do cancelamento:" : "Os cortes aprovados estão nas agendas dos destinos selecionados." }),
       el("ul", { class: "lista agenda" }, p.shorts.filter((s) => s.youtube && s.youtube.publicar_em).map((s) =>
         el("li", {}, el("span", { class: "data", text: new Date(s.youtube.publicar_em).toLocaleString("pt-BR") }),
           el("span", { class: "titulo" }, s.youtube.url ? el("a", { href: s.youtube.url, target: "_blank", rel: "noopener", text: s.titulo }) : s.titulo)))));
-    const cancelar = el("button", { class: "botao perigo", type: "button", text: "Tirar da agenda" });
-    cancelar.addEventListener("click", async () => {
-      if (!(await confirmar("Tirar estes Shorts da agenda?", { ok: "Tirar da agenda", perigo: true, detalhe: "Eles ficam privados no YouTube (nada é apagado)." }))) return;
-      try { const r = await postar(`${projetoUrl(p)}/cancelar`); avisar(`${(r.privados || []).length} Short(s) tirados da agenda.`, "ok"); aoMudar(); }
-      catch (e) { avisar(e.message, "erro"); }
-    });
-    caixa.append(el("div", { class: "acoes" }, cancelar));
+    const reels = p.shorts.filter(s => s.instagram);
+    if (reels.length) caixa.append(el("p", { class: "aviso", text: "Instagram: acompanhe os horários, o processamento e os links na aba Agendados. O painel precisa estar aberto no horário." }));
+    caixa.append(el("div", { class: "acoes" }, botaoCancelar(p, aoMudar)));
     return caixa;
   }
   if (!["pendente_revisao", "reprovado", "erro_publicacao"].includes(p.estado)) {
@@ -258,16 +321,32 @@ function painelPublicar(p, aoMudar) {
       el("div", { class: "acoes" }, el("button", { class: "botao cta", type: "button", text: "Conectar YouTube",
         onclick: () => { estado.canalId = c.id; guardarPreferencia("canal", c.id); abrirYoutube(); } })));
   }
-  const aprovar = el("button", { class: "botao cta", type: "button", disabled: semYoutube,
+  if (semInstagram) caixa.append(el("p", { class: "aviso", text: "Conecte e confirme o Instagram deste canal antes de agendar os Reels." }),
+    el("div", { class: "acoes" }, el("button", { class: "botao", type: "button", text: "Conectar Instagram", onclick: () => abrirInstagram(c, recarregar) })));
+  if (usaInstagram) caixa.append(el("div", { class: "aviso" }, el("strong", { text: `Instagram @${c.instagram?.perfil?.username || "não conectado"}` }),
+    el("p", { text: `Agenda local: ${(c.instagram?.horarios || ["20:00"]).join(", ")}. Confira o texto final dos Reels antes de aprovar.` }),
+    p.shorts.filter(s => s.selecionado && (s.destinos || []).includes("instagram")).map(s =>
+      el("div", {}, el("strong", { text: `Reel ${s.indice}` }), el("p", { style: "white-space:pre-wrap;overflow-wrap:anywhere", text: s.instagram_legenda_final || "" })))));
+  const aprovar = el("button", { class: "botao cta", type: "button", disabled: semYoutube || semInstagram,
     text: p.estado === "erro_publicacao" ? "Tentar agendar de novo" : "Aprovar e agendar" });
   aprovar.addEventListener("click", async () => {
     if (!marcados) return avisar("Marque pelo menos um Short em “Textos”.", "erro");
-    if (!(await confirmar(`Agendar ${marcados} Short(s) no YouTube?`, { ok: "Agendar" }))) return;
+    if (usaInstagram && temRascunho(p)) {
+      try { await salvarTextos(p); avisar("Textos salvos. Confira a legenda final na Revisão antes de aprovar.", "ok"); aoMudar("revisao"); }
+      catch (e) { avisar(e.message, "erro"); }
+      return;
+    }
+    const destinos = [usaYoutube && "YouTube", usaInstagram && `Instagram @${c.instagram?.perfil?.username || ""}`].filter(Boolean).join(" e ");
+    if (!(await confirmar(`Agendar ${marcados} corte(s) em ${destinos}?`, { ok: "Agendar" }))) return;
     await comCarregando(aprovar, "Enviando…", async () => {
       try {
-        if (p.estado === "erro_publicacao") { await salvarTextos(p); await postar(`${projetoUrl(p)}/publicar`); }
-        else { await postar(`${projetoUrl(p)}/aprovar`, { shorts: edicoes(p) }); estado.rascunhos.delete(p.id); }
-        avisar("Enviando ao YouTube…", "ok");
+        if (p.estado === "erro_publicacao" && !temRascunho(p)) { await postar(`${projetoUrl(p)}/publicar`); }
+        else {
+          const enviados = edicoes(p);
+          await postar(`${projetoUrl(p)}/aprovar`, { shorts: enviados, versao_previa: p.versao_previa });
+          limparTextosEnviados(p, enviados);
+        }
+        avisar("Preparando as publicações aprovadas…", "ok");
         aoMudar("publicar");
       } catch (e) { avisar(e.message, "erro"); }
     });
@@ -276,11 +355,26 @@ function painelPublicar(p, aoMudar) {
   return caixa;
 }
 
+function botaoCancelar(p, aoMudar) {
+  const botao = el("button", { class: "botao perigo", type: "button", text: p.cancelamento ? "Concluir cancelamento" : "Tirar da agenda" });
+  botao.addEventListener("click", async () => {
+    if (!(await confirmar("Tirar estes cortes da agenda?", { ok: "Tirar da agenda", perigo: true, detalhe: "No YouTube, os envios ficam privados. No Instagram, os Reels ainda não publicados saem da fila local; publicações já feitas precisam ser conferidas no perfil." }))) return;
+    await comCarregando(botao, "Solicitando…", async () => {
+      try {
+        const r = await postar(`${projetoUrl(p)}/cancelar`);
+        avisar(r.pendente ? r.mensagem : `${(r.privados || []).length} Short(s) tirados da agenda.`, r.pendente ? "aviso" : "ok");
+        aoMudar();
+      } catch (e) { avisar(e.message, "erro"); }
+    });
+  });
+  return botao;
+}
+
 async function descartar(p) {
   if (!(await confirmar("Descartar os cortes desta live?", { ok: "Descartar", perigo: true, detalhe: "Eles somem da lista e não serão publicados. A live pode ser cortada de novo depois." }))) return;
   try {
     await postar(`${projetoUrl(p)}/descartar`);
-    estado.rascunhos.delete(p.id);
+    limparRascunho(p);
     avisar("Cortes descartados.");
     recarregar(true);
   } catch (e) { avisar(e.message, "erro"); }

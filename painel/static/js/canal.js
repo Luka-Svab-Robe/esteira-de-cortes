@@ -1,6 +1,7 @@
 /* Canal: selo do YouTube no topo, agenda, músicas, modo automático e a janela de conexão com o Google. */
 import { $, avisar, comCarregando, confirmar, dataCurta, el, nomeMusica, postar } from "./base.js";
 import { canal, estado } from "./estado.js";
+import { abrirAssistente, atualizarAssistente } from "./youtube.js";
 
 let recarregar = () => {};
 let aoConectar = () => {};
@@ -111,6 +112,9 @@ function renderAuto() {
   $("#texto-vigia").textContent = !c.automacao.ativa ? "Desligado: só corta as lives que você escolher."
     : !vigiados ? "Ligado, mas nenhum canal está marcado para vigiar: marque na aba Canais."
       : `Procura live nova a cada ${c.automacao.intervalo} min em ${vigiados} canal(is)${m ? ` (próxima: ${m[3]}/${m[2]} às ${m[4]})` : ""} e corta sozinho.`;
+  const textoVigia = $("#texto-vigia");
+  textoVigia.setAttribute("aria-live", "polite");
+  if (c.automacao.pendencia) textoVigia.textContent += ` Última execução: ${c.automacao.pendencia}`;
   revisao.checked = !c.revisao;
   $("#texto-revisao").textContent = c.revisao ? "Desligado: os Shorts esperam você aprovar." : "Os Shorts vão direto para a agenda do YouTube.";
 }
@@ -128,48 +132,13 @@ export async function alternarAuto(caminho, corpo, chave) {
 }
 
 /* ------------------------------------------------------------ YouTube */
-let conectando = false;
 export function abrirYoutube() {
   if (!canal()) { location.hash = "#/agendados"; return; }  // sem canal: leva para o cadastro
-  renderYoutube();
-  $("#dialogo-youtube").showModal();
+  const dialogo = $("#dialogo-youtube");
+  if (!dialogo.open) dialogo.showModal();
+  abrirAssistente(canal(), { aoMudar: recarregar, aoConectar });
 }
 
 export function renderYoutube() {
-  const c = canal();
-  const corpo = $("#youtube-corpo");
-  if (!c) { corpo.replaceChildren(el("p", { text: "Cadastre um canal primeiro, em Agendados → Seus canais de publicação." })); return; }
-  const yt = c.youtube || {};
-  if (conectando && !yt.em_andamento && yt.conectado && !yt.erro) {
-    conectando = false;
-    avisar(`YouTube conectado: ${yt.nome}`, "ok");
-    aoConectar();
-  }
-  if (yt.em_andamento && yt.url) {
-    corpo.replaceChildren(
-      el("ol", {},
-        el("li", { text: "Toque no botão abaixo (abre o Google numa aba nova)." }),
-        el("li", { text: "Escolha a conta e o canal do YouTube." }),
-        el("li", { text: "Se aparecer “O Google não verificou este app”, toque em Avançado → Acessar." }),
-        el("li", { text: "Marque as permissões e toque em Continuar." })),
-      el("a", { class: "botao cta", href: yt.url, target: "_blank", rel: "noopener", text: "Abrir a página do Google" }),
-      el("p", { class: "pequeno", text: "Esta janela atualiza sozinha quando terminar." }));
-    return;
-  }
-  if (yt.em_andamento) {
-    corpo.replaceChildren(el("p", { class: "linha-progresso" }, el("span", { class: "giro" }), "Preparando o link do Google…"));
-    return;
-  }
-  const botao = el("button", { class: "botao cta", type: "button", text: yt.conectado ? "Reconectar" : "Conectar canal do YouTube" });
-  botao.addEventListener("click", async () => {
-    try { conectando = true; await postar(`/api/canais/${c.id}/youtube`); recarregar(); }
-    catch (e) { conectando = false; avisar(e.message, "erro"); }
-  });
-  corpo.replaceChildren(...[
-    yt.erro ? el("p", { class: "aviso erro", text: yt.erro }) : null,
-    yt.conectado
-      ? el("p", {}, "Vinculado a ", el("strong", { text: yt.nome || "seu canal" }), yt.handle ? ` (${yt.handle})` : "", ". Os Shorts deste canal são publicados e agendados nele.")
-      : el("p", { text: "Conecte o canal do YouTube onde os Shorts deste canal vão ser publicados e agendados." }),
-    yt.conectado ? el("p", { class: "pequeno", text: "Enquanto o app do Google estiver em modo Teste, a conexão vence a cada 7 dias. Se algo falhar, reconecte aqui." }) : null,
-    botao].filter(Boolean));
+  atualizarAssistente(estado.dados?.canais || []);
 }

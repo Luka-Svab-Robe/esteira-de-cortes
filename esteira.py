@@ -233,6 +233,70 @@ def cmd_status(args) -> int:
     return 0
 
 
+def cmd_espaco(args) -> int:
+    from esteira.config import PASTA_PROJETOS
+    from esteira.espaco import inventariar
+
+    dados = inventariar(PASTA_PROJETOS, args.canal, args.dias)
+    if args.json:
+        print(json.dumps(dados, ensure_ascii=False, indent=2))
+        return 0
+    print("Espaço dos projetos — somente consulta; nada será apagado.")
+    for p in dados["projetos"]:
+        print(f"  {p['projeto']}: {p['total_bytes'] / 1024**2:.2f} MiB · {p['estado']}")
+        for categoria, grupo in p["por_categoria"].items():
+            print(f"    {categoria}: {grupo['bytes'] / 1024**2:.2f} MiB ({grupo['arquivos']} arquivos)")
+        print(f"    Intermediários antigos para conferir ({args.dias}+ dias): {p['candidatos_bytes'] / 1024**2:.2f} MiB")
+        for aviso in [*p["protecao"], *p["avisos"]]:
+            print(f"    ⚠ {aviso}")
+    print(f"Total: {dados['total_bytes'] / 1024**2:.2f} MiB lógicos; "
+          f"{dados['bytes_unicos'] / 1024**2:.2f} MiB sem contar hardlinks repetidos.")
+    for aviso in dados["avisos"]:
+        print(f"  {aviso}")
+    return 0
+
+
+def cmd_metricas(args) -> int:
+    from esteira.metricas import resumir
+
+    dados = resumir(_projeto(args.projeto))
+    if args.json:
+        print(json.dumps(dados, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Medições de {dados['projeto']} (incluem falhas e retomadas):")
+    for nome, g in dados["etapas"].items():
+        print(f"  {nome}: {g['tentativas']} tentativa(s), {g['falhas']} falha(s), "
+              f"{g['incompletas']} incompleta(s), {g['segundos']:.2f}s medidos")
+    print(f"  Cortes reaproveitados: {dados['cortes']['reaproveitados']}")
+    print("Tempo humano ativo e bytes de rede ainda não foram medidos.")
+    for aviso in dados["avisos"]:
+        print(f"  ⚠ {aviso}")
+    return 0
+
+
+def cmd_custos(args) -> int:
+    from esteira.custos import calcular
+    from esteira.projeto import Projeto
+
+    projetos = Projeto.listar(args.canal) if args.canal else [_projeto(args.projeto)]
+    precos = util.ler_json(Path(args.precos))
+    dados = calcular(projetos, precos, args.aprovados, args.minutos_humanos)
+    if args.json:
+        print(json.dumps(dados, ensure_ascii=False, indent=2))
+    else:
+        if dados["subtotal_conhecido"] is None:
+            print("Subtotal desconhecido: ainda não há componentes de custo calculáveis.")
+        else:
+            print(f"Subtotal conhecido: {dados['moeda']} {dados['subtotal_conhecido']:.6f}")
+        print(f"Aprovados informados pelo operador: {dados['aprovados_informados']}")
+        if dados["por_aprovado_subtotal"] is not None:
+            print(f"Subtotal por aprovado: {dados['moeda']} {dados['por_aprovado_subtotal']:.6f}")
+        print(dados["formula"])
+        for pendencia in dados["pendencias"]:
+            print(f"  ⚠ {pendencia}")
+    return 0
+
+
 def cmd_pendencias(args) -> int:
     from esteira.projeto import Projeto
 
@@ -313,8 +377,11 @@ def cmd_cancelar_agendamento(args) -> int:
 
     projeto = _projeto(args.projeto)
     resultado = m6_publicacao.cancelar_agendamento(projeto, Canal.carregar(projeto.canal_id))
-    log.ok(f"{len(resultado['privados'])} envio(s) tirados da agenda (ficaram privados no YouTube)"
-           + (f"; {len(resultado['nao_encontrados'])} não encontrados (já apagados?)" if resultado["nao_encontrados"] else ""))
+    if resultado.get("pendente"):
+        log.aviso(resultado["mensagem"])
+    else:
+        log.ok(f"{len(resultado['privados'])} envio(s) tirados da agenda (ficaram privados no YouTube)"
+               + (f"; {len(resultado['nao_encontrados'])} não encontrados (já apagados?)" if resultado["nao_encontrados"] else ""))
     print(f"PROJETO={projeto.id}\nESTADO={projeto.estado}")
     return 0
 
@@ -337,7 +404,36 @@ def cmd_youtube(args) -> int:
     from esteira.modulos import m6_publicacao
 
     canal = Canal.carregar(args.canal)
-    if args.acao == "autenticar":
+    if args.acao == "reconciliar":
+        from esteira import reconciliacao_publicacao as reconciliacao
+
+        if not args.projeto:
+            raise ValueError("Informe o projeto do envio com resultado desconhecido.")
+        projeto = _projeto(args.projeto)
+        if projeto.canal_id != canal.id:
+            raise ValueError("O projeto não pertence ao canal informado.")
+        if bool(args.envio) != bool(args.video_id) or (args.confirmar and not args.envio):
+            raise ValueError("Para conferir um vídeo, informe --envio e --video-id juntos; confirme só após a consulta.")
+        resultado = (reconciliacao.conferir(projeto, canal, args.envio, args.video_id, confirmacao=args.confirmar)
+                     if args.envio else reconciliacao.pendencias(projeto))
+        if args.json:
+            print(json.dumps(resultado, ensure_ascii=False, indent=2))
+        elif isinstance(resultado, list):
+            print(f"{len(resultado)} envio(s) com resultado desconhecido:")
+            for envio in resultado:
+                print(f"  - {envio['envio']} | tentativa {envio['tentativa']} | versão {envio['versao']}")
+            if resultado:
+                print("Confira o vídeo no YouTube Studio e informe o envio e o ID para consultar antes de confirmar.")
+        elif resultado["confirmado"]:
+            print("ID associado. Confira a revisão ou o cancelamento pendente no painel. Nenhum vídeo foi enviado ou alterado no YouTube.")
+        else:
+            remoto = resultado["remoto"]
+            print(f"Vídeo: {remoto['titulo']} — https://www.youtube.com/watch?v={remoto['id']}")
+            print(f"Canal: {remoto['canal_id']} | privacidade: {remoto['privacidade']} | data: {remoto['publicar_em'] or 'sem agendamento'}")
+            print(f"Versão da tentativa: {resultado['versao']}")
+            print(resultado["aviso"])
+            print(f"CONFIRMACAO={resultado['confirmacao']}")
+    elif args.acao == "autenticar":
         info = m6_publicacao.autenticar(canal, abrir_navegador=not args.sem_navegador)
         log.ok(f"Canal '{canal.id}' conectado ao YouTube: {info.get('titulo', '?')} ({info.get('id', '?')})")
     elif args.acao == "perfil":
@@ -369,6 +465,35 @@ def cmd_worker(args) -> int:
 
     automacao.executar_worker(args.canal, args.quantidade)
     return 0
+
+
+def cmd_vigia(args) -> int:
+    from esteira import vigia
+
+    with log.console_em(sys.stderr if args.json else sys.stdout):
+        if args.acao == "executar":
+            resultado = vigia.ciclo(args.canal)
+        elif args.acao == "status":
+            resultado = vigia.status(args.canal)
+        else:
+            if not args.canal:
+                raise ValueError("Informe o canal para ativar ou pausar a vigia.")
+            resultado = (vigia.ativar if args.acao == "ativar" else vigia.pausar)(args.canal)
+    if args.json:
+        print(json.dumps(resultado, ensure_ascii=False, indent=2))
+    elif args.acao == "executar":
+        for canal in resultado:
+            print(f"- {canal['canal']}: {canal['estado']}")
+    elif args.acao == "status":
+        for canal, dados in resultado.items():
+            agendamento, consulta = dados["agendamento"], dados["consulta"]
+            print(f"- {canal}: vigia {'configurada a cada 10 min' if agendamento.get('ativo') else 'sem agendamento independente'}"
+                  f" | última consulta válida: {consulta.get('ultima_valida_em') or 'não registrada'}"
+                  f" | {'consulta atrasada' if consulta['atrasada'] else 'consulta recente'}")
+    else:
+        print("Vigia independente " + ("configurada a cada 10 minutos. O computador precisa estar ligado e o usuário com sessão ativa."
+              if resultado["ativo"] else "pausada. A produção conserva sua configuração."))
+    return int(args.acao == "executar" and any(c["estado"] in ("erro", "ocupado") for c in resultado))
 
 
 def cmd_automacao(args) -> int:
@@ -566,6 +691,27 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--projeto", default="ultimo")
     s.set_defaults(func=cmd_status)
 
+    s = sub.add_parser("espaco", help="relatório de espaço e prévia de retenção, sem apagar arquivos")
+    s.add_argument("--canal")
+    s.add_argument("--dias", type=int, default=30, help="idade mínima dos intermediários para conferência (padrão: 30)")
+    s.add_argument("--json", action="store_true", help="mostra o relatório estruturado")
+    s.set_defaults(func=cmd_espaco)
+
+    s = sub.add_parser("metricas", help="duração, falhas e reaproveitamento por etapa do projeto")
+    s.add_argument("--projeto", default="ultimo")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_metricas)
+
+    s = sub.add_parser("custos", help="subtotal parcial com preços e quantidade de aprovados informados pelo operador")
+    origem = s.add_mutually_exclusive_group(required=True)
+    origem.add_argument("--projeto")
+    origem.add_argument("--canal", help="inclui todos os projetos do canal, inclusive descartados")
+    s.add_argument("--precos", required=True, help="arquivo JSON de tarifas na mesma moeda")
+    s.add_argument("--aprovados", type=int, required=True, help="quantidade apurada pelo operador; não aprova vídeos")
+    s.add_argument("--minutos-humanos", type=float, help="tempo humano ativo medido, separado da duração das etapas")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_custos)
+
     s = sub.add_parser("pendencias", help="lista reprovações e erros com a sugestão de correção")
     s.add_argument("--canal")
     s.set_defaults(func=cmd_pendencias)
@@ -613,11 +759,22 @@ def construir_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_trilhas)
 
     s = sub.add_parser("youtube", help="conexão com o YouTube (autenticar | agenda | perfil | restricoes)")
-    s.add_argument("acao", choices=["autenticar", "agenda", "perfil", "restricoes", "reagendar"],
+    s.add_argument("acao", choices=["autenticar", "agenda", "perfil", "restricoes", "reagendar", "reconciliar"],
                    help="restricoes: confere os Shorts enviados e tira da agenda (privado) os que tiverem restrição")
     s.add_argument("--canal", required=True)
     s.add_argument("--sem-navegador", action="store_true")
+    s.add_argument("--projeto", help="projeto com envio incerto (reconciliar)")
+    s.add_argument("--envio", help="tentativa: short_1, short_2 ou video (reconciliar)")
+    s.add_argument("--video-id", help="ID encontrado no YouTube Studio (reconciliar)")
+    s.add_argument("--confirmar", help="código da consulta após conferência humana do conteúdo e da versão")
+    s.add_argument("--json", action="store_true", help="resultado estruturado da reconciliação")
     s.set_defaults(func=cmd_youtube)
+
+    s = sub.add_parser("vigia", help="confere agendados sem depender do painel nem da produção")
+    s.add_argument("acao", choices=["executar", "ativar", "pausar", "status"])
+    s.add_argument("--canal", help="canal; executar/status sem canal consultam todos")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_vigia)
 
     s = sub.add_parser("worker", help="consome o próximo tema da fila (usado pelo agendador)")
     s.add_argument("--canal", required=True)

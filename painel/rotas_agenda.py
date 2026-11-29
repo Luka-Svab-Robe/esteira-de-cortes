@@ -72,10 +72,10 @@ def _motivo_da_espera(p: Projeto) -> str:
         return "enviando ao YouTube agora"
     detalhe = str(p.status.get("detalhe_estado") or "")
     if "limite de envios" in detalhe or "quotaExceeded" in detalhe or "cota" in detalhe:
-        return "o YouTube limita os envios por dia; sobe sozinho quando liberar"
+        return "o YouTube limita os envios por dia; retome o envio quando liberar"
     if "renovar o acesso" in detalhe or "Unable to find the server" in detalhe or "HTTPSConnectionPool" in detalhe:
-        return "a internet caiu no envio; a esteira tenta de novo de hora em hora"
-    return f"o envio falhou ({detalhe[:120]}); a esteira tenta de novo" if detalhe else "na fila de envio"
+        return "a conexão falhou; confira o erro e retome pelo Painel"
+    return f"o envio falhou ({detalhe[:120]}); retome pelo Painel" if detalhe else "na fila de envio"
 
 
 def _shorts_do_projeto(p: Projeto, agora: dt.datetime) -> tuple[list[dict], list[dict]]:
@@ -94,8 +94,9 @@ def _shorts_do_projeto(p: Projeto, agora: dt.datetime) -> tuple[list[dict], list
     enviados = [{**item(n), "id": s["id"], "url": s.get("url", ""), "quando": s.get("publicar_em", ""),
                  "situacao": _situacao(s, agora), "motivo": s.get("restricao", "")} for n, s in sorted(no_yt.items())]
     espera = _motivo_da_espera(p)
+    from esteira.destinos_publicacao import destinos
     fila = [{**item(n), "espera": espera} for n, t in sorted(meta.items())
-            if p.estado in ESPERANDO_ENVIO and t.get("selecionado") and n not in no_yt]
+            if p.estado in ESPERANDO_ENVIO and t.get("selecionado") and n not in no_yt and "youtube" in destinos(t)]
     return enviados, fila
 
 
@@ -114,6 +115,9 @@ def _previsoes(canal, ocupados: list[dt.datetime], quantidade: int) -> list[str]
 
 @router.get("/api/agenda")
 def ver_agenda(canal: str):
+    from esteira.modulos.restricoes_youtube import situacao
+    from esteira.instagram_publicacao import agenda as agenda_instagram
+
     c = _srv()._canal_cortes(canal)
     agora = dt.datetime.now(dt.timezone.utc)
     enviados, fila = [], []
@@ -136,7 +140,7 @@ def ver_agenda(canal: str):
     return {"agendados": [s for s in enviados if s["situacao"] == "agendado"],
             "publicados": [s for s in enviados if s["situacao"] == "publicado"][::-1],
             "retirados": [s for s in enviados if s["situacao"] == "retirado"], "fila": fila,
-            "horarios": c.publicacao.get("horarios_shorts", [])}
+            "horarios": c.publicacao.get("horarios_shorts", []), "vigilancia": situacao(c), "instagram": agenda_instagram(c)}
 
 
 @router.post("/api/agenda/{canal}/{pasta}/{indice}/retirar")
@@ -147,15 +151,30 @@ def retirar(canal: str, pasta: str, indice: int):
 
     srv = _srv()
     p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
+
+    try:
+        with trava_publicacao(c):
+            return _retirar_short(p, c, indice, m6, restricoes)
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from exc
+
+
+def _retirar_short(p, c, indice, m6, restricoes):
     short = next((s for s in (p.status.get("youtube") or {}).get("shorts", [])
                   if int(s.get("indice", 0)) == indice and s.get("id") and not s.get("restricao")), None)
     if short is None:
         raise HTTPException(404, {"mensagem": "Este Short não está agendado."})
     try:
         youtube = m6.servico(c)
-        itens = youtube.videos().list(part="status", id=short["id"]).execute().get("items", [])
-        if itens:
-            restricoes.tornar_privado(youtube, itens[0])
+        from esteira.intencoes_publicacao import validar_canal
+
+        validar_canal(p, youtube)
+        resposta = youtube.videos().list(part="status", id=short["id"]).execute()
+        itens = resposta.get("items")
+        if not isinstance(itens, list) or len(itens) != 1 or itens[0].get("id") != short["id"]:
+            raise ValueError("Não foi possível confirmar o ID na conta conectada. Conecte o canal original.")
+        restricoes.tornar_privado(youtube, itens[0])
     except Exception as exc:
         raise HTTPException(502, {"mensagem": f"O YouTube não respondeu agora: {str(exc)[:200]}"}) from exc
     restricoes.registrar_retirada(p, c, indice, short["id"], MOTIVO_DONO)

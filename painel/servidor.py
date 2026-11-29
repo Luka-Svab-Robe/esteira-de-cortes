@@ -24,11 +24,12 @@ from fastapi.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from esteira import log, orquestrador, util
+from esteira import log, orquestrador, util, youtube_conexao
 from esteira.canal import Canal
 from esteira.config import PASTA_PAINEL, PASTA_PROJETOS, env, env_bool, env_int
 from esteira.projeto import ESTADOS, Projeto
-from painel import contas, progresso, rotas_agenda, rotas_apis, rotas_conta, rotas_etapas, rotas_legenda, sessao
+from painel import contas, progresso, rotas_agenda, rotas_apis, rotas_conta, rotas_etapas, rotas_legenda, rotas_reconciliacao, rotas_youtube, sessao
+from painel import rotas_instagram, rotas_instagram_agenda
 
 ESTATICOS = PASTA_PAINEL / "static"
 app = FastAPI(title="Esteira de Cortes", docs_url=None, redoc_url=None, openapi_url=None)
@@ -43,6 +44,10 @@ app.include_router(rotas_apis.router)
 app.include_router(rotas_conta.router)
 app.include_router(rotas_etapas.router)
 app.include_router(rotas_legenda.router)
+app.include_router(rotas_youtube.router)
+app.include_router(rotas_reconciliacao.router)
+app.include_router(rotas_instagram.router)
+app.include_router(rotas_instagram_agenda.router)
 
 
 class _EstaticoComCache(StaticFiles):
@@ -63,6 +68,7 @@ if _PASTA_FONTES.exists():
     app.mount("/fontes", _EstaticoComCache(directory=str(_PASTA_FONTES)), name="fontes")
 _trabalhos: dict[str, threading.Thread] = {}
 _conexoes: dict[str, dict] = {}  # canal -> {"em_andamento": bool, "erro": str}
+_trava_conexoes = threading.RLock()
 _NOME_SEGURO = re.compile(r"[\w\-]+")
 _TESTES = env_bool("PAINEL_MOSTRAR_TESTES")  # só para testes internos (canais começando com "_")
 
@@ -82,7 +88,7 @@ def _url(projeto: Projeto, relativo: str | None) -> str | None:
     arquivo = projeto.p(relativo)
     if not arquivo.exists():
         return None
-    return f"/arquivos/{projeto.id}/{relativo}?v={int(arquivo.stat().st_mtime)}"
+    return f"/arquivos/{projeto.id}/{relativo}?v={arquivo.stat().st_mtime_ns}"
 
 
 # ------------------------------------------------------------------ páginas
@@ -137,12 +143,21 @@ def canais():
         if not _eh_cortes(canal_id):
             continue
         c = Canal.carregar(canal_id)
-        info_yt = util.ler_json(c.pasta_credenciais / "canal_youtube.json", {}) or {}
+        info_yt = youtube_conexao.perfil_conectado(c)
         resultado.append({"id": c.id, "nome": c.nome, "estilo": c.estilo, "fila": len(c.fila_listar()),
                           "tipo": c.editorial.get("tipo_canal", "dark"),
+                          "instagram": _instagram_info(c),
                           "youtube": {"conectado": c.caminho_token_youtube.exists(), "nome": info_yt.get("titulo", ""),
                                       **_conexoes.get(c.id, {})}})
     return resultado
+
+
+def _instagram_info(canal):
+    from esteira.instagram_conexao import situacao
+    try:
+        return situacao(canal)
+    except Exception:
+        return {"configurado": False, "conectado": False, "perfil": {}, "erro": "Confira a configuração do Instagram."}
 
 
 @app.get("/api/projetos")
@@ -220,7 +235,9 @@ def salvar_metadados(canal: str, pasta: str, edicoes: dict = Body(...)):
 
 def _publicar(p: Projeto) -> None:
     try:
-        orquestrador.aprovar(p, publicar=True)
+        from esteira.modulos import m6_publicacao
+
+        m6_publicacao.publicar(p, Canal.carregar(p.canal_id))
     except Exception as exc:  # o estado de erro fica registrado no status.json
         log.erro(f"Publicação de {p.id} falhou: {exc}")
         if p.estado in ("aprovado", "publicando"):
@@ -246,8 +263,13 @@ def aprovar(canal: str, pasta: str, edicoes: dict = Body(default={})):
             raise HTTPException(409, "Nenhum Short pronto neste projeto.")
     elif not p.video_final.exists():
         raise HTTPException(409, "O vídeo final ainda não existe.")
-    if edicoes:
-        orquestrador.salvar_edicoes(p, edicoes)
+    versao_previa = edicoes.get("versao_previa")
+    if p.status.get("tipo") == "cortes" and not isinstance(versao_previa, str):
+        raise HTTPException(409, {"mensagem": "Atualize a prévia antes de aprovar esta versão."})
+    try:
+        orquestrador.aprovar(p, edicoes=edicoes, publicar=False, versao_previa=versao_previa)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(409, {"mensagem": str(exc)})
     p.evento("Aprovado no painel")
     _iniciar_publicacao(p)
     return {"ok": True, "estado": "aprovado", "publicando": True}
@@ -287,14 +309,27 @@ def _canal_cortes(canal_id: str) -> Canal:
 
 
 def _resumo_cortes(p: Projeto) -> dict:
+    from esteira.versoes_publicacao import versao_previa
+
     st = p.status
     meta = p.ler("metadados.json", {}) or {}
     textos = {int(s["indice"]): s for s in meta.get("shorts", [])}
     no_yt = {int(s["indice"]): s for s in (st.get("youtube") or {}).get("shorts", [])}
+    no_ig = {int(s["indice"]): s for s in (st.get("instagram") or {}).get("reels", [])}
+    from esteira.destinos_publicacao import destinos
+    from esteira.instagram_publicacao import legenda as legenda_instagram
+    canal_do_projeto = (Canal.carregar(p.canal_id) if any("instagram" in destinos(t) for t in textos.values()) else None)
     shorts = []
     for s in p.ler("shorts/shorts.json", []) or []:
         n = int(s["indice"])
         t = textos.get(n, {})
+        redes = destinos(t)
+        legenda_final = ""
+        if "instagram" in redes:
+            try:
+                legenda_final = legenda_instagram(t, canal_do_projeto, p)
+            except RuntimeError:
+                legenda_final = str(t.get("instagram_legenda") or "")
         do_short = sorted((e for e in _envios.values() if e.get("projeto") == p.id and e.get("indice") == n),
                           key=lambda e: e["inicio"])
         refazendo = bool(do_short) and do_short[-1]["proc"].poll() is None
@@ -305,15 +340,22 @@ def _resumo_cortes(p: Projeto) -> dict:
                        "gancho": s.get("gancho", ""), "trilha": s.get("trilha", ""),
                        "traduzida_de": s.get("legenda_traduzida_de"), "modelo": s.get("modelo") or "padrao",
                        "legenda_editada": bool(s.get("legenda_editada")),
+                       "versao_anterior": bool(s.get("versao_anterior")),
+                       "editorial": s.get("editorial"),
                        "titulo": t.get("titulo", s.get("titulo", "")), "descricao": t.get("descricao", ""),
                        "tags": t.get("tags", []), "selecionado": t.get("selecionado", True),
+                       "destinos": redes, "instagram_legenda": t.get("instagram_legenda"),
+                       "instagram_legenda_final": legenda_final, "instagram": no_ig.get(n),
                        "youtube": no_yt.get(n), "refazendo": refazendo, "erro_refazer": erro_refazer})
     live = st.get("live", {}) or {}
     rodando = sorted((e for e in _envios.values() if e.get("projeto") == p.id and e["proc"].poll() is None),
                      key=lambda e: e["inicio"])
     return {"id": p.id, "canal": p.canal_id, "estado": p.estado, "estado_texto": ESTADOS.get(p.estado, p.estado),
+            "versao_previa": versao_previa(p), "tem_envios": p.tem_envios_youtube(),
+            "instagram_perfil": _instagram_info(canal_do_projeto).get("perfil", {}) if canal_do_projeto else {},
             "detalhe": progresso.mensagem_de_erro(st.get("detalhe_estado")) if p.estado == "erro"
                         else st.get("detalhe_estado", ""), "criado_em": st.get("criado_em", ""),
+            "erro_tecnico": progresso.detalhes_do_erro(st.get("detalhe_estado")) if p.estado == "erro" else "",
             "atualizado_em": st.get("atualizado_em", ""),
             "live": {"id": live.get("id", ""), "titulo": live.get("titulo", ""), "url": live.get("url", ""), "canal": live.get("canal", ""),
                      "plataforma": live.get("plataforma", ""), "duracao": live.get("duracao")},
@@ -322,6 +364,7 @@ def _resumo_cortes(p: Projeto) -> dict:
             "progresso": progresso.do_projeto(p, rodando[-1]["log"] if rodando else None),
             "trabalhando": bool(rodando), "opcoes": st.get("opcoes") or {},
             "edicao_desatualizada": bool(st.get("edicao_desatualizada")),
+            "cancelamento": p.ler("cancelamento.json"),
             "alertas": [a.get("mensagem", "") for a in st.get("alertas", [])], "shorts": shorts,
             "publicando": p.id in _trabalhos and _trabalhos[p.id].is_alive()}
 
@@ -413,14 +456,15 @@ def dados_do_painel() -> dict:
         if not _eh_cortes(canal_id):
             continue
         c = Canal.carregar(canal_id)
-        info_yt = util.ler_json(c.pasta_credenciais / "canal_youtube.json", {}) or {}
+        info_yt = youtube_conexao.perfil_conectado(c)
         a = auto.get(canal_id, {})
         canais_info.append({
             "id": c.id, "nome": c.nome,
             "youtube": {"conectado": c.caminho_token_youtube.exists(), "nome": info_yt.get("titulo", ""),
                         "handle": info_yt.get("handle", ""), **_conexoes.get(c.id, {})},
+            "instagram": _instagram_info(c),
             "automacao": {"ativa": bool(a.get("ativo")), "intervalo": c.automacao.get("intervalo_minutos", 60),
-                          "proxima": a.get("proxima_execucao", "")},
+                          "proxima": a.get("proxima_execucao", ""), "pendencia": a.get("pendencia_contexto", "")},
             "revisao": bool(c.automacao.get("revisao_humana_obrigatoria", True)),
             "modelo": c.cfg.get("cortes", {}).get("modelo", "padrao"),
             "layout": c.cfg.get("cortes", {}).get("layout", "moldura"),
@@ -663,7 +707,10 @@ def descartar_projeto(canal: str, pasta: str):
     p = _projeto(canal, pasta)
     if p.estado in ("publicando", "agendado"):
         raise HTTPException(409, {"mensagem": "Cancele o agendamento antes de descartar."})
-    orquestrador.descartar(p)
+    try:
+        orquestrador.descartar(p)
+    except RuntimeError as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from exc
     return {"ok": True}
 
 
@@ -811,7 +858,23 @@ def gerar_trilhas(canal: str):
 def refazer_short(canal: str, pasta: str, indice: int, corpo: dict = Body(default={})):
     """Refaz um Short só: novo gancho, ajuste de começo/fim (em segundos) e/ou outra música."""
     p = _projeto(canal, pasta)
-    _canal_cortes(canal)
+    c = _canal_cortes(canal)
+    from esteira.guarda_edicao import exigir_sem_publicacao
+    from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
+
+    try:
+        with trava_publicacao(c):
+            exigir_sem_publicacao(p)
+            return _refazer_short(p, canal, indice, corpo)
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from exc
+
+
+def _refazer_short(p, canal, indice, corpo):
+    from esteira.versoes_publicacao import versao_previa
+
+    if corpo.get("versao_previa") is not None and corpo["versao_previa"] != versao_previa(p):
+        raise HTTPException(409, {"mensagem": "A prévia mudou. Atualize e confira os ajustes antes de refazer o vídeo."})
     if p.estado in ("publicando", "agendado", "aprovado"):
         raise HTTPException(409, {"mensagem": "Este Short já foi para o YouTube: cancele o agendamento antes."})
     if any(e.get("projeto") == p.id and e["proc"].poll() is None for e in _envios.values()):
@@ -843,6 +906,9 @@ def refazer_short(canal: str, pasta: str, indice: int, corpo: dict = Body(defaul
         args += ["--modelo", modelo]
     if len(args) == 6:
         raise HTTPException(400, {"mensagem": "Nada mudou neste Short."})
+    from esteira.versoes_publicacao import solicitar_reedicao
+
+    solicitar_reedicao(p, indice)
     live = p.status.get("live", {}) or {}
     envio = _iniciar_processo(canal, args, live.get("url", ""), titulo=f"Refazendo o Short {indice}",
                               projeto=p.id, indice=int(indice))
@@ -858,7 +924,8 @@ class _CapturaLink(webbrowser.BaseBrowser):
         self.canal = canal
 
     def open(self, url, new=0, autoraise=True):
-        _conexoes.setdefault(self.canal, {})["url"] = url
+        with _trava_conexoes:
+            _conexoes.setdefault(self.canal, {})["url"] = url
         return True
 
 
@@ -868,24 +935,42 @@ def conectar_youtube(canal: str):
     from esteira.modulos import m6_publicacao
 
     c = _canal_cortes(canal)
-    if not m6_publicacao.caminho_segredo().exists():
-        raise HTTPException(409, {"mensagem": "Falta o arquivo credenciais/client_secret.json (veja credenciais/LEIA-ME.md)."})
-    if _conexoes.get(canal, {}).get("em_andamento"):
-        return {"ok": True, "em_andamento": True}
+    if not m6_publicacao.caminho_segredo(c).is_file():
+        raise HTTPException(409, {"mensagem": "Prepare o acesso no primeiro passo do assistente e selecione o arquivo do Google."})
+    from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
+    from painel.youtube_config import erro_conexao
+
+    try:
+        with trava_publicacao(c), _trava_conexoes:
+            if _conexoes.get(canal, {}).get("em_andamento"):
+                return {"ok": True, "em_andamento": True}
+            youtube_conexao.descartar_pendente(c)
+            _conexoes[canal] = {"em_andamento": True, "erro": "", "url": "", "verificado_em": ""}
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from None
     nome_navegador = f"esteira-{canal}"
     webbrowser.register(nome_navegador, None, _CapturaLink(canal))
 
     def fluxo():
-        _conexoes[canal] = {"em_andamento": True, "erro": "", "url": ""}
         try:
-            info = m6_publicacao.autenticar(c, abrir_navegador=True, navegador=nome_navegador, tempo_limite=900)
-            info_yt = util.ler_json(c.pasta_credenciais / "canal_youtube.json", {}) or {}
-            _conexoes[canal] = {"em_andamento": False, "erro": "", "url": "", "nome": info.get("titulo", ""),
-                                "handle": info_yt.get("handle", "")}
+            with trava_publicacao(c):
+                info = m6_publicacao.autenticar(c, abrir_navegador=True, navegador=nome_navegador, tempo_limite=900,
+                                               confirmacao_pendente=True)
+                if not info.get("id"):
+                    raise ValueError("Canal ausente")
+                with _trava_conexoes:
+                    _conexoes[canal] = {"em_andamento": False, "erro": "", "url": "", "pendente": True,
+                                        "verificado_em": ""}
         except Exception as exc:
-            _conexoes[canal] = {"em_andamento": False, "erro": str(exc)[:300], "url": ""}
+            with _trava_conexoes:
+                _conexoes[canal] = {"em_andamento": False, "erro": erro_conexao(exc), "url": "", "verificado_em": ""}
 
-    threading.Thread(target=fluxo, daemon=True, name=f"youtube-{canal}").start()
+    try:
+        threading.Thread(target=fluxo, daemon=True, name=f"youtube-{canal}").start()
+    except Exception:
+        with _trava_conexoes:
+            _conexoes[canal] = {"em_andamento": False, "erro": "Não consegui iniciar a conexão. Tente novamente.", "url": ""}
+        raise HTTPException(503, {"mensagem": "Não consegui iniciar a conexão. Tente novamente."}) from None
     return {"ok": True, "em_andamento": True}
 
 
@@ -938,7 +1023,10 @@ def iniciar(porta: int | None = None, abrir_navegador: bool = True) -> None:
     log.ok(f"Painel de revisão em {url} (Ctrl+C para encerrar)")
     if abrir_navegador:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    uvicorn.run(app, host="127.0.0.1", port=porta, log_level="warning")
+    from esteira.vigia import em_segundo_plano, instagram_em_segundo_plano
+
+    with em_segundo_plano(), instagram_em_segundo_plano():
+        uvicorn.run(app, host="127.0.0.1", port=porta, log_level="warning")
 
 
 if __name__ == "__main__":

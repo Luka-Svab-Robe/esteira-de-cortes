@@ -12,6 +12,7 @@ import sqlite3
 import sys
 import tempfile
 import traceback
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -106,7 +107,7 @@ def senha_sessao_e_conexoes_cifradas():
     contas.encerrar_sessao(token)
     assert contas.usuario_da_sessao(token) is None
     contas.salvar_conexoes(u["id"], {"ANTHROPIC_API_KEY": "sk-ant-segredo-1234"})
-    with sqlite3.connect(contas.BANCO) as banco:
+    with closing(sqlite3.connect(contas.BANCO)) as banco, banco:
         bruto = banco.execute("SELECT valor FROM conexoes WHERE chave='ANTHROPIC_API_KEY'").fetchone()[0]
     assert "segredo" not in bruto, "a chave foi gravada sem cifrar"
     mascarada = next(c for c in contas.conexoes_mascaradas(u["id"]) if c["chave"] == "ANTHROPIC_API_KEY")
@@ -228,6 +229,8 @@ def checagem_automatica_aponta_problemas():
 
     bom = {"indice": 1, "video": "/v.mp4", "duracao": 40, "gancho": "Que *jogada*", "trilha": "a.mp3"}
     texto_bom = {"titulo": "Jogada insana", "descricao": "Corte da live de Canal X", "tags": ["jogo"]}
+    assert r._checar_short(bom, texto_bom, "Canal X", {"duracao_min": 20})["nivel"] == "aviso", "vídeo legado não tem verificação editorial"
+    bom["editorial"] = {"pendencias": [], "legenda_aplicada": True}
     assert r._checar_short(bom, texto_bom, "Canal X", {"duracao_min": 20})["nivel"] == "ok"
     ruim = r._checar_short({**bom, "video": None, "duracao": 200}, {**texto_bom, "titulo": "t" * 120}, "Canal X",
                            {"duracao_min": 20})
@@ -392,6 +395,35 @@ def cadastrar_canal_e_agenda_de_publicacao():
             caminho.write_text(original, encoding="utf-8")
 
 
+@teste
+def reedicao_recusa_previa_obsoleta():
+    from painel import servidor
+    from esteira.projeto import Projeto
+    from esteira.versoes_publicacao import versao_previa
+
+    with _ServidorIsolado() as raiz:
+        p = Projeto(_projeto_falso(raiz, "pendente_revisao"))
+        anterior = versao_previa(p)
+        p.salvar("metadados.json", {"shorts": [{"indice": 1, "titulo": "Texto alterado em outra aba"}]})
+        _espera_http(servidor._refazer_short, 409, p, "canal_teste", 1,
+                     {"gancho": "Ajuste antigo", "versao_previa": anterior})
+        assert not p.status.get("edicoes_pendentes"), "pedido obsoleto marcou reedição"
+
+
+@teste
+def painel_expoe_pendencia_da_automacao_do_canal():
+    from unittest.mock import patch
+    from painel import servidor
+    from esteira.projeto import Projeto
+
+    with _ServidorIsolado(), patch.object(Projeto, "listar", return_value=[]), \
+         patch.object(servidor, "_status_automacao", return_value={
+             "canal_teste": {"ativo": True, "pendencia_contexto": "Configure Conexões"}}):
+        dados = servidor.dados_do_painel()
+    c = next(c for c in dados["canais"] if c["id"] == "canal_teste")
+    assert c["automacao"]["pendencia"] == "Configure Conexões" and c["automacao"]["ativa"]
+
+
 def _pedido(host: str, cliente: str) -> SimpleNamespace:
     return SimpleNamespace(headers={"host": host}, client=SimpleNamespace(host=cliente), cookies={})
 
@@ -476,7 +508,7 @@ def aba_apis_guarda_o_app_do_google_sem_mostrar_o_segredo():
     with tempfile.TemporaryDirectory() as tmp:
         arquivo = Path(tmp) / "credenciais" / "client_secret.json"  # nunca o credenciais/ de verdade
         original = m6_publicacao.caminho_segredo
-        m6_publicacao.caminho_segredo = lambda: arquivo
+        m6_publicacao.caminho_segredo = lambda canal=None: arquivo
         token = sessao.USUARIO.set(ana)
         try:
             antes = rotas_apis.ver_apis_youtube()
@@ -526,6 +558,8 @@ def aba_apis_guarda_o_app_do_google_sem_mostrar_o_segredo():
 
 
 def main() -> int:
+    from esteira import log
+    log.preparar_console()
     falhas = 0
     for func in TESTES:
         try:

@@ -37,7 +37,7 @@ function desenharResumoECanais() {
 function resumo(d) {
   const faltas = [];
   if (d.app.erro) faltas.push(d.app.erro);
-  if (!d.app.configurado && !d.app.erro) faltas.push("cole o ID e o segredo do app do Google");
+  if (!d.app.configurado && !d.app.erro && !d.canais.some(c => c.app_configurado)) faltas.push("prepare o acesso no assistente do canal ou configure o app padrão do Google");
   if (!d.canais.some((c) => c.conectado)) faltas.push("conecte pelo menos um canal do YouTube");
   return el("section", { class: "card", "aria-live": "polite" },
     d.pronto
@@ -93,7 +93,7 @@ function secaoApp(d) {
   const app = d.app;
   const caixa = el("section", { class: "card secao-conta" },
     el("h2", { class: "titulo-gta", text: "App do Google (YouTube)" }),
-    el("p", { class: "pequeno", text: "Criado uma vez no Google Cloud e usado por todos os canais deste computador." }));
+    el("p", { class: "pequeno", text: "App padrão usado pelos canais sem configuração própria. Você também pode preparar um acesso por canal no assistente Conectar YouTube." }));
   if (!d.pode_editar_app) {
     caixa.append(el("p", { class: "pequeno", text: app.configurado
       ? "Configurado pelo administrador."
@@ -135,15 +135,15 @@ function secaoCanais(d) {
 
 function linhaCanal(c, appConfigurado) {
   const botao = el("button", { class: "botao pequeno turquesa", type: "button",
-    text: c.conectado ? "Reconectar" : "Conectar YouTube", disabled: !appConfigurado });
+    text: c.conectado ? "Reconectar" : "Conectar YouTube" });
   botao.addEventListener("click", () => {
     estado.canalId = c.id;
     guardarPreferencia("canal", c.id);
     abrirYoutube();  // mesma janela de login usada em Agendados e Conta
   });
-  const situacao = appConfigurado
+  const situacao = (c.app_configurado || appConfigurado)
     ? (c.conectado ? `YouTube: ${c.handle || c.canal_youtube || "conectado"}` : "Autorize o login da conta do YouTube deste canal.")
-    : "Configure o app do Google acima antes de conectar.";
+    : "Abra Conectar YouTube para preparar o acesso ou configure o app padrão acima.";
   return el("li", { class: "canal-conta" },
     el("div", { class: "canal-conta-topo" },
       el("div", {},

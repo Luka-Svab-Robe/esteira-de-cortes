@@ -10,11 +10,12 @@ outro agente escreve o roteiro) ou o gerador heurístico.
 from __future__ import annotations
 
 import json
+import os
 import re
 
 import requests
 
-from . import log
+from . import log, metricas
 from .config import env, env_bool
 
 
@@ -51,6 +52,8 @@ class ClienteLLM:
         self.modelo = modelo
         self.base_url = base_url
         self.chave = chave
+        self.token = env("ANTHROPIC_AUTH_TOKEN") if provedor == "anthropic" else ""
+        self.isolado = bool(env("ESTEIRA_CONTEXTO_USUARIO"))
         self.esforco = env("LLM_ESFORCO", "medium")
 
     @property
@@ -58,9 +61,10 @@ class ClienteLLM:
         return f"{self.provedor} ({self.modelo})"
 
     def gerar_json(self, sistema: str, usuario: str, esquema: dict, max_tokens: int = 32000) -> dict:
-        if self.provedor == "anthropic":
-            return self._anthropic(sistema, usuario, esquema, max_tokens)
-        return self._compativel(sistema, usuario, esquema, max_tokens)
+        with metricas.medir_llm(self):
+            if self.provedor == "anthropic":
+                return self._anthropic(sistema, usuario, esquema, max_tokens)
+            return self._compativel(sistema, usuario, esquema, max_tokens)
 
     # ----------------------------------------------------------- Anthropic
     def _anthropic(self, sistema: str, usuario: str, esquema: dict, max_tokens: int) -> dict:
@@ -68,13 +72,21 @@ class ClienteLLM:
             import anthropic
         except ImportError as exc:
             raise ErroLLM("Pacote 'anthropic' não instalado (rode python instalar.py).") from exc
-        cliente = anthropic.Anthropic(api_key=self.chave, max_retries=3) if self.chave else anthropic.Anthropic(max_retries=3)
+        # Argumentos explícitos impedem que o SDK recupere credenciais globais fora do contexto do job.
+        credencial = {"api_key": self.chave} if self.chave else {"auth_token": self.token or ""}
+        cliente = anthropic.Anthropic(**credencial, base_url=self.base_url or "https://api.anthropic.com", max_retries=3)
         parametros = dict(
             model=self.modelo, max_tokens=max_tokens, system=sistema,
             messages=[{"role": "user", "content": usuario}],
             thinking={"type": "adaptive"},
             output_config={"effort": self.esforco, "format": {"type": "json_schema", "schema": esquema}},
         )
+        if self.isolado:
+            # O SDK também lê cabeçalhos globais. A camada final omite todos eles e repõe só a autenticação do cliente.
+            cabecalhos = {linha.split(":", 1)[0].strip().lower(): anthropic.omit
+                          for linha in os.environ.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines() if ":" in linha}
+            cabecalhos.update({k.lower(): v for k, v in cliente.auth_headers.items()})
+            parametros["extra_headers"] = cabecalhos
         try:
             mensagem = self._anthropic_stream(cliente, parametros)
         except anthropic.AuthenticationError as exc:
@@ -91,6 +103,13 @@ class ClienteLLM:
             raise ErroLLM(f"Erro da API Anthropic ({exc.status_code}); tente de novo mais tarde.") from exc
         except anthropic.APIConnectionError as exc:
             raise ErroLLM("Sem conexão com a API Anthropic.") from exc
+        finally:
+            cliente.close()
+        uso = getattr(mensagem, "usage", None)
+        metricas.registrar_uso(entrada_tokens=getattr(uso, "input_tokens", None),
+                              saida_tokens=getattr(uso, "output_tokens", None),
+                              cache_leitura_tokens=getattr(uso, "cache_read_input_tokens", None),
+                              cache_criacao_tokens=getattr(uso, "cache_creation_input_tokens", None))
         if mensagem.stop_reason == "refusal":
             raise ErroLLM("O modelo recusou gerar este conteúdo. Reformule o tema.")
         if mensagem.stop_reason == "max_tokens":
@@ -145,7 +164,15 @@ class ClienteLLM:
             if resposta.status_code >= 400:
                 raise ErroLLM(f"{self.provedor} respondeu {resposta.status_code}: {resposta.text[:300]}")
             try:
-                conteudo = resposta.json()["choices"][0]["message"]["content"]
+                dados = resposta.json()
+                uso = dados.get("usage") or {}
+                entrada = uso.get("prompt_tokens")
+                cache = (uso.get("prompt_tokens_details") or {}).get("cached_tokens")
+                if type(entrada) is int and type(cache) is int and 0 <= cache <= entrada:
+                    entrada -= cache  # o total da API compatível inclui os tokens atendidos pelo cache
+                    metricas.registrar_uso(cache_leitura_tokens=cache)
+                metricas.registrar_uso(entrada_tokens=entrada, saida_tokens=uso.get("completion_tokens"))
+                conteudo = dados["choices"][0]["message"]["content"]
                 return extrair_json(conteudo)
             except (KeyError, IndexError, json.JSONDecodeError) as exc:
                 raise ErroLLM(f"Resposta inválida de {self.provedor}: {exc}") from exc
@@ -177,7 +204,8 @@ def _cliente_para(provedor: str, exigir_chave: bool = True) -> ClienteLLM | None
         tem_credencial = bool(env("ANTHROPIC_API_KEY") or env("ANTHROPIC_AUTH_TOKEN"))
         if exigir_chave and not tem_credencial:
             return None
-        return ClienteLLM("anthropic", env("ANTHROPIC_MODELO", "claude-opus-5-5"))
+        return ClienteLLM("anthropic", env("ANTHROPIC_MODELO", "claude-opus-5-5"),
+                          env("ANTHROPIC_BASE_URL", "https://api.anthropic.com"), env("ANTHROPIC_API_KEY"))
     if provedor in PROVEDORES_COMPATIVEIS:
         var_chave, var_url, url_padrao, var_modelo, modelo_padrao = PROVEDORES_COMPATIVEIS[provedor]
         chave = env(var_chave) if var_chave else None

@@ -178,7 +178,7 @@ def criar_env() -> None:
         (RAIZ / pasta).mkdir(exist_ok=True)
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(description="Instalador da Esteira Canal Dark")
     parser.add_argument("--sem-modelos", action="store_true", help="não baixa Kokoro/Whisper agora")
     parser.add_argument("--whisper", help="tamanho do modelo Whisper (tiny, base, small, medium)")
@@ -198,13 +198,14 @@ def main() -> None:
     criar_env()
     baixar_modelos(args)
     passo("Diagnóstico final")
-    # F13: só anuncia conclusão se o diagnóstico não achou problema crítico (ele sai com código 1 nesse caso)
-    if rodar([PY_VENV, RAIZ / "esteira.py", "diagnostico"], env={**os.environ, "ESTEIRA_SEM_VENV": "1"}) != 0:
-        sys.exit("\n✖ Instalação INCOMPLETA: há problema(s) crítico(s) listados acima. Corrija-o(s) e rode "
-                 "python instalar.py de novo.")
+    resultado = rodar([PY_VENV, RAIZ / "esteira.py", "diagnostico"], env={**os.environ, "ESTEIRA_SEM_VENV": "1"})
+    if resultado != 0:
+        aviso("Instalação incompleta: resolva os problemas críticos do diagnóstico e rode o instalador novamente.")
+        return resultado
     print("\nPronto! Abra esta pasta no Claude Code (ou outro agente) e peça, por exemplo:\n"
           "  “Crie um canal novo para mim” e depois “Crie um vídeo sobre o mistério do navio Mary Celeste”.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
