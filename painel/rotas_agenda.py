@@ -248,6 +248,23 @@ def corrigir_textos(canal: str, pasta: str, indice: int, corpo: dict = Body(...)
                                               "no YouTube Studio e tente de novo."}) from None
 
 
+@router.post("/api/agenda/{canal}/{pasta}/{indice}/agendar-envio")
+def agendar_envio(canal: str, pasta: str, indice: int):
+    """Dá data a um envio recuperado sem agendamento: mesmo vídeo, próximo horário livre do canal."""
+    from esteira import agendar_recuperado
+    from esteira.trava_publicacao import ErroPublicacao
+
+    srv = _srv()
+    p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    try:
+        return agendar_recuperado.agendar(p, c, indice)
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from None
+    except Exception:
+        raise HTTPException(502, {"mensagem": "O YouTube não confirmou a data. Atualize a agenda e confira o vídeo "
+                                              "antes de tentar de novo."}) from None
+
+
 def _retirar_short(p, c, indice, m6, restricoes, *, somente_agendado=False):
     short = next((s for s in (p.status.get("youtube") or {}).get("shorts", [])
                   if int(s.get("indice", 0)) == indice and s.get("id") and not s.get("restricao")), None)

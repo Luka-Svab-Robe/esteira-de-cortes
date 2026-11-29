@@ -300,6 +300,24 @@ async function painelRevisao(p, aoMudar) {
   return caixa;
 }
 
+/* envios recuperados que existem no YouTube mas ficaram sem data: agendar o mesmo vídeo, sem reenviar */
+function painelSemData(p, shorts, aoMudar) {
+  return el("div", { class: "aviso", role: "status" },
+    el("p", { text: "Estes envios estão no YouTube, privados e sem data. Depois de aprovar a versão na Revisão, agende o mesmo vídeo no próximo horário livre do canal (nada é reenviado)." }),
+    el("ul", { class: "lista" }, ...shorts.map((s) => {
+      const botao = el("button", { class: "botao pequeno cta", type: "button", text: "Agendar este envio",
+        "aria-label": `Agendar o envio do Short ${s.indice} no próximo horário` });
+      botao.addEventListener("click", () => comCarregando(botao, "Agendando…", async () => {
+        try {
+          const r = await postar(`/api/agenda/${encodeURIComponent(p.canal)}/${encodeURIComponent(p.id.split("/")[1])}/${s.indice}/agendar-envio`);
+          avisar(`Short ${s.indice} agendado para ${new Date(r.publicar_em).toLocaleString("pt-BR")}.`, "ok");
+          aoMudar();
+        } catch (e) { avisar(e.message, "erro"); }
+      }));
+      return el("li", {}, el("span", { class: "titulo", text: `Short ${s.indice} · ${s.titulo || ""}` }), botao);
+    })));
+}
+
 async function painelPublicar(p, aoMudar) {
   const caixa = el("div", { class: "etapa-texto" });
   if (p.estado === "publicacao_incerta") {
@@ -318,6 +336,8 @@ async function painelPublicar(p, aoMudar) {
   if (!["agendado", "cancelamento_pendente"].includes(p.estado) && !p.cancelamento && p.shorts.some((s) => s.youtube?.id)) {
     caixa.append(el("p", { class: "aviso", text: "Parte dos Shorts já foi enviada. Você pode retomar os restantes ou cancelar os envios para editar a seleção e os textos." }),
       botaoCancelar(p, aoMudar));
+    const semData = p.shorts.filter((s) => s.youtube?.id && !s.youtube.publicar_em && !s.youtube.restricao && !s.youtube.publicado_em);
+    if (semData.length) caixa.append(painelSemData(p, semData, aoMudar));
   }
   if (p.estado === "agendado" || p.estado === "cancelamento_pendente" || p.cancelamento) {
     if (p.cancelamento || p.estado === "cancelamento_pendente") {

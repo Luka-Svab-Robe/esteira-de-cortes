@@ -758,8 +758,9 @@ def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> di
         raise ErroPublicacao("Nenhum Short selecionado para publicar.")
     if not simular and any(s.get("id") and not _parse_data(s.get("publicar_em"))
                            for s in (projeto.status.get("youtube") or {}).get("shorts", [])):
-        mensagem = ("Há um envio reconhecido sem data agendada no YouTube. Confira a situação no YouTube Studio; "
-                    "para substituir ou enviar com outra data, conclua o cancelamento antes de retomar.")
+        mensagem = ("Há um envio reconhecido sem data agendada no YouTube. Aprove a versão na Revisão e use "
+                    "\"Agendar este envio\" na etapa Publicar (o mesmo vídeo, sem reenviar); para substituí-lo, "
+                    "conclua o cancelamento antes de retomar.")
         projeto.definir_estado("pendente_revisao", mensagem)
         raise ErroPublicacao(mensagem)
     selecionados = _sem_shorts_repetidos(projeto, meta, selecionados, simular)
