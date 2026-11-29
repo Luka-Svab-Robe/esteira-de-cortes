@@ -60,3 +60,17 @@ Retomada na branch `integracao/youtube-instagram-atualizada`, base `ea3aa0e`, á
 As demais pendências da próxima retomada permanecem abertas; esta entrega não conclui o B10 integral, não ensaia OAuth real nem restaura uma estação completa.
 
 Verificação: **260/260 testes unittest**, **cortes 29/29** e **plataforma 20/20**. Os 16 testes específicos de backup passaram sem casos ignorados, incluindo WAL aberto, recuperação pelo código de contas, nomes 8.3, fluxos NTFS e junção real. A revisão independente identificou três problemas de exclusão de segredos e compatibilidade; regressões reproduziram os casos antes das correções e a rechecagem do revisor confirmou todos resolvidos, sem achado importante residual neste escopo. CLI em texto/JSON, compilação dos módulos e `git diff --check` passaram. Não houve mudança de conta, mídia, credencial, aprovação, envio ou agenda real; trabalho permanece na árvore atual, sem commit ou push nesta retomada.
+
+## Continuação — 29/11/2026 (tarde): fontes, textos no mesmo ID, limpeza, vigia, backup e acessibilidade
+
+Base `1706bb5`, branch `integracao/youtube-instagram-atualizada`, diagnóstico rápido sem falhas obrigatórias. Commits por evolução, cada um com testes simples e a suíte unittest completa passando; detalhes em [execução do backlog](execucao-backlog.md) e [recuperação de dados](recuperacao-dados.md).
+
+- **B01:** `fontes verificar` e `fontes reconfirmar` (consulta → código → confirmação; autorização preservada) e "Conferir identidade" na aba Canais. Na instalação real, só a leitura: uma fonte em atenção (nomes antigos no cadastro), não reconfirmada.
+- **B03:** correção de título/descrição/tags de Short agendado no mesmo ID (`videos.update` só com `snippet`), na aba Agendados e em `youtube corrigir-textos`. A revisão própria encontrou dois problemas, ambos corrigidos com regressão: o botão estava numa tela onde projetos agendados não aparecem, e a validação devolvia o projeto agendado à revisão quando a versão divergia.
+- **B10:** limpeza confirmada dos intermediários (`espaco --limpar <código>` e aba Conta → Espaço em disco); backup operacional dos registros (`backup criar | conferir | restaurar` e aba Conta → Backup). Na instalação real: prévia de 37,9 GB sem candidatos; cópia de 42 registros conferida e removida.
+- **B04:** aviso e alternância da vigia com o painel fechado na aba Agendados.
+- **B07:** auditoria automática de nome acessível, teclado e alvo de 24 px em Canais, Textos, Agendados e Conta; rótulos de caixas de seleção ampliados.
+
+Verificação final: suíte unittest completa e os 21 roteiros de navegador passando. Nenhum envio, aprovação, agendamento, tarefa do sistema, fonte ou arquivo real foi alterado. O painel em execução ainda usa o código anterior até ser reiniciado.
+
+Próxima retomada: reiniciar o painel quando não houver trabalho em andamento; B06 (instalação limpa e atualização/reversão), B08 (piloto audiovisual autorizado), restauração de estação completa e renovação de OAuth; estender a auditoria de acessibilidade a Revisão, Publicar e Serviços.
