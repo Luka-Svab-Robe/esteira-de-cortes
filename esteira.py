@@ -235,9 +235,20 @@ def cmd_status(args) -> int:
 
 def cmd_espaco(args) -> int:
     from esteira.config import PASTA_PROJETOS
-    from esteira.espaco import inventariar
+    from esteira.espaco import codigo_limpeza, inventariar, limpar
 
+    if args.limpar:
+        r = limpar(PASTA_PROJETOS, args.canal, args.dias, args.limpar)
+        if args.json:
+            print(json.dumps(r, ensure_ascii=False, indent=2))
+            return 0
+        print(f"Removidos {r['removidos']} intermediário(s), {r['bytes_removidos'] / 1024**2:.2f} MiB; "
+              f"{r['preservados']} mantido(s) após nova conferência.")
+        for aviso in r["avisos"]:
+            print(f"  ⚠ {aviso}")
+        return 0
     dados = inventariar(PASTA_PROJETOS, args.canal, args.dias)
+    dados["codigo_limpeza"] = codigo_limpeza(dados)
     if args.json:
         print(json.dumps(dados, ensure_ascii=False, indent=2))
         return 0
@@ -253,6 +264,10 @@ def cmd_espaco(args) -> int:
           f"{dados['bytes_unicos'] / 1024**2:.2f} MiB sem contar hardlinks repetidos.")
     for aviso in dados["avisos"]:
         print(f"  {aviso}")
+    if dados["codigo_limpeza"]:
+        canal = f" --canal {args.canal}" if args.canal else ""
+        print("\nPara apagar só esses intermediários (fontes, vídeos finais e registros ficam):\n"
+              f"  python esteira.py espaco{canal} --dias {args.dias} --limpar {dados['codigo_limpeza']}")
     return 0
 
 
@@ -756,10 +771,11 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--projeto", default="ultimo")
     s.set_defaults(func=cmd_status)
 
-    s = sub.add_parser("espaco", help="relatório de espaço e prévia de retenção, sem apagar arquivos")
+    s = sub.add_parser("espaco", help="relatório de espaço e prévia de retenção; --limpar apaga a prévia confirmada")
     s.add_argument("--canal")
     s.add_argument("--dias", type=int, default=30, help="idade mínima dos intermediários para conferência (padrão: 30)")
     s.add_argument("--json", action="store_true", help="mostra o relatório estruturado")
+    s.add_argument("--limpar", metavar="CODIGO", help="apaga os intermediários da prévia com este código (reconfere antes)")
     s.set_defaults(func=cmd_espaco)
 
     s = sub.add_parser("backup", help="ensaio isolado de recuperação com dados fictícios")

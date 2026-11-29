@@ -245,6 +245,7 @@ avisar o usuário.
 | "Cancele o agendamento / não publique mais" (explícito) | `python esteira.py cancelar-agendamento --projeto P` — os envios ficam **privados** no YouTube (nada é apagado), a agenda é liberada e o projeto volta para revisão |
 | "Troque a voz / a cor / o horário" | edite `canais/C/identidade.yaml` (vozes: `pm_alex`, `pm_santa`, `pf_dora` / `pt-BR-AntonioNeural`, `pt-BR-FranciscaNeural`) |
 | "Baixe os modelos de voz" | `python esteira.py modelos baixar` |
+| "Quanto espaço os vídeos ocupam?" / "libere espaço" | `python esteira.py espaco [--canal C] [--dias 30]` (só lê; mostra um código). **Só com o "pode apagar" do usuário** rode `espaco … --limpar <código>`: apaga apenas intermediários antigos (render, cenas, mídia, trechos HD) de projetos agendados/descartados; fontes, vídeos finais e registros ficam |
 | "Teste se está tudo funcionando" | `python testes/teste_fumaca.py` (ou `--offline`) |
 
 ---

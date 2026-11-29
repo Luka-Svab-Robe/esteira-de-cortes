@@ -1,10 +1,15 @@
-"""Inventário local de espaço e prévia conservadora de retenção. Nunca apaga arquivos."""
+"""Inventário local de espaço, prévia conservadora de retenção e limpeza confirmada dos intermediários.
+
+`inventariar` só lê. `limpar` apaga apenas os intermediários listados na prévia, depois de a pessoa repetir o
+código dela, e reconfere cada projeto e arquivo sob a trava do canal no momento de apagar."""
 from __future__ import annotations
 
 import datetime as dt
 import os
 from pathlib import Path
 import re
+import stat as stat_mod
+from types import SimpleNamespace
 
 from . import util
 from .projeto import ESTADOS
@@ -127,3 +132,67 @@ def inventariar(raiz: Path, canal_id: str | None = None, dias: int = 30,
             saida["total_bytes"] += projeto["total_bytes"]
             saida["candidatos_bytes"] += projeto["candidatos_bytes"]
     return saida
+
+
+def codigo_limpeza(dados: dict) -> str:
+    """Identifica a lista exata de candidatos mostrada na prévia (vazio quando não há nada a limpar)."""
+    itens = sorted((p["projeto"], c["caminho"], c["bytes"]) for p in dados["projetos"] for c in p["candidatos"])
+    return util.hash_dados(itens)[:12] if itens else ""
+
+
+def _ainda_candidato(pasta: Path, relativo: str, tamanho: int, limite: float) -> bool:
+    arquivo = pasta / relativo
+    if any(_link(p) for p in (arquivo, *arquivo.parents) if p.is_relative_to(pasta)):
+        return False
+    try:
+        st = arquivo.lstat()
+    except OSError:
+        return False
+    return (stat_mod.S_ISREG(st.st_mode) and st.st_size == tamanho and st.st_mtime <= limite
+            and _categoria(Path(relativo)) == "intermediarios")
+
+
+def limpar(raiz: Path, canal_id: str | None, dias: int, codigo: str, agora: dt.datetime | None = None) -> dict:
+    """Apaga os intermediários da prévia identificada por `codigo`; o resto é sempre preservado."""
+    from .trava_publicacao import ErroPublicacao, trava_publicacao
+
+    agora = agora or dt.datetime.now(dt.timezone.utc)
+    previa = inventariar(raiz, canal_id, dias, agora)
+    esperado = codigo_limpeza(previa)
+    resultado = {"removidos": 0, "bytes_removidos": 0, "preservados": 0, "avisos": []}
+    if not esperado:
+        resultado["avisos"].append("Nenhum intermediário antigo para limpar.")
+        return resultado
+    if str(codigo or "").strip() != esperado:
+        raise ValueError("A lista de candidatos mudou (ou o código não confere). Consulte o espaço de novo e "
+                         "confira a lista antes de limpar.")
+    raiz = Path(raiz).resolve()
+    limite = agora.timestamp() - dias * 86400
+    for projeto in previa["projetos"]:
+        if not projeto["candidatos"]:
+            continue
+        nome_canal, nome_pasta = projeto["projeto"].split("/", 1)
+        pasta = raiz / nome_canal / nome_pasta
+        try:
+            with trava_publicacao(SimpleNamespace(pasta=raiz.parent / "canais" / nome_canal)):
+                _, protecao, _ = _protecao(pasta, raiz)
+                if protecao or _link(pasta):
+                    resultado["preservados"] += len(projeto["candidatos"])
+                    resultado["avisos"].append(f"{projeto['projeto']}: voltou a ter trabalho ou proteção; nada removido.")
+                    continue
+                for candidato in projeto["candidatos"]:
+                    if not _ainda_candidato(pasta, candidato["caminho"], candidato["bytes"], limite):
+                        resultado["preservados"] += 1
+                        continue
+                    try:
+                        (pasta / candidato["caminho"]).unlink()
+                    except OSError:
+                        resultado["preservados"] += 1
+                        resultado["avisos"].append(f"{projeto['projeto']}: um arquivo estava em uso e foi mantido.")
+                        continue
+                    resultado["removidos"] += 1
+                    resultado["bytes_removidos"] += candidato["bytes"]
+        except ErroPublicacao:
+            resultado["preservados"] += len(projeto["candidatos"])
+            resultado["avisos"].append(f"{projeto['projeto']}: o canal está ocupado ou indisponível; nada removido.")
+    return resultado
