@@ -30,7 +30,44 @@ export async function renderConta() {
       ? secao("Entrar com senha", "Hoje o painel abre direto neste computador, sem senha. Se outras pessoas usam este PC ou se você quer ter uma equipe, proteja com e-mail e senha.", formProteger())
       : secao("Senha e acesso", "", formSenha(), conta.papel === "admin" ? formSemSenha() : null),
     conta.papel === "admin" && !aberto ? secao("Equipe", "Crie contas para quem trabalha com você. Cada um vê só os próprios canais.", usuarios()) : null,
+    conta.papel === "admin" ? secao("Backup dos registros", "Cópia das configurações, históricos, contas e registros de publicação (sem vídeos nem senhas de acesso). Fica na pasta backups deste computador.", backups()) : null,
   ].filter(Boolean));
+}
+
+/* ------------------------------------------------------------ backup (administrador) */
+function backups() {
+  const lista = el("ul", { class: "lista backups", "aria-live": "polite" }, el("li", { class: "esqueleto", style: "height:40px" }));
+  const tamanho = (bytes) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const carregar = async () => {
+    try {
+      const { copias } = await api("/api/backups");
+      if (!copias.length) return lista.replaceChildren(el("li", { class: "pequeno", text: "Nenhuma cópia ainda." }));
+      lista.replaceChildren(...copias.map((c) => {
+        const conferir = el("button", { class: "botao pequeno", type: "button", text: "Conferir",
+          "aria-label": `Conferir a cópia de ${new Date(c.criado_em).toLocaleString("pt-BR")}` });
+        conferir.addEventListener("click", () => comCarregando(conferir, "Conferindo…", async () => {
+          try {
+            const r = await postar(`/api/backups/${encodeURIComponent(c.nome)}/conferir`);
+            avisar(`Cópia íntegra: ${r.arquivos} registros conferidos.`, "ok");
+          } catch (e) { avisar(e.message, "erro"); }
+        }));
+        return el("li", {}, el("div", {},
+          el("strong", { text: new Date(c.criado_em).toLocaleString("pt-BR") }),
+          el("div", { class: "pequeno", text: `${c.arquivos} registros · ${tamanho(c.bytes)} · backups/${c.nome}` })), conferir);
+      }));
+    } catch (e) { lista.replaceChildren(el("li", { class: "aviso erro", role: "alert", text: e.message })); }
+  };
+  const criar = el("button", { class: "botao turquesa", type: "button", text: "＋ Criar cópia agora" });
+  criar.addEventListener("click", () => comCarregando(criar, "Copiando…", async () => {
+    try {
+      const r = await postar("/api/backups");
+      avisar(`Cópia criada: ${r.copia.arquivos} registros de ${r.canais} canal(is) e ${r.projetos} live(s).`, "ok");
+      carregar();
+    } catch (e) { avisar(e.message, "erro"); }
+  }));
+  carregar();
+  return el("div", {}, lista, el("div", { class: "acoes" }, criar),
+    el("p", { class: "pequeno", text: "A chave que protege as conexões de IA (dados/.chave_plataforma) não entra na cópia: guarde-a em outro lugar seguro. Para restaurar, peça ao assistente — sempre numa pasta nova, sem apagar a instalação atual." }));
 }
 
 /* ------------------------------------------------------------ modo de acesso (com ou sem senha) */

@@ -46,3 +46,7 @@ Coordenação: o comando recusa se algum canal tem produção em andamento (`.wo
 `backup conferir --copia PASTA` restaura numa pasta temporária, confere todos os SHA-256 e apaga o temporário. `backup restaurar --copia PASTA --destino NOVA` restaura numa pasta nova; a instalação ativa nunca é sobrescrita. Para voltar a usar os dados, a pessoa copia os registros desejados com o painel e o worker parados, e provisiona a chave original guardada à parte.
 
 Evidência: seis testes com instalação sintética (seleção sem mídia nem segredos, SQLite com WAL aberto, conferência, restauração, adulteração, produção em andamento, canal ocupado, destino existente). Na instalação real, a cópia para uma pasta temporária gerou 42 registros, passou na conferência e foi apagada em seguida. A restauração de uma estação completa e a renovação de OAuth continuam sem ensaio.
+
+### No painel
+
+Aba Conta → **Backup dos registros**, visível só para o administrador (a cópia reúne dados de todas as contas): "Criar cópia agora" e a lista das cópias em `backups/` com "Conferir". Não há botão de restaurar; a restauração continua sendo pedida ao assistente e sempre vai para pasta nova. Rotas `GET/POST /api/backups` e `POST /api/backups/{nome}/conferir` exigem administrador, limitam tentativas e aceitam apenas nomes `registros-AAAA-MM-DD_HHMMSS`. Testes: cinco de rota (administrador, membro recusado, nome inválido, adulteração, produção em andamento, pastas estranhas) e um roteiro Chromium com auditoria de acessibilidade da aba Conta.
