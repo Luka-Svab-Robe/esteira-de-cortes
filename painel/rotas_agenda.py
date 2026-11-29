@@ -182,6 +182,30 @@ def publicar_agora(canal: str, pasta: str, indice: int):
         raise HTTPException(502, {"mensagem": "O YouTube não confirmou a publicação. Atualize a agenda e confira o vídeo antes de tentar novamente."}) from None
 
 
+@router.post("/api/agenda/{canal}/{pasta}/{indice}/textos")
+def corrigir_textos(canal: str, pasta: str, indice: int, corpo: dict = Body(...)):
+    """Corrige título, descrição e tags de um Short agendado no mesmo ID (sem reenviar nem mudar a data)."""
+    from esteira import textos_publicados
+    from esteira.trava_publicacao import ErroPublicacao
+    from painel import sessao
+
+    srv = _srv()
+    p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    tags = corpo.get("tags")
+    try:
+        return textos_publicados.atualizar(p, c, indice, corpo.get("titulo"), corpo.get("descricao", ""),
+                                           tags if isinstance(tags, list) else None,
+                                           versao_previa=corpo.get("versao_previa"),
+                                           revisor=(sessao.USUARIO.get() or {}).get("id"))
+    except ValueError as exc:
+        raise HTTPException(400, {"mensagem": str(exc)}) from None
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from None
+    except Exception:
+        raise HTTPException(502, {"mensagem": "O YouTube não confirmou a correção. Nada mudou aqui; confira o Short "
+                                              "no YouTube Studio e tente de novo."}) from None
+
+
 def _retirar_short(p, c, indice, m6, restricoes, *, somente_agendado=False):
     short = next((s for s in (p.status.get("youtube") or {}).get("shorts", [])
                   if int(s.get("indice", 0)) == indice and s.get("id") and not s.get("restricao")), None)

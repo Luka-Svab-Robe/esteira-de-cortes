@@ -335,9 +335,12 @@ def _corpo(titulo: str, descricao: str, tags: list[str], categoria, publicar_em:
               "license": cfg.get("licenca", "youtube"), "embeddable": True}
     if cfg.get("declarar_conteudo_sintetico", True):
         status["containsSyntheticMedia"] = True
-    return {"snippet": {"title": titulo[:100], "description": descricao[:5000], "tags": tags,
-                        "categoryId": str(categoria), "defaultLanguage": "pt-BR", "defaultAudioLanguage": "pt-BR"},
-            "status": status}
+    return {"snippet": snippet(titulo, descricao, tags, categoria), "status": status}
+
+
+def snippet(titulo: str, descricao: str, tags: list[str], categoria) -> dict:
+    return {"title": titulo[:100], "description": descricao[:5000], "tags": tags,
+            "categoryId": str(categoria), "defaultLanguage": "pt-BR", "defaultAudioLanguage": "pt-BR"}
 
 
 def planejar(projeto: Projeto, canal: Canal, youtube=None) -> dict:

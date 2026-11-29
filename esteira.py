@@ -426,6 +426,21 @@ def cmd_youtube(args) -> int:
     from esteira.modulos import m6_publicacao
 
     canal = Canal.carregar(args.canal)
+    if args.acao == "corrigir-textos":
+        from esteira import textos_publicados
+        from esteira.versoes_publicacao import versao_previa
+
+        if not (args.projeto and args.indice and args.titulo):
+            raise ValueError("Informe --projeto, --indice e --titulo (e, se quiser, --descricao e --tags).")
+        projeto = _projeto(args.projeto)
+        meta = next((s for s in (projeto.ler("metadados.json", {}) or {}).get("shorts", [])
+                     if int(s["indice"]) == int(args.indice)), {})
+        tags = [x.strip() for x in args.tags.split(",")] if args.tags is not None else meta.get("tags", [])
+        r = textos_publicados.atualizar(projeto, canal, int(args.indice), args.titulo,
+                                        args.descricao if args.descricao is not None else meta.get("descricao", ""),
+                                        tags, versao_previa=versao_previa(projeto), revisor="terminal")
+        log.ok("Textos corrigidos no YouTube (mesmo vídeo e mesma data)." if r["alterado"] else "Nada mudou nos textos.")
+        return 0
     if args.acao == "reconciliar":
         from esteira import reconciliacao_publicacao as reconciliacao
 
@@ -814,7 +829,8 @@ def construir_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_trilhas)
 
     s = sub.add_parser("youtube", help="conexão com o YouTube (autenticar | agenda | perfil | restricoes)")
-    s.add_argument("acao", choices=["autenticar", "agenda", "perfil", "restricoes", "reagendar", "reconciliar"],
+    s.add_argument("acao", choices=["autenticar", "agenda", "perfil", "restricoes", "reagendar", "reconciliar",
+                                    "corrigir-textos"],
                    help="restricoes: confere os Shorts enviados e tira da agenda (privado) os que tiverem restrição")
     s.add_argument("--canal", required=True)
     s.add_argument("--sem-navegador", action="store_true")
@@ -823,6 +839,10 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--video-id", help="ID encontrado no YouTube Studio (reconciliar)")
     s.add_argument("--confirmar", help="código da consulta após conferência humana do conteúdo e da versão")
     s.add_argument("--json", action="store_true", help="resultado estruturado da reconciliação")
+    s.add_argument("--indice", type=int, help="corrigir-textos: número do Short agendado")
+    s.add_argument("--titulo", help="corrigir-textos: novo título")
+    s.add_argument("--descricao", help="corrigir-textos: nova descrição (sem ela, mantém a atual)")
+    s.add_argument("--tags", help="corrigir-textos: tags separadas por vírgula (sem elas, mantém as atuais)")
     s.set_defaults(func=cmd_youtube)
 
     s = sub.add_parser("vigia", help="confere agendados sem depender do painel nem da produção")
