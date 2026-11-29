@@ -172,6 +172,23 @@ class CorrigirTextos(AmbientePublicacao):
             self.youtube.falhar = False
             self.assertTrue(rotas_agenda.corrigir_textos("teste", "live", 1, {**corpo, "tags": []})["alterado"])
 
+    def test_agenda_marca_corrigivel_so_o_short_elegivel(self):
+        import datetime as dt
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from painel import rotas_agenda
+        srv = SimpleNamespace(_url=lambda p, arquivo: "")
+        agora = dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc)
+        with patch.object(rotas_agenda, "_srv", return_value=srv):
+            enviados, _ = rotas_agenda._shorts_do_projeto(self.p, agora)
+            self.assertTrue(all(e.get("corrigivel") for e in enviados))
+            self.assertEqual(enviados[0]["versao_previa"], v.versao_previa(self.p))
+            self.assertEqual((enviados[0]["descricao"], enviados[0]["tags"]), ("Teste", []))
+            self.p.salvar("cancelamento.json", {"pedido_em": "x"})
+            enviados, _ = rotas_agenda._shorts_do_projeto(self.p, agora)
+            self.assertFalse(any(e.get("corrigivel") for e in enviados))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -138,8 +138,8 @@ input[type="time"] { color-scheme: dark; }
 input:focus, textarea:focus, select:focus { border-color: var(--rosa); box-shadow: 0 0 0 3px rgba(255, 45, 149, .2); }
 textarea { resize: vertical; }
 label.campo { display: grid; gap: 5px; font-size: 13px; color: var(--suave); }
-.marcar { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--suave); }
-.marcar input { accent-color: var(--rosa); }
+.marcar { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--suave); min-height: 28px; cursor: pointer; }
+.marcar input { accent-color: var(--rosa); width: 18px; height: 18px; flex: none; }
 .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 /* esqueleto (carregamento animado) */

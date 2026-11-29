@@ -92,12 +92,22 @@ def _shorts_do_projeto(p: Projeto, agora: dt.datetime) -> tuple[list[dict], list
         return {**origem, "indice": n, "titulo": texto.get("titulo") or feito.get("titulo", ""),
                 "video": srv._url(p, feito.get("arquivo")), "duracao": feito.get("duracao")}
 
+    from esteira.destinos_publicacao import destinos
+
     enviados = [{**item(n), "id": s["id"], "url": s.get("url", ""), "quando": s.get("publicar_em", ""),
                  "situacao": _situacao(s, agora), "antecipacao_pendente": bool(s.get("antecipacao_pendente")),
                  "motivo": s.get("restricao") or ("publicação imediata aguardando confirmação; confira no YouTube ou tente novamente"
                      if s.get("antecipacao_pendente") else "")} for n, s in sorted(no_yt.items())]
+    corrigiveis = [e for e in enviados if p.estado == "agendado" and not p.ler("cancelamento.json")
+                   and e["situacao"] == "agendado" and not e["antecipacao_pendente"]
+                   and "instagram" not in destinos(meta.get(e["indice"], {}))]
+    if corrigiveis:  # textos editáveis no mesmo ID: o painel envia a prévia que mostrou
+        from esteira.versoes_publicacao import versao_previa
+        previa = versao_previa(p)
+        for e in corrigiveis:
+            texto = meta.get(e["indice"], {})
+            e.update(corrigivel=True, versao_previa=previa, descricao=texto.get("descricao", ""), tags=texto.get("tags", []))
     espera = _motivo_da_espera(p)
-    from esteira.destinos_publicacao import destinos
     fila = [{**item(n), "espera": espera} for n, t in sorted(meta.items())
             if p.estado in ESPERANDO_ENVIO and t.get("selecionado") and n not in no_yt and "youtube" in destinos(t)]
     return enviados, fila

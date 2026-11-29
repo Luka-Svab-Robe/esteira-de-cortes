@@ -2,6 +2,7 @@
    (Shorts prontos esperando o YouTube liberar), com o dia previsto. Um Short pode sair da agenda por aqui. */
 import { $, api, avisar, comCarregando, confirmar, el, postar } from "./base.js";
 import { canal, estado } from "./estado.js";
+import { corrigirNoYouTube } from "./corrigir_textos.js";
 
 const ATUALIZAR_MS = 60000;
 let ultimo = 0;
@@ -229,7 +230,7 @@ function origem(s) {
     s.rodada > 1 ? `rodada ${s.rodada}` : "", `Short ${s.indice}`].filter(Boolean).join(" · ");
 }
 
-function linha(s, { data, pill, acoes = [] }) {
+function linha(s, { data, pill, acoes = [], extra = null }) {
   return el("li", { class: "item-agenda" },
     s.video ? el("video", { class: "mini", src: s.video, preload: "metadata", muted: true, playsinline: true,
       onmouseenter: (ev) => ev.currentTarget.play().catch(() => {}), onmouseleave: (ev) => ev.currentTarget.pause() })
@@ -238,7 +239,7 @@ function linha(s, { data, pill, acoes = [] }) {
       el("span", { class: "data", text: data }),
       el("strong", { class: "titulo", text: s.titulo || "Short" }),
       el("span", { class: "pequeno", text: origem(s) }),
-      s.motivo ? el("span", { class: "pequeno motivo", text: `Motivo: ${s.motivo}` }) : null),
+      s.motivo ? el("span", { class: "pequeno motivo", text: `Motivo: ${s.motivo}` }) : null, extra),
     el("div", { class: "lado" }, pill, ...acoes));
 }
 
@@ -339,6 +340,7 @@ export async function renderAgendados(forcar = false) {
   }
   if (!c) { raiz.replaceChildren(el("div", { class: "vazio" }, el("strong", { text: "Nenhum canal ainda" }))); return; }
   if (!forcar && Date.now() - ultimo < ATUALIZAR_MS) return;
+  if (!forcar && raiz.querySelector(".corrigir-youtube[data-sujo], .corrigir-youtube[open]")) return;  // não apaga edição
   ultimo = Date.now();
   let d;
   try {
@@ -399,7 +401,8 @@ export async function renderAgendados(forcar = false) {
     secao("Agendados no YouTube", d.agendados, "Nada agendado ainda.",
       (s) => linha(s, { data: s.antecipacao_pendente ? "Publicação aguardando confirmação" : quando(s.quando),
         pill: el("span", { class: "pill agendado", text: s.antecipacao_pendente ? "Confira no YouTube" : "Agendado" }),
-        acoes: [botaoPublicarAgora(s, "YouTube"), botaoYoutube(s), botaoRetirar(s)] })),
+        acoes: [botaoPublicarAgora(s, "YouTube"), botaoYoutube(s), botaoRetirar(s)],
+        extra: s.corrigivel ? corrigirNoYouTube(s, c.id, () => renderAgendados(true)) : null })),
     secao("Na fila de envio", d.fila,
       "Nenhum Short esperando. Para retomar um envio que falhou, abra a live no Painel.",
       (s) => linha(s, { data: s.previsto ? `previsto ${quando(s.previsto)}` : "na fila",
