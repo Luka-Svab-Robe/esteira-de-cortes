@@ -340,6 +340,19 @@ class Adaptador(unittest.TestCase):
             self.meta.inspecionar_token()
         self.assertNotIn("SINTETICO", str(exc.exception))
 
+    def test_debug_recusado_identifica_autorizacao_do_aplicativo_e_nao_culpa_token_usuario(self):
+        self.responder({"error": {"code": 190, "message": "SEGREDO_SINTETICO"}}, 401)
+        with self.assertRaises(ErroInstagram) as exc:
+            self.meta.inspecionar_token()
+        self.assertIn("autorização do aplicativo", str(exc.exception))
+        self.assertIn("ID e o segredo", str(exc.exception))
+        self.assertNotIn("gere um novo token de usuário", str(exc.exception))
+        self.assertNotIn("SINTETICO", str(exc.exception))
+        # Recusa do token de usuário numa consulta comum mantém orientação própria.
+        with self.assertRaises(ErroInstagram) as exc:
+            self.meta.perfil("101")
+        self.assertIn("gere um novo token de usuário", str(exc.exception))
+
     def test_listagem_distingue_pagina_ausente_instagram_ausente_e_acesso_insuficiente(self):
         for dados, texto in (([], "nenhuma Página"),
                              ([{"id": "201", "tasks": ["MANAGE"], "access_token": "PAGINA"}], "Instagram profissional vinculado"),

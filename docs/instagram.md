@@ -24,6 +24,7 @@ O Explorador da Graph API é uma ferramenta de configuração e testes de aplica
 O painel informa a etapa que falhou: conferência do token, troca por acesso duradouro ou busca das Páginas e perfis. Erros recebidos da Meta mostram somente o status HTTP e os códigos numéricos, sem copiar mensagens remotas, URLs ou tokens. Você pode compartilhar apenas essa mensagem para obter ajuda.
 
 - **Token de outro aplicativo:** selecione no Explorador da Graph API o mesmo aplicativo cujo ID foi salvo na Esteira.
+- **Autorização do aplicativo recusada na conferência:** essa etapa usa uma autorização do aplicativo, diferente do token de usuário. Confira o ID e o segredo em **Configurações do app → Básico** na Meta e salve os dois em **Preparar** na Esteira. Use o segredo desse mesmo app; não use o token de usuário, o token do cliente ou as credenciais de outro aplicativo do Instagram. Confira também se **Aplicativo nativo ou para computador** está desligado. Se `me?fields=id,name` funciona no Explorador, isso não valida o segredo salvo na Esteira.
 - **Permissões ausentes:** gere um token novamente após selecionar as quatro permissões; marcar a lista não altera o token anterior.
 - **Nenhuma Página retornada:** confira se a conta que autorizou tem acesso à Página e se ela foi selecionada na autorização.
 - **Páginas sem Instagram profissional vinculado:** confira o vínculo entre a Página autorizada e a conta de Criador ou Empresa.

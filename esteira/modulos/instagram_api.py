@@ -47,7 +47,7 @@ def _inteiro(valor, *, minimo=0):
         raise ErroInstagram("A Meta retornou uma informação numérica inválida.") from None
 
 
-def _erro_api(dados, status):
+def _erro_api(dados, status, *, aplicativo=False):
     """Apenas códigos numéricos remotos; nunca message, URL ou trace da Meta."""
     erro = dados.get("error") if isinstance(dados, dict) else None
     erro = erro if isinstance(erro, dict) else {}
@@ -59,7 +59,9 @@ def _erro_api(dados, status):
     if valido(subcodigo):
         detalhes.append(f"subcódigo {subcodigo}")
     mensagem = "A Meta recusou a operação (" + "; ".join(detalhes) + "). "
-    if valido(codigo) and codigo in (102, 190):
+    if aplicativo and valido(codigo) and codigo in (102, 190):
+        mensagem += "A Meta recusou a autorização do aplicativo usada para conferir o token. Confira o ID e o segredo do aplicativo em Configurações do app → Básico e salve-os na etapa Preparar da Esteira. Confira também se Aplicativo nativo ou para computador está desligado. Essa resposta não confirma que o token de usuário venceu."
+    elif valido(codigo) and codigo in (102, 190):
         mensagem += "A autorização é inválida, venceu ou foi revogada. Confira o aplicativo selecionado e gere um novo token de usuário."
     elif valido(codigo) and (codigo == 10 or 200 <= codigo <= 299):
         mensagem += "Confira as permissões concedidas e o acesso da sua conta à Página e ao aplicativo."
@@ -99,7 +101,7 @@ class Meta:
                 erro = resposta.json()
             except Exception:
                 erro = {}
-            raise _erro_api(erro, resposta.status_code)
+            raise _erro_api(erro, resposta.status_code, aplicativo=token is not None)
         try:
             dados = resposta.json()
             if not isinstance(dados, dict) or "debug_info" in dados:
@@ -107,7 +109,7 @@ class Meta:
         except Exception:
             raise ErroInstagram("Não consegui concluir a consulta à Meta. Confira a conexão e autorize novamente se necessário.") from None
         if "error" in dados:
-            raise _erro_api(dados, resposta.status_code)
+            raise _erro_api(dados, resposta.status_code, aplicativo=token is not None)
         return dados
 
     def _graph(self, metodo, caminho, *, params=None, data=None):
