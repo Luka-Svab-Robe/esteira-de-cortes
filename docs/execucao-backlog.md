@@ -272,3 +272,7 @@ Verificação: seis testes novos (remove só a prévia, código errado/lista nov
 A aba Agendados mostra, quando há Shorts agendados, se a vigia com o painel fechado está ligada. Desligada, explica que ninguém confere restrições sem o painel aberto e oferece "Ativar vigia com o painel fechado"; ligada, informa o intervalo e permite desligar após confirmação. A rota `POST /api/canais/{canal}/vigia` aceita só booleano estrito, usa o `vigia.ativar/pausar` já existente (agendamento `vigia@C`) e devolve mensagens sem detalhes do agendador. A ativação continua sendo decisão da pessoa: publicar não instala tarefa no sistema sozinho.
 
 Verificação: quatro testes de rota com agendador substituído (alternância, canal ocupado, registro antigo ambíguo, falha do sistema sem vazar comando, registro inválido, booleano estrito) e roteiro Chromium (aviso só com agendados, falha mantém estado, ativar, cancelar/confirmar o desligamento, sumir sem agenda, 360/1280 px). Os quatro roteiros anteriores da aba continuam passando. Nenhuma tarefa real foi instalada.
+
+## Continuação — 29/11/2026: B10 backup operacional
+
+`backup criar | conferir | restaurar` passou a operar sobre a instalação real, reaproveitando as primitivas verificadas do ensaio. Detalhes, coordenação e limites em [recuperação de dados](recuperacao-dados.md#backup-operacional-dos-registros). Seis testes sintéticos novos; cópia real em pasta temporária conferida e removida.

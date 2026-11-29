@@ -36,3 +36,13 @@ Os testes isolados em `testes/teste_backup.py` incluem SQLite com WAL ainda aber
 Um teste adicional usa as funções reais de contas do painel com banco e chave fictícios: recupera a pessoa, o dono do canal e a conexão depois de excluir banco/chave da origem. Nenhuma credencial real é usada.
 
 A semântica da chave e da recusa de tokens inválidos segue a [documentação oficial do Fernet](https://cryptography.io/en/latest/fernet/), consultada para a versão 50.0.2 pela ferramenta Context7.
+
+## Backup operacional dos registros
+
+`python esteira.py backup criar [--destino PASTA]` copia os registros da instalação real para uma pasta nova (padrão: `backups/registros-<data>`, ignorada pelo Git). Entram: `identidade.yaml`, `fontes.yaml`, filas, registros de vigia e `historico.db` de cada canal; os JSONs de controle de cada projeto (estado, metadados, intenções e IDs de envio, cancelamento, revisão humana, momentos e Shorts); e `dados/plataforma.db`. Ficam de fora vídeos e mídias, `.env`, `credenciais/`, tokens dos canais e `dados/.chave_plataforma`.
+
+Coordenação: o comando recusa se algum canal tem produção em andamento (`.worker.lock`) e segura a trava de publicação de todos os canais durante a cópia, de modo que aprovação, envio, cancelamento, reconciliação e edições protegidas esperam. Escritas que não usam essa trava (por exemplo, a produção narrada fora dos cortes) não são bloqueadas; cada SQLite tem cópia consistente própria, mas não há transação global entre arquivos.
+
+`backup conferir --copia PASTA` restaura numa pasta temporária, confere todos os SHA-256 e apaga o temporário. `backup restaurar --copia PASTA --destino NOVA` restaura numa pasta nova; a instalação ativa nunca é sobrescrita. Para voltar a usar os dados, a pessoa copia os registros desejados com o painel e o worker parados, e provisiona a chave original guardada à parte.
+
+Evidência: seis testes com instalação sintética (seleção sem mídia nem segredos, SQLite com WAL aberto, conferência, restauração, adulteração, produção em andamento, canal ocupado, destino existente). Na instalação real, a cópia para uma pasta temporária gerou 42 registros, passou na conferência e foi apagada em seguida. A restauração de uma estação completa e a renovação de OAuth continuam sem ensaio.

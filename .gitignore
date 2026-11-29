@@ -32,3 +32,6 @@ site/
 .vscode/
 # permissões locais que o Claude Code guarda para cada pessoa
 .claude/settings.local.json
+
+# cópias de registros feitas por: python esteira.py backup criar
+backups/

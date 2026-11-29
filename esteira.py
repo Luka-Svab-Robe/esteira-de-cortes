@@ -271,7 +271,38 @@ def cmd_espaco(args) -> int:
     return 0
 
 
+def _backup_operacional(args) -> int:
+    from esteira import backup_operacional as bo
+    from esteira.config import RAIZ
+    from painel.contas import PASTA_DADOS
+
+    if args.acao == "criar":
+        r = bo.criar(RAIZ, Path(args.destino) if args.destino else bo.destino_padrao(RAIZ), PASTA_DADOS)
+        mensagem = (f"Cópia criada em {r['destino']}: {r['arquivos']} registros de {r['canais']} canal(is) e "
+                    f"{r['projetos']} projeto(s){', com o banco de contas' if r['banco_contas'] else ''}.")
+    elif not args.copia:
+        raise SystemExit("Informe --copia com a pasta da cópia.")
+    elif args.acao == "conferir":
+        r = bo.conferir(Path(args.copia))
+        mensagem = f"Cópia íntegra: {r['arquivos']} registros conferidos pelo manifesto."
+    else:
+        if not args.destino:
+            raise SystemExit("Informe --destino com uma pasta nova (a instalação ativa nunca é sobrescrita).")
+        r = bo.restaurar(Path(args.copia), Path(args.destino))
+        mensagem = f"Restaurado em {r['destino']}: {r['arquivos']} registros. Confira antes de usar."
+    if args.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0
+    log.ok(mensagem)
+    if args.acao in ("criar", "restaurar"):
+        print("  Ficam de fora: vídeos e mídias, .env, credenciais/tokens e a chave dados/.chave_plataforma.\n"
+              "  Guarde a chave separadamente: sem ela as conexões de IA cifradas do banco de contas não abrem.")
+    return 0
+
+
 def cmd_backup(args) -> int:
+    if args.acao != "ensaiar":
+        return _backup_operacional(args)
     from esteira.ensaio_recuperacao import ensaiar
 
     resultado = ensaiar()
@@ -778,8 +809,10 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--limpar", metavar="CODIGO", help="apaga os intermediários da prévia com este código (reconfere antes)")
     s.set_defaults(func=cmd_espaco)
 
-    s = sub.add_parser("backup", help="ensaio isolado de recuperação com dados fictícios")
-    s.add_argument("acao", choices=["ensaiar"])
+    s = sub.add_parser("backup", help="cópia dos registros (criar | conferir | restaurar) ou ensaio com dados fictícios")
+    s.add_argument("acao", choices=["ensaiar", "criar", "conferir", "restaurar"])
+    s.add_argument("--destino", help="criar/restaurar: pasta nova (criar usa backups/registros-<data> se omitido)")
+    s.add_argument("--copia", help="conferir/restaurar: pasta da cópia criada antes")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_backup)
 
