@@ -6,6 +6,7 @@ credenciais/*.json
 canais/*/credenciais/
 canais/*/historico.db
 canais/*/.worker.lock
+canais/*.lock
 canais/_teste_fumaca/
 projetos/
 modelos/
