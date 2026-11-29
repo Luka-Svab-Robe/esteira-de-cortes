@@ -52,3 +52,11 @@ Verificação final após as correções: **192/192 testes unittest** em 18,5 s;
 ## Próxima retomada
 
 Continuar B10 com ensaio isolado de backup/restauração e política de chave de cifra, sem copiar segredos reais; B06 com instalação limpa e atualização/reversão; B01 com reconfirmação assistida dos cadastros antigos ambíguos; B08 com piloto audiovisual autorizado. A vigia independente é opcional e ainda não é ativada automaticamente ao publicar. Atualização remota de textos mantendo o ID e aplicação de nova agenda a um envio encontrado sem data continuam fora da entrega atual. As caixas da auditoria original permanecem preservadas.
+
+## Continuação — 29/11/2026: ensaio de recuperação B10
+
+Retomada na branch `integracao/youtube-instagram-atualizada`, base `ea3aa0e`, árvore inicialmente limpa e diagnóstico rápido sem falhas obrigatórias. O [plano](superpowers/plans/2026-11-29-ensaio-recuperacao.md) detalha o incremento já previsto: [ensaio isolado de recuperação](recuperacao-dados.md), com cópia de SQLite pela API de backup, manifesto de integridade, restauração em pasta nova e chave separada. O comando `python esteira.py backup ensaiar` trabalha exclusivamente com dados fictícios e remove os temporários depois. Não é um backup operacional da instalação ativa.
+
+As demais pendências da próxima retomada permanecem abertas; esta entrega não conclui o B10 integral, não ensaia OAuth real nem restaura uma estação completa.
+
+Verificação: **260/260 testes unittest**, **cortes 29/29** e **plataforma 20/20**. Os 16 testes específicos de backup passaram sem casos ignorados, incluindo WAL aberto, recuperação pelo código de contas, nomes 8.3, fluxos NTFS e junção real. A revisão independente identificou três problemas de exclusão de segredos e compatibilidade; regressões reproduziram os casos antes das correções e a rechecagem do revisor confirmou todos resolvidos, sem achado importante residual neste escopo. CLI em texto/JSON, compilação dos módulos e `git diff --check` passaram. Não houve mudança de conta, mídia, credencial, aprovação, envio ou agenda real; trabalho permanece na árvore atual, sem commit ou push nesta retomada.

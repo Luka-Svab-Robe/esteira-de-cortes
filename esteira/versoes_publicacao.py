@@ -42,6 +42,10 @@ def descrever(projeto, canal, meta=None) -> dict:
             short.get("titulo", ""), short.get("descricao", ""), short.get("tags", []), canal.cfg.get("cortes", {}))
         from .destinos_publicacao import destinos
         extras = {}
+        if str(indice) in (projeto.status.get("edicoes_pendentes") or {}):
+            extras["edicao_pendente"] = projeto.status["edicoes_pendentes"][str(indice)]
+        if projeto.status.get("edicao_desatualizada"):
+            extras["edicao_desatualizada"] = True
         redes = destinos(short)
         if redes != ["youtube"]:
             extras["destinos"] = redes
@@ -61,8 +65,11 @@ def descrever(projeto, canal, meta=None) -> dict:
     return saida
 
 
-def sincronizar(projeto, canal, *, aprovar=False) -> dict:
+def sincronizar(projeto, canal, *, aprovar=False, aceitar_avisos_editoriais=False, revisor=None) -> dict:
     if aprovar:
+        fonte = projeto.status.get("fonte") or {}
+        if projeto.estado == "fonte_nao_autorizada" or (fonte.get("tipo") and fonte["tipo"] not in ("proprio", "autorizado")):
+            raise ErroPublicacao("A fonte desta live não está autorizada para cortes.")
         from .destinos_publicacao import destinos
         if any(s.get("selecionado") and "instagram" in destinos(s)
                for s in (projeto.ler("metadados.json", {}) or {}).get("shorts", [])):
@@ -73,7 +80,7 @@ def sincronizar(projeto, canal, *, aprovar=False) -> dict:
             if s.get("selecionado") and str(int(s["indice"])) in (projeto.status.get("edicoes_pendentes") or {}):
                 raise ErroPublicacao(f"Short {s['indice']}: existe uma edição pendente; aguarde ou refaça a edição solicitada.")
             pendencias = (resultados.get(int(s["indice"]), {}).get("editorial") or {}).get("pendencias", [])
-            if s.get("selecionado") and pendencias:
+            if s.get("selecionado") and pendencias and not aceitar_avisos_editoriais:
                 raise ErroPublicacao(f"Short {s['indice']}: resolva as pendências editoriais antes de aprovar: {' '.join(pendencias)}")
             if s.get("selecionado") and (projeto.status.get("edicao_desatualizada") or
                                           resultados.get(int(s["indice"]), {}).get("versao_anterior")):
@@ -86,9 +93,16 @@ def sincronizar(projeto, canal, *, aprovar=False) -> dict:
         from .revisao_humana import exigir_conferencias
         exigir_conferencias(projeto, atuais)
     anteriores = projeto.status.get("versoes_shorts", {})
-    registros = {n: {"editada": versao, "aprovada": versao if aprovar else
-                    (anteriores.get(n, {}).get("aprovada") if anteriores.get(n, {}).get("editada") == versao else None)}
-                 for n, versao in atuais.items()}
+    registros = {}
+    for n, versao in atuais.items():
+        anterior = anteriores.get(n, {}) if anteriores.get(n, {}).get("editada") == versao else {}
+        registro = {"editada": versao, "aprovada": versao if aprovar else anterior.get("aprovada")}
+        if aprovar and aceitar_avisos_editoriais:
+            registro["aprovacao_humana"] = {"versao": versao, "aprovado_em": util.agora_iso(), "revisor": revisor,
+                "avisos_editoriais": (resultados.get(int(n), {}).get("editorial") or {}).get("pendencias", [])}
+        elif anterior.get("aprovacao_humana"):
+            registro["aprovacao_humana"] = anterior["aprovacao_humana"]
+        registros[n] = registro
     projeto.atualizar_status(versoes_shorts=registros)
     if not aprovar and registros != anteriores and projeto.estado in ("aprovado", "erro_publicacao"):
         projeto.definir_estado("pendente_revisao", "Os Shorts mudaram e precisam de nova aprovação.")

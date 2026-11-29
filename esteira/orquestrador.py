@@ -144,13 +144,15 @@ def _salvar_edicoes(projeto: Projeto, edicoes: dict, canal: Canal) -> dict:
 
 
 def aprovar(projeto: Projeto, edicoes: dict | None = None, publicar: bool = True,
-            versao_previa: str | None = None) -> dict:
+            versao_previa: str | None = None, *, aceitar_avisos_editoriais=False, revisor=None) -> dict:
     canal = Canal.carregar(projeto.canal_id)
     with trava_publicacao(canal):
-        return _aprovar(projeto, canal, edicoes, publicar, versao_previa)
+        return _aprovar(projeto, canal, edicoes, publicar, versao_previa,
+                        aceitar_avisos_editoriais=aceitar_avisos_editoriais, revisor=revisor)
 
 
-def _aprovar(projeto: Projeto, canal: Canal, edicoes: dict | None, publicar: bool, versao_previa: str | None) -> dict:
+def _aprovar(projeto: Projeto, canal: Canal, edicoes: dict | None, publicar: bool, versao_previa: str | None,
+             *, aceitar_avisos_editoriais=False, revisor=None) -> dict:
     from . import versoes_publicacao as versoes
 
     if versao_previa is not None and versao_previa != versoes.versao_previa(projeto):
@@ -162,7 +164,8 @@ def _aprovar(projeto: Projeto, canal: Canal, edicoes: dict | None, publicar: boo
     if projeto.status.get("tipo") == "cortes":
         if projeto.tem_envios_youtube():
             versoes.validar_envios_existentes(projeto, versoes.descrever(projeto, canal))
-        versoes.sincronizar(projeto, canal, aprovar=True)
+        versoes.sincronizar(projeto, canal, aprovar=True,
+                            aceitar_avisos_editoriais=aceitar_avisos_editoriais, revisor=revisor)
     projeto.definir_estado("aprovado")
     Historico(canal.caminho_db).atualizar(projeto.id, estado="aprovado")
     if not publicar:

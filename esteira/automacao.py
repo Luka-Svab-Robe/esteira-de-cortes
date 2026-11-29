@@ -341,6 +341,8 @@ def _executar_worker(canal_id: str, quantidade: int | None = None) -> list:
                 except ErroPublicacao as exc:
                     log.aviso(f"Cancelamento de {projeto.id} ainda pendente: {exc}")
         for projeto in Projeto.listar(canal_id, ("aprovado", "erro_publicacao")):
+            if projeto.status.get("aguardando_agendamento_manual"):
+                continue
             log.info(f"Tentando publicar novamente: {projeto.id}")
             try:
                 publicar(projeto, canal)

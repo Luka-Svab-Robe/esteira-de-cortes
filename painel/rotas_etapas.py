@@ -288,7 +288,7 @@ def _checar_short(s: dict, texto: dict, fonte: str, limites: dict) -> dict:
         item("aviso", "Este vídeo antigo ainda não tem registro de verificação de legenda/tradução.")
     else:
         for pendencia in editorial.get("pendencias", []):
-            item("erro", pendencia)
+            item("aviso", pendencia)
     if duracao > 180:
         item("erro", f"Tem {duracao:.0f} s: o YouTube só aceita Shorts de até 3 minutos.")
     elif duracao < limites["duracao_min"] - 3:
@@ -353,9 +353,16 @@ def _montar_revisao(p, c, srv):
     fonte = dados_fonte.get("nome", "") if dados_fonte.get("tipo") == "autorizado" else ""  # canal próprio não precisa de crédito
     shorts = [_checar_short(s, s, fonte, limites) for s in resumo["shorts"]]
     versoes = versoes_publicacao.descrever(p, c)
+    aprovadas = p.status.get("versoes_shorts") or {}
+    meta = p.ler("metadados.json", {}) or {}
+    selecionados = {str(s["indice"]) for s in meta.get("shorts", []) if s.get("selecionado")}
+    aprovado = (p.estado in ("aprovado", "erro_publicacao", "publicando", "agendado")
+                and bool(selecionados) and set(versoes) == set(aprovadas)
+                and all(aprovadas[n].get("aprovada") == versao for n, versao in versoes.items()))
     for s, original in zip(shorts, resumo["shorts"]):
         humana = revisao_humana.situacao(p, s["indice"], versoes.get(str(s["indice"])))
         s.update(revisao_humana=humana, versao=versoes.get(str(s["indice"])),
+                 selecionado=str(s["indice"]) in selecionados, aprovado=bool(aprovado),
                  destinos=original.get("destinos", ["youtube"]), instagram_legenda_final=original.get("instagram_legenda_final", ""),
                  instagram_perfil=resumo.get("instagram_perfil", {}),
                  video=original.get("video"), titulo=original.get("titulo", ""), descricao=original.get("descricao", ""))
@@ -364,7 +371,7 @@ def _montar_revisao(p, c, srv):
         elif humana["estado"] != "conferido":
             s["itens"].append({"nivel": "erro", "texto": f"Conferência humana: {humana['estado']}. Registre uma nova conferência após as correções."})
         s["nivel"] = "erro" if any(i["nivel"] == "erro" for i in s["itens"]) else "aviso" if any(i["nivel"] == "aviso" for i in s["itens"]) else "ok"
-    return {"shorts": shorts, "desatualizado": bool(p.status.get("edicao_desatualizada")),
+    return {"shorts": shorts, "aprovado": bool(aprovado), "desatualizado": bool(p.status.get("edicao_desatualizada")),
             "criterios": revisao_humana.CRITERIOS, "versao_previa": versao_previa(p),
             "editavel": not tem_publicacao_ativa(p) and not _ocupado(p.id),
             "nivel": "erro" if any(s["nivel"] == "erro" for s in shorts) else
@@ -386,6 +393,46 @@ def salvar_revisao_humana(canal: str, pasta: str, indice: int, corpo: dict = Bod
                 versao_previa=corpo.get("versao_previa"), versao_conteudo=corpo.get("versao_conteudo"),
                 revisor=(sessao.USUARIO.get() or {}).get("id"))
             return {"revisao": revisao, "versao_previa": versao_previa(p)}
+    except ErroPublicacao as exc:
+        _erro(409, str(exc))
+    except (TypeError, ValueError) as exc:
+        _erro(400, str(exc))
+
+
+@router.put("/api/projetos/{canal}/{pasta}/revisao-humana/validar-todos")
+def validar_todos_revisao(canal: str, pasta: str, corpo: dict = Body(...)):
+    from esteira import revisao_humana
+
+    srv = _srv()
+    p = srv._projeto(canal, pasta)
+    c = srv._canal_cortes(canal)
+    try:
+        with trava_publicacao(c):
+            if _ocupado(p.id):
+                _erro(409, "Aguarde a edição terminar antes de validar os vídeos.")
+            revisoes = revisao_humana.validar_todos(p, c, versao_previa=corpo.get("versao_previa"),
+                versoes_conteudo=corpo.get("versoes_conteudo"), revisor=(sessao.USUARIO.get() or {}).get("id"))
+            return {"revisoes": revisoes, "quantidade": len(revisoes), "versao_previa": versao_previa(p)}
+    except ErroPublicacao as exc:
+        _erro(409, str(exc))
+    except (TypeError, ValueError) as exc:
+        _erro(400, str(exc))
+
+
+@router.put("/api/projetos/{canal}/{pasta}/revisao-humana/aprovar")
+def aprovar_revisao(canal: str, pasta: str, corpo: dict = Body(...)):
+    from esteira import revisao_humana
+
+    srv = _srv()
+    p = srv._projeto(canal, pasta)
+    c = srv._canal_cortes(canal)
+    try:
+        with trava_publicacao(c):
+            if _ocupado(p.id):
+                _erro(409, "Aguarde a edição terminar antes de aprovar esta versão.")
+            revisao_humana.aprovar(p, c, versao_previa=corpo.get("versao_previa"),
+                versoes_conteudo=corpo.get("versoes_conteudo"), revisor=(sessao.USUARIO.get() or {}).get("id"))
+            return {"aprovado": True, "estado": p.estado, "versao_previa": versao_previa(p)}
     except ErroPublicacao as exc:
         _erro(409, str(exc))
     except (TypeError, ValueError) as exc:

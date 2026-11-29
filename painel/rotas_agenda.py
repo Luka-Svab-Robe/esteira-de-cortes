@@ -6,6 +6,7 @@ import datetime as dt
 import re
 
 from fastapi import APIRouter, Body, HTTPException
+from pydantic import BaseModel, StrictBool
 
 from esteira.canal import Canal
 from esteira.projeto import Projeto
@@ -92,7 +93,9 @@ def _shorts_do_projeto(p: Projeto, agora: dt.datetime) -> tuple[list[dict], list
                 "video": srv._url(p, feito.get("arquivo")), "duracao": feito.get("duracao")}
 
     enviados = [{**item(n), "id": s["id"], "url": s.get("url", ""), "quando": s.get("publicar_em", ""),
-                 "situacao": _situacao(s, agora), "motivo": s.get("restricao", "")} for n, s in sorted(no_yt.items())]
+                 "situacao": _situacao(s, agora), "antecipacao_pendente": bool(s.get("antecipacao_pendente")),
+                 "motivo": s.get("restricao") or ("publicação imediata aguardando confirmação; confira no YouTube ou tente novamente"
+                     if s.get("antecipacao_pendente") else "")} for n, s in sorted(no_yt.items())]
     espera = _motivo_da_espera(p)
     from esteira.destinos_publicacao import destinos
     fila = [{**item(n), "espera": espera} for n, t in sorted(meta.items())
@@ -143,8 +146,12 @@ def ver_agenda(canal: str):
             "horarios": c.publicacao.get("horarios_shorts", []), "vigilancia": situacao(c), "instagram": agenda_instagram(c)}
 
 
+class RetiradaAgenda(BaseModel):
+    somente_agendado: StrictBool = False
+
+
 @router.post("/api/agenda/{canal}/{pasta}/{indice}/retirar")
-def retirar(canal: str, pasta: str, indice: int):
+def retirar(canal: str, pasta: str, indice: int, dados: RetiradaAgenda | None = None):
     """Tira um Short da agenda: fica privado no YouTube (nada é apagado) e o horário dele é liberado."""
     from esteira.modulos import m6_publicacao as m6
     from esteira.modulos import restricoes_youtube as restricoes
@@ -155,12 +162,27 @@ def retirar(canal: str, pasta: str, indice: int):
 
     try:
         with trava_publicacao(c):
-            return _retirar_short(p, c, indice, m6, restricoes)
+            return _retirar_short(p, c, indice, m6, restricoes, somente_agendado=bool(dados and dados.somente_agendado))
     except ErroPublicacao as exc:
         raise HTTPException(409, {"mensagem": str(exc)}) from exc
 
 
-def _retirar_short(p, c, indice, m6, restricoes):
+@router.post("/api/agenda/{canal}/{pasta}/{indice}/publicar-agora")
+def publicar_agora(canal: str, pasta: str, indice: int):
+    from esteira.modulos import m6_publicacao as m6
+    from esteira.trava_publicacao import ErroPublicacao
+
+    srv = _srv()
+    p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    try:
+        return m6.publicar_short_agora(p, c, indice)
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from None
+    except Exception:
+        raise HTTPException(502, {"mensagem": "O YouTube não confirmou a publicação. Atualize a agenda e confira o vídeo antes de tentar novamente."}) from None
+
+
+def _retirar_short(p, c, indice, m6, restricoes, *, somente_agendado=False):
     short = next((s for s in (p.status.get("youtube") or {}).get("shorts", [])
                   if int(s.get("indice", 0)) == indice and s.get("id") and not s.get("restricao")), None)
     if short is None:
@@ -174,7 +196,19 @@ def _retirar_short(p, c, indice, m6, restricoes):
         itens = resposta.get("items")
         if not isinstance(itens, list) or len(itens) != 1 or itens[0].get("id") != short["id"]:
             raise ValueError("Não foi possível confirmar o ID na conta conectada. Conecte o canal original.")
+        if somente_agendado:
+            status = itens[0].get("status") or {}
+            try:
+                quando = dt.datetime.fromisoformat(status.get("publishAt") or "")
+                agendado = (status.get("privacyStatus") == "private" and quando.tzinfo is not None
+                            and quando > dt.datetime.now(dt.timezone.utc))
+            except (TypeError, ValueError):
+                agendado = False
+            if not agendado:
+                raise HTTPException(409, {"mensagem": "Este vídeo já foi publicado ou não está mais agendado no YouTube. Foi preservado."})
         restricoes.tornar_privado(youtube, itens[0])
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(502, {"mensagem": f"O YouTube não respondeu agora: {str(exc)[:200]}"}) from exc
     restricoes.registrar_retirada(p, c, indice, short["id"], MOTIVO_DONO)

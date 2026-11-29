@@ -96,6 +96,52 @@ class InstagramPublicacao(AmbientePublicacao):
         self.ig.agendar(outro, self.canal, agora=self.agora)
         self.assertEqual(outro.ler("instagram_fila.json")[0]["publicar_em"], "2030-01-02T23:00:00+00:00")
 
+    def test_publicar_agora_antecipa_so_o_reel_escolhido_sem_duplicar(self):
+        p = self.preparar()
+        outro = self.preparar("outra")
+        self.ig.agendar(p, self.canal, agora=self.agora)
+        self.ig.agendar(outro, self.canal, agora=self.agora)
+        antes = outro.ler("instagram_fila.json")
+        resposta = self.ig.publicar_agora(p, self.canal, 1, agora=self.agora)
+        self.assertEqual(resposta["estado"], "publicado")
+        self.assertEqual(p.ler("instagram_fila.json")[0]["publicar_em"], self.agora.isoformat())
+        self.assertEqual(outro.ler("instagram_fila.json"), antes)
+        self.ig.publicar_agora(p, self.canal, 1, agora=self.agora)
+        self.assertEqual(len(self.meta.publicacoes), 1)
+        self.assertEqual(len(self.meta.envios), 1)
+
+    def test_publicar_agora_processamento_pendente_usa_mesmo_container(self):
+        p = self.preparar()
+        self.ig.agendar(p, self.canal, agora=self.agora)
+        self.meta.estado = "IN_PROGRESS"
+        self.assertEqual(self.ig.publicar_agora(p, self.canal, 1, agora=self.agora)["estado"], "processando")
+        self.meta.estado = "FINISHED"
+        self.ig.executar_fila(self.canal, agora=self.agora + dt.timedelta(minutes=1))
+        self.assertEqual(p.ler("instagram_fila.json")[0]["estado"], "publicado")
+        self.assertEqual(len(self.meta.criados), 1)
+        self.assertEqual(len(self.meta.envios), 1)
+
+    def test_publicar_agora_recusa_cancelado_bloqueado_ou_incerto(self):
+        for estado in ("cancelado", "bloqueado", "incerto", "publicando", "erro"):
+            p = self.preparar(estado)
+            self.ig.agendar(p, self.canal, agora=self.agora)
+            fila = p.ler("instagram_fila.json")
+            fila[0]["estado"] = estado
+            p.salvar("instagram_fila.json", fila)
+            with self.assertRaises(ErroPublicacao):
+                self.ig.publicar_agora(p, self.canal, 1, agora=self.agora)
+        self.assertEqual(self.meta.publicacoes, [])
+
+    def test_publicar_agora_valida_aprovacao_antes_de_adiantar(self):
+        p = self.preparar()
+        self.ig.agendar(p, self.canal, agora=self.agora)
+        antes = p.ler("instagram_fila.json")
+        p.definir_estado("pendente_revisao")
+        with self.assertRaises(ErroPublicacao):
+            self.ig.publicar_agora(p, self.canal, 1, agora=self.agora)
+        self.assertEqual(p.ler("instagram_fila.json"), antes)
+        self.assertEqual(self.meta.publicacoes, [])
+
     def test_sem_aprovacao_ou_texto_alterado_nao_agenda(self):
         for indice, mudar in enumerate((lambda p: p.definir_estado("pendente_revisao"),
                       lambda p: p.salvar("metadados.json", {"shorts": [{"indice": 1, "selecionado": True,

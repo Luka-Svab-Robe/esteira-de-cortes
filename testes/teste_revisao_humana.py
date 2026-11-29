@@ -107,6 +107,83 @@ class RevisaoHumana(AmbientePublicacao):
         self.assertEqual(dados["shorts"][0]["video"], "/video-atual.mp4?v=2")
         self.assertEqual(dados["shorts"][0]["versao"], v.descrever(self.p, self.canal)["1"])
 
+    def test_validar_todos_registra_os_seis_criterios_sem_aprovar_nem_enviar(self):
+        self.p = self.projeto("lote", shorts=2)
+        versoes = v.descrever(self.p, self.canal)
+        resultado = self.r.validar_todos(self.p, self.canal,
+            versao_previa=v.versao_previa(self.p), versoes_conteudo=versoes, revisor=42)
+        self.assertEqual(set(resultado), {"1", "2"})
+        for indice in (1, 2):
+            revisao = self.r.situacao(self.p, indice, versoes[str(indice)])
+            self.assertEqual(revisao["estado"], "conferido")
+            self.assertEqual(revisao["itens"], self.itens)
+            self.assertEqual(revisao["revisor"], 42)
+            self.assertIsNone(self.p.status["versoes_shorts"][str(indice)]["aprovada"])
+        self.assertEqual(self.p.estado, "pendente_revisao")
+        self.assertEqual(self.youtube.envios, [])
+
+    def test_validar_todos_confere_lote_inteiro_antes_de_gravar(self):
+        self.p = self.projeto("lote", shorts=2)
+        versoes = v.descrever(self.p, self.canal)
+        previa = v.versao_previa(self.p)
+        for mapa, referencia in (({**versoes, "2": "antiga"}, previa),
+                                 ({"1": versoes["1"]}, previa), ({}, previa),
+                                 (versoes, "previa-antiga")):
+            with self.subTest(mapa=mapa, previa=referencia), self.assertRaises((ErroPublicacao, ValueError)):
+                self.r.validar_todos(self.p, self.canal, versao_previa=referencia, versoes_conteudo=mapa)
+            self.assertIsNone(self.p.ler("revisao_humana.json"))
+            self.assertIsNotNone(self.p.status["versoes_shorts"]["1"]["aprovada"])
+
+    def test_validar_todos_preserva_historico_e_recusa_publicacao_ativa(self):
+        self.registrar({**self.itens, "audio": "corrigir"}, "Ruído na fala.")
+        self.r.validar_todos(self.p, self.canal, versao_previa=v.versao_previa(self.p),
+                             versoes_conteudo=v.descrever(self.p, self.canal))
+        historico = self.p.ler("revisao_humana.json")["1"]
+        self.assertEqual(len(historico), 2)
+        self.assertEqual(historico[0]["motivo"], "Ruído na fala.")
+        self.p.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "enviado"}]})
+        with self.assertRaises(ErroPublicacao):
+            self.r.validar_todos(self.p, self.canal, versao_previa=v.versao_previa(self.p),
+                                 versoes_conteudo=v.descrever(self.p, self.canal))
+        self.assertEqual(self.p.ler("revisao_humana.json")["1"], historico)
+
+    def test_rota_validar_todos_recusa_ocupacao_e_respeita_acesso_ao_projeto(self):
+        from painel import rotas_etapas
+        from fastapi import HTTPException
+
+        srv = SimpleNamespace(_projeto=lambda *a: self.p, _canal_cortes=lambda *a: self.canal, _envios={})
+        corpo = {"versao_previa": v.versao_previa(self.p), "versoes_conteudo": v.descrever(self.p, self.canal)}
+        with patch.object(rotas_etapas, "_srv", return_value=srv):
+            with patch.object(rotas_etapas, "_ocupado", return_value=True), self.assertRaises(HTTPException) as erro:
+                rotas_etapas.validar_todos_revisao("teste", "live", corpo)
+            self.assertEqual(erro.exception.status_code, 409)
+            self.assertIsNone(self.p.ler("revisao_humana.json"))
+            resultado = rotas_etapas.validar_todos_revisao("teste", "live", corpo)
+            self.assertEqual(resultado["quantidade"], 1)
+            self.assertEqual(resultado["versao_previa"], v.versao_previa(self.p))
+            with self.assertRaises(HTTPException) as erro:
+                rotas_etapas.validar_todos_revisao("teste", "live", corpo)
+            self.assertEqual(erro.exception.status_code, 409)
+            self.assertEqual(len(self.p.ler("revisao_humana.json")["1"]), 1)
+            srv._projeto = lambda *a: (_ for _ in ()).throw(HTTPException(404))
+            with self.assertRaises(HTTPException) as erro:
+                rotas_etapas.validar_todos_revisao("outro", "live", corpo)
+            self.assertEqual(erro.exception.status_code, 404)
+
+    def test_validar_todos_recusa_textos_finais_novos_e_canal_diferente(self):
+        from copy import copy
+
+        previa = v.versao_previa(self.p)
+        versoes = v.descrever(self.p, self.canal)
+        self.canal.cfg.setdefault("cortes", {})["hashtags_fixas"] = ["novahashtag"]
+        with self.assertRaises(ErroPublicacao):
+            self.r.validar_todos(self.p, self.canal, versao_previa=previa, versoes_conteudo=versoes)
+        outro = copy(self.canal)
+        outro.id = "outro"
+        with self.assertRaisesRegex(ErroPublicacao, "pertence"):
+            self.r.validar_todos(self.p, outro, versao_previa=previa, versoes_conteudo=versoes)
+        self.assertIsNone(self.p.ler("revisao_humana.json"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

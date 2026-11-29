@@ -435,6 +435,18 @@ input[type="email"], input[type="password"] {
 .resumo-agenda .numero { background: var(--cartao-2); border-radius: 12px; padding: 12px 14px; display: grid; gap: 2px; color: var(--texto-2, #c9c3e6); font-size: 13px; }
 .resumo-agenda .numero strong { font-size: 26px; color: var(--sol); }
 .secao-agenda { margin-top: 14px; }
+.acoes-lote { display: flex; flex-wrap: wrap; gap: 10px; }
+.acoes-lote .botao { white-space: normal; max-width: 100%; }
+[data-relatorio-lote] { margin-top: 20px; }
+[data-relatorio-lote] progress { width: 100%; height: 14px; accent-color: var(--sol); }
+.resultados-lote { display: grid; gap: 10px; }
+.resultado-lote { display: flex; align-items: flex-start; gap: 12px; padding: 14px; background: var(--cartao-2); border: 1px solid var(--borda); border-radius: 12px; min-width: 0; }
+.resultado-lote-info { display: grid; justify-items: start; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
+.resultado-lote .mini-lote { width: 54px; height: 96px; object-fit: cover; border-radius: 8px; flex-shrink: 0; background: #000; }
+.resultado-lote.estado-publicando, .resultado-lote.estado-aguardando, .resultado-lote.estado-cancelando { border-color: var(--sol); }
+.resultado-lote.estado-erro, .resultado-lote.estado-sem_confirmacao { border-color: var(--vermelho); }
+.resultado-lote .motivo { color: var(--vermelho); }
+.resultado-lote .retorno-lote { margin: 0; }
 .lista-agenda-gestao .item-agenda { display: grid; grid-template-columns: 54px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--cartao-2); }
 .item-agenda .mini { width: 54px; height: 96px; border-radius: 8px; object-fit: cover; background: #000; }
 .item-agenda .info { display: grid; gap: 3px; min-width: 0; }

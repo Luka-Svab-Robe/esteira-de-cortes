@@ -8,7 +8,7 @@ import { seletorModelo } from "./lives.js";
 import { painelLegenda } from "./legenda.js";
 import { painelMomentos } from "./momentos.js";
 import { painelReconciliacao } from "./reconciliacao.js";
-import { formularioConferencia } from "./revisao_humana.js";
+import { formularioConferencia, painelAprovar, painelValidarTodos } from "./revisao_humana.js";
 import { atualizarBarra, barraProgresso } from "./progresso.js";
 import { atualizarPrevia, edicoes, limparRascunho, limparTextosEnviados, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
 
@@ -19,7 +19,7 @@ export const ETAPAS = [
   { id: "revisao", nome: "Revisão", icone: "✓" }, { id: "publicar", nome: "Publicar", icone: "▶" },
 ];
 const EDITAVEIS = ["aguardando_etapa", "pendente_revisao", "reprovado", "erro"];
-const APROVADOS = ["aprovado", "publicando", "agendado"];  // falhas também aparecem na fila de trabalho
+const APROVADOS = ["publicando", "agendado"];  // aprovar sem enviar mantém a live disponível no Painel
 const assinaturas = new Map();
 let recarregar = () => {};
 export function quandoPrecisarRecarregar(fn) { recarregar = fn; }
@@ -33,7 +33,7 @@ export function situacao(p) {
   if (["aprovado", "publicando", "agendado"].includes(p.estado)) { feitas.add("revisao"); }
   if (p.estado === "agendado") feitas.add("publicar");
   const atual = (ETAPAS.find((e) => !feitas.has(e.id)) || ETAPAS[ETAPAS.length - 1]).id;
-  const rodando = p.trabalhando || ESTADOS_TRABALHANDO.includes(p.estado) || p.publicando;
+  const rodando = p.trabalhando || (p.estado !== "aprovado" && ESTADOS_TRABALHANDO.includes(p.estado)) || p.publicando;
   return { feitas, atual, rodando };
 }
 
@@ -48,7 +48,7 @@ function etapaAberta(p, sit) {
 export function renderProjetos() {
   const lista = $("#lista-projetos");
   const d = estado.dados;
-  // aqui ficam só as lives em edição: as aprovadas (agendadas ou esperando o envio) vão para a aba Agendados
+  // A aprovação sem envio continua no Painel para permitir revisar e agendar depois.
   const projetos = d.projetos.filter((p) => !APROVADOS.includes(p.estado));
   const aprovadas = d.projetos.length - projetos.length;
   const link = $("#link-agendados");
@@ -192,7 +192,7 @@ async function abrirEtapa(painel, p, etapa) {
   else if (etapa === "editar") conteudo = painelEditar(p, editavel, aoMudar);
   else if (etapa === "legenda") conteudo = painelLegenda(p, aoMudar);
   else if (etapa === "textos") conteudo = painelTextos(p,
-    ["pendente_revisao", "reprovado", "erro_publicacao"].includes(p.estado) && !p.cancelamento && !p.shorts.some((s) => s.youtube?.id), aoMudar);
+    ["pendente_revisao", "reprovado", "erro_publicacao", "aprovado"].includes(p.estado) && !p.cancelamento && !p.shorts.some((s) => s.youtube?.id), aoMudar);
   else if (etapa === "revisao") conteudo = await painelRevisao(p, aoMudar);
   else conteudo = await painelPublicar(p, aoMudar);
   if (painel.pedido !== pedido) return;
@@ -267,13 +267,24 @@ async function painelRevisao(p, aoMudar) {
   try { r = await api(`${projetoUrl(p)}/revisao`); } catch (e) { return el("div", { class: "aviso erro", text: e.message }); }
   p.versao_previa = r.versao_previa || p.versao_previa;
   const resumo = { ok: "Verificações técnicas concluídas. Confira o vídeo antes de aprovar.", aviso: "Há avisos para conferir antes de aprovar.", erro: "Corrija os itens em vermelho antes de publicar." };
-  return el("div", { class: "revisao" },
+  const caixa = el("div", { class: "revisao" },
     el("p", { class: `resumo-revisao ${r.nivel}`, text: resumo[r.nivel] }),
     r.desatualizado ? el("div", { class: "aviso", text: "Os momentos mudaram depois da edição: os vídeos ainda são os antigos." }) : null,
     el("div", { class: "lista-revisao" }, r.shorts.map((s) => el("div", { class: `item-revisao ${s.nivel}` },
       el("strong", { text: `Short ${s.indice}` }),
       el("ul", {}, s.itens.map((i) => el("li", { class: i.nivel, text: i.texto }))),
       r.criterios ? formularioConferencia(p, s, r, aoMudar) : null))));
+  const atualizar = async () => {
+    aoMudar();
+    if (!caixa.isConnected) return;
+    const atualizada = await painelRevisao(p, aoMudar);
+    if (caixa.isConnected) caixa.replaceWith(atualizada);
+  };
+  if (r.criterios) {
+    caixa.prepend(painelValidarTodos(p, r, atualizar));
+    caixa.append(painelAprovar(p, r, atualizar));
+  }
+  return caixa;
 }
 
 async function painelPublicar(p, aoMudar) {
@@ -310,7 +321,7 @@ async function painelPublicar(p, aoMudar) {
     caixa.append(el("div", { class: "acoes" }, botaoCancelar(p, aoMudar)));
     return caixa;
   }
-  if (!["pendente_revisao", "reprovado", "erro_publicacao"].includes(p.estado)) {
+  if (!["pendente_revisao", "reprovado", "erro_publicacao", "aprovado"].includes(p.estado)) {
     caixa.append(el("p", { class: "pequeno", text: "A publicação libera quando os Shorts estiverem prontos para revisar." }));
     return caixa;
   }
@@ -328,7 +339,7 @@ async function painelPublicar(p, aoMudar) {
     p.shorts.filter(s => s.selecionado && (s.destinos || []).includes("instagram")).map(s =>
       el("div", {}, el("strong", { text: `Reel ${s.indice}` }), el("p", { style: "white-space:pre-wrap;overflow-wrap:anywhere", text: s.instagram_legenda_final || "" })))));
   const aprovar = el("button", { class: "botao cta", type: "button", disabled: semYoutube || semInstagram,
-    text: p.estado === "erro_publicacao" ? "Tentar agendar de novo" : "Aprovar e agendar" });
+    text: p.estado === "erro_publicacao" ? "Tentar agendar de novo" : p.estado === "aprovado" ? "Agendar" : "Aprovar e agendar" });
   aprovar.addEventListener("click", async () => {
     if (!marcados) return avisar("Marque pelo menos um Short em “Textos”.", "erro");
     if (usaInstagram && temRascunho(p)) {
@@ -340,7 +351,7 @@ async function painelPublicar(p, aoMudar) {
     if (!(await confirmar(`Agendar ${marcados} corte(s) em ${destinos}?`, { ok: "Agendar" }))) return;
     await comCarregando(aprovar, "Enviando…", async () => {
       try {
-        if (p.estado === "erro_publicacao" && !temRascunho(p)) { await postar(`${projetoUrl(p)}/publicar`); }
+        if (["aprovado", "erro_publicacao"].includes(p.estado) && !temRascunho(p)) { await postar(`${projetoUrl(p)}/publicar`); }
         else {
           const enviados = edicoes(p);
           await postar(`${projetoUrl(p)}/aprovar`, { shorts: enviados, versao_previa: p.versao_previa });

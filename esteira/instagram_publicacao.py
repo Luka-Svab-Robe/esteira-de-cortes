@@ -284,6 +284,37 @@ def executar_fila(canal, agora=None):
 
 
 @exclusiva_por_canal
+def publicar_agora(projeto, canal, indice, agora=None):
+    """Antecipa um Reel aprovado, reutilizando a mesma tentativa e o mesmo container."""
+    agora = agora or _agora()
+    fila = ler_fila(projeto)
+    item = next((i for i in fila if int(i["indice"]) == int(indice) and i.get("estado") != "cancelado"), None)
+    if not item:
+        raise ErroPublicacao("Este Reel não está na agenda do Instagram.")
+    if item["estado"] in PUBLICADOS:
+        return {"ok": True, "estado": item["estado"], "url": item.get("url", "")}
+    if item["estado"] not in ("agendado", "enviando", "processando") or item.get("publicacao_iniciada_em"):
+        raise ErroPublicacao("Confira ou retome este Reel na agenda antes de publicar agora.")
+    _validar(projeto, canal, item)
+    meta = _cliente(canal)
+    item.update(publicar_em=agora.isoformat(), erro="")
+    _salvar(projeto, fila)  # mantém o pedido durável para o worker continuar o processamento
+    try:
+        _processar(projeto, canal, fila, item, meta, agora)
+    except ErroPublicacao as exc:
+        estado = ("incerto" if item.get("publicacao_iniciada_em") else
+                  item["estado"] if getattr(exc, "recuperavel", False) else "bloqueado")
+        item.update(estado=estado, erro="Confira a conexão, a conta e a versão aprovada antes de retomar este Reel.")
+        _salvar(projeto, fila)
+        raise ErroPublicacao(item["erro"]) from None
+    except Exception:
+        item["erro"] = "A Meta não respondeu agora. A Esteira vai conferir esta mesma tentativa novamente."
+        _salvar(projeto, fila)
+        raise ErroPublicacao(item["erro"]) from None
+    return {"ok": True, "estado": item["estado"], "url": item.get("url", ""), "erro": item.get("erro", "")}
+
+
+@exclusiva_por_canal
 def cancelar(projeto, canal, indice):
     fila = ler_fila(projeto)
     item = next((i for i in fila if int(i["indice"]) == int(indice) and i.get("estado") != "cancelado"), None)

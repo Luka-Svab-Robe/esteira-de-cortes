@@ -248,6 +248,17 @@ def _iniciar_publicacao(p: Projeto) -> None:
     trabalho = _trabalhos.get(p.id)
     if trabalho and trabalho.is_alive():
         raise HTTPException(409, "A publicação deste projeto já está em andamento.")
+    if p.status.get("aguardando_agendamento_manual"):
+        from esteira import versoes_publicacao
+        from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
+
+        c = Canal.carregar(p.canal_id)
+        try:
+            with trava_publicacao(c):
+                versoes_publicacao.validar(p, c)
+                p.atualizar_status(aguardando_agendamento_manual=False)
+        except ErroPublicacao as exc:
+            raise HTTPException(409, {"mensagem": str(exc)}) from exc
     trabalho = threading.Thread(target=_publicar, args=(p,), daemon=False, name=f"publicar-{p.pasta.name}")
     _trabalhos[p.id] = trabalho
     trabalho.start()
@@ -267,7 +278,8 @@ def aprovar(canal: str, pasta: str, edicoes: dict = Body(default={})):
     if p.status.get("tipo") == "cortes" and not isinstance(versao_previa, str):
         raise HTTPException(409, {"mensagem": "Atualize a prévia antes de aprovar esta versão."})
     try:
-        orquestrador.aprovar(p, edicoes=edicoes, publicar=False, versao_previa=versao_previa)
+        orquestrador.aprovar(p, edicoes=edicoes, publicar=False, versao_previa=versao_previa,
+                            aceitar_avisos_editoriais=True, revisor=(sessao.USUARIO.get() or {}).get("id"))
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(409, {"mensagem": str(exc)})
     p.evento("Aprovado no painel")

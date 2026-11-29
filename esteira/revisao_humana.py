@@ -76,3 +76,50 @@ def registrar(projeto, canal, indice, itens, motivo, *, versao_previa, versao_co
         n: {**v, "aprovada": None} for n, v in (projeto.status.get("versoes_shorts") or {}).items()})
     projeto.salvar(ARQUIVO, dados)
     return situacao(projeto, indice, atuais[chave])
+
+
+@exclusiva_por_canal
+def validar_todos(projeto, canal, *, versao_previa, versoes_conteudo, revisor=None):
+    """Registra a conferência do lote exibido sem conceder aprovação de envio."""
+    from . import versoes_publicacao as versoes
+
+    if projeto.canal_id != canal.id:
+        raise ErroPublicacao("O projeto não pertence ao canal informado.")
+    exigir_sem_publicacao(projeto)
+    if not versao_previa or versao_previa != versoes.versao_previa(projeto):
+        raise ErroPublicacao("A prévia mudou. Reabra a revisão antes de validar todos os vídeos.")
+    atuais = versoes.descrever(projeto, canal)
+    if not isinstance(versoes_conteudo, dict) or not versoes_conteudo or versoes_conteudo != atuais:
+        raise ErroPublicacao("Os vídeos ou seus textos mudaram. Reabra a revisão antes de validar tudo.")
+    dados = _registros(projeto)
+    conferido_em = util.agora_iso()
+    for indice, versao in atuais.items():
+        dados.setdefault(indice, []).append({"versao": versao, "itens": {c: "ok" for c in CRITERIOS},
+            "motivo": "", "revisor": revisor, "conferido_em": conferido_em})
+    projeto.atualizar_status(estado="pendente_revisao", versoes_shorts={
+        n: {**v, "aprovada": None} for n, v in (projeto.status.get("versoes_shorts") or {}).items()})
+    projeto.salvar(ARQUIVO, dados)
+    return {indice: situacao(projeto, int(indice), versao) for indice, versao in atuais.items()}
+
+
+@exclusiva_por_canal
+def aprovar(projeto, canal, *, versao_previa, versoes_conteudo, revisor=None):
+    """Decisão expressa sobre a versão exibida e seus avisos; não inicia envio."""
+    from . import orquestrador, versoes_publicacao as versoes
+
+    if projeto.canal_id != canal.id:
+        raise ErroPublicacao("O projeto não pertence ao canal informado.")
+    exigir_sem_publicacao(projeto)
+    if projeto.estado not in ("pendente_revisao", "reprovado", "erro_publicacao", "aprovado"):
+        raise ErroPublicacao("Conclua a edição antes de aprovar os Shorts.")
+    if not versao_previa or versao_previa != versoes.versao_previa(projeto):
+        raise ErroPublicacao("A prévia mudou. Reabra a revisão antes de aprovar.")
+    atuais = versoes.descrever(projeto, canal)
+    if not isinstance(versoes_conteudo, dict) or not versoes_conteudo or versoes_conteudo != atuais:
+        raise ErroPublicacao("Os vídeos ou seus textos mudaram. Reabra a revisão antes de aprovar.")
+    if not any(s.get("selecionado") for s in (projeto.ler("metadados.json", {}) or {}).get("shorts", [])):
+        raise ErroPublicacao("Selecione pelo menos um Short em Textos antes de aprovar.")
+    # Antes do estado aprovado: nem uma falha posterior pode liberar envio pelo worker.
+    projeto.atualizar_status(aguardando_agendamento_manual=True)
+    return orquestrador.aprovar(projeto, publicar=False, versao_previa=versao_previa,
+                                aceitar_avisos_editoriais=True, revisor=revisor)

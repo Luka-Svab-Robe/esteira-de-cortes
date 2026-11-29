@@ -256,6 +256,28 @@ def cmd_espaco(args) -> int:
     return 0
 
 
+def cmd_backup(args) -> int:
+    from esteira.ensaio_recuperacao import ensaiar
+
+    resultado = ensaiar()
+    if args.json:
+        print(json.dumps(resultado, ensure_ascii=False, indent=2))
+    else:
+        print("Ensaio de recuperação — dados fictícios em pastas temporárias.")
+        rotulos = {
+            "origem_removida": "Recuperação sem a pasta original",
+            "bancos_integros": "Bancos SQLite íntegros",
+            "registros_preservados": "Configurações, projetos e registros de envio preservados",
+            "conexao_recuperada": "Conexão fictícia recuperada com a chave separada",
+            "chave_errada_recusada": "Chave incorreta recusada",
+            "chave_fora_da_copia": "Chave de cifra fora da cópia",
+        }
+        for nome, passou in resultado["verificacoes"].items():
+            print(f"  {'✔' if passou else '✖'} {rotulos[nome]}")
+        print("Os dados temporários foram removidos. Nenhum dado real foi copiado.")
+    return 0 if resultado["sucesso"] else 1
+
+
 def cmd_metricas(args) -> int:
     from esteira.metricas import resumir
 
@@ -696,6 +718,11 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--dias", type=int, default=30, help="idade mínima dos intermediários para conferência (padrão: 30)")
     s.add_argument("--json", action="store_true", help="mostra o relatório estruturado")
     s.set_defaults(func=cmd_espaco)
+
+    s = sub.add_parser("backup", help="ensaio isolado de recuperação com dados fictícios")
+    s.add_argument("acao", choices=["ensaiar"])
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_backup)
 
     s = sub.add_parser("metricas", help="duração, falhas e reaproveitamento por etapa do projeto")
     s.add_argument("--projeto", default="ultimo")

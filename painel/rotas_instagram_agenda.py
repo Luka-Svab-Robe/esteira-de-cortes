@@ -79,3 +79,15 @@ def retomar(canal: str, pasta: str, indice: int):
         return instagram.retomar(p, c, indice)
     except ErroPublicacao as exc:
         raise HTTPException(409, {"mensagem": str(exc)}) from None
+
+
+@router.post("/api/projetos/{canal}/{pasta}/instagram/{indice}/publicar-agora")
+def publicar_agora(canal: str, pasta: str, indice: int):
+    srv = _srv()
+    p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    try:
+        return instagram.publicar_agora(p, c, indice)
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from None
+    except Exception:
+        raise HTTPException(502, {"mensagem": "O Instagram não confirmou o envio agora. Atualize a agenda e confira o Reel antes de tentar novamente."}) from None

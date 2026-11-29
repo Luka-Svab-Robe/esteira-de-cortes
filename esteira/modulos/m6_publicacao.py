@@ -601,6 +601,67 @@ def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool
 
 
 @exclusiva_por_canal
+def publicar_short_agora(projeto: Projeto, canal: Canal, indice: int, agora=None) -> dict:
+    """Antecipa somente um Short já enviado, após confirmação explícita no painel."""
+    from . import restricoes_youtube as restricoes
+    from .. import versoes_publicacao as versoes
+
+    if projeto.ler("cancelamento.json") or projeto.estado in ("descartado", "cancelamento_pendente", "publicacao_incerta"):
+        raise ErroPublicacao("Resolva o cancelamento ou a publicação pendente antes de publicar agora.")
+    short = next((s for s in (projeto.status.get("youtube") or {}).get("shorts", [])
+                  if int(s.get("indice", 0)) == int(indice) and s.get("id")), None)
+    if not short or short.get("restricao"):
+        raise ErroPublicacao("Este Short não está disponível na agenda do YouTube.")
+    if short.get("publicado_em"):
+        return {"ok": True, "estado": "publicado", "url": short.get("url", "")}
+    versoes.validar(projeto, canal)
+    youtube = servico(canal)
+    canal_id = intencoes.validar_canal(projeto, youtube) or intencoes.canal_remoto(youtube)
+    resposta = youtube.videos().list(part="snippet,status,contentDetails", id=short["id"]).execute()
+    itens = resposta.get("items")
+    if not isinstance(itens, list) or len(itens) != 1 or itens[0].get("id") != short["id"]:
+        raise ErroPublicacao("Não achei este Short no YouTube. Confira o canal conectado antes de publicar.")
+    item = itens[0]
+    if (item.get("snippet") or {}).get("channelId") != canal_id:
+        raise ErroPublicacao("Este Short pertence a outro canal. Conecte o canal original.")
+    motivo = restricoes.motivo(item)
+    if motivo:
+        restricoes.tornar_privado(youtube, item)
+        restricoes.registrar_retirada(projeto, canal, int(indice), short["id"], motivo)
+        raise ErroPublicacao(f"O Short ficou privado por uma restrição: {motivo}.")
+    atual = item.get("status") or {}
+    if atual.get("uploadStatus") != "processed":
+        raise ErroPublicacao("O YouTube ainda está processando este Short. Aguarde antes de publicar.")
+    if atual.get("privacyStatus") != "public":
+        if atual.get("privacyStatus") != "private" or not atual.get("publishAt"):
+            restricoes.registrar_retirada(projeto, canal, int(indice), short["id"], "agendamento retirado no YouTube")
+            raise ErroPublicacao("Este Short não está mais agendado no YouTube. Revise antes de publicar novamente.")
+        novo = {k: v for k, v in atual.items() if k in restricoes.CAMPOS_STATUS}
+        novo["privacyStatus"] = "public"  # sem publishAt: publica o mesmo ID imediatamente
+        status_yt = projeto.status.get("youtube") or {}
+        projeto.atualizar_status(youtube={**status_yt, "shorts": [
+            {**s, "antecipacao_pendente": True} if s.get("id") == short["id"] else s
+            for s in status_yt.get("shorts", [])]})
+        resposta = youtube.videos().update(part="status", body={"id": short["id"], "status": novo}).execute()
+        if resposta.get("id") != short["id"] or (resposta.get("status") or {}).get("privacyStatus") != "public":
+            raise ErroPublicacao("O YouTube não confirmou a publicação. Atualize a agenda e confira o vídeo antes de tentar novamente.")
+    quando = (agora or dt.datetime.now(dt.timezone.utc)).isoformat()
+    status_yt = projeto.status.get("youtube") or {}
+    projeto.atualizar_status(youtube={**status_yt, "shorts": [
+        {**s, "publicar_em": quando, "publicado_em": quando, "antecipacao_pendente": False} if s.get("id") == short["id"] else s
+        for s in status_yt.get("shorts", [])]})
+    registros = projeto.ler(intencoes.ARQUIVO, {}) or {}
+    for registro in registros.values():
+        if registro.get("id") == short["id"]:
+            registro.update(publicar_em=quando, publicado_em=quando)
+    if registros:
+        projeto.salvar(intencoes.ARQUIVO, registros)
+    Historico(canal.caminho_db).reagendar_video(short["id"], quando)
+    projeto.evento(f"Short {indice} publicado agora no YouTube por solicitação no painel")
+    return {"ok": True, "estado": "publicado", "url": short.get("url") or f"https://youtube.com/shorts/{short['id']}"}
+
+
+@exclusiva_por_canal
 def reagendar_cortes(canal: Canal, youtube=None) -> list[dict]:
     """Espalha de novo, na ordem, os Shorts já agendados (ainda não publicados) pelos horários atuais do canal —
     ex.: depois de passar para um Short por dia. Só muda a data no YouTube (nada é reenviado)."""
@@ -611,6 +672,8 @@ def reagendar_cortes(canal: Canal, youtube=None) -> list[dict]:
         if projeto.ler("cancelamento.json") or projeto.estado in ("cancelamento_pendente", "publicacao_incerta"):
             continue
         for short in (projeto.status.get("youtube") or {}).get("shorts", []):
+            if short.get("antecipacao_pendente"):
+                continue  # uma resposta perdida não permite tornar privado um vídeo já publicado
             try:
                 quando = dt.datetime.fromisoformat(short.get("publicar_em", ""))
             except ValueError:

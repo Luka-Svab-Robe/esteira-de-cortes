@@ -19,7 +19,7 @@ Entregas mais recentes: recuperação de IDs no painel, vigia opcional com paine
 | B07 | Rascunhos dos quatro formulários, navegação assíncrona e prévia conferida | Revisão completa por teclado e acessibilidade além das amostras DOM |
 | B08 | Pendências de tradução/legenda persistidas e aprovação bloqueada quando necessário | Checklist humano completo e piloto autorizado/bilíngue |
 | B09 | Worker/copiloto isolados, processos filhos conferidos e pendência visível no painel | Implantação/fornecedores reais e ferramentas externas arbitrárias não validados |
-| B10 | Inventário, prévia de retenção, medições e subtotal com tarifas explícitas | Rede/tempo humano automáticos, limpeza efetiva e restauração isolada |
+| B10 | Inventário, prévia de retenção, medições, subtotal com tarifas explícitas e [ensaio isolado de recuperação](recuperacao-dados.md) | Rede/tempo humano automáticos, limpeza efetiva e backup operacional da instalação |
 
 As rodadas iniciais priorizaram garantias de publicação. Esta continuação avançou B09/B10/B07 e corrigiu os casos adicionais da revisão independente. O backlog completo permanece em execução; as notas abaixo registram cada incremento e seus testes no momento da entrega.
 
