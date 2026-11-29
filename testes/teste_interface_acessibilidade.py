@@ -56,6 +56,20 @@ AGENDA = {"agendados": [{"projeto": "c/live", "indice": 1, "titulo": "Vídeo 1",
           "vigilancia": {"atrasada": False}, "vigia_independente": {"ativa": False}}
 
 
+CRITERIOS = {"contexto": "Contexto do trecho", "fidelidade": "Fidelidade da fala e do gancho",
+             "direitos": "Permissão e música", "legibilidade": "Legibilidade e sincronismo da legenda",
+             "enquadramento": "Enquadramento", "audio": "Clareza do áudio"}
+REVISAO = {"nivel": "aviso", "criterios": CRITERIOS, "versao_previa": "v1", "editavel": True,
+           "shorts": [{"indice": 1, "nivel": "aviso", "itens": [{"nivel": "aviso", "texto": "Confira o áudio."}],
+                       "versao": "s1", "video": "/video.mp4",
+                       "revisao_humana": {"estado": "nao_registrada", "itens": {}, "motivo": ""}}]}
+
+
+def responder(route):
+    corpo = REVISAO if route.request.url.endswith("/revisao") else AGENDA
+    route.fulfill(content_type="application/json", body=json.dumps(corpo))
+
+
 def montar(pagina, cenario):
     pagina.evaluate("""async ({cenario, fonte, short}) => {
       const {estado} = await import('/painel/static/js/estado.js');
@@ -74,7 +88,7 @@ def montar(pagina, cenario):
       } else if (cenario === 'agenda') {
         const m = await import('/painel/static/js/agendados.js'); await m.renderAgendados(true);
       } else {
-        estado.abertos.set(p.id, 'textos');
+        estado.abertos.set(p.id, ['revisao', 'publicar'].includes(cenario) ? cenario : 'textos');
         const ui = await import('/painel/static/js/projetos.js'); ui.renderProjetos();
       }
     }""", {"cenario": cenario, "fonte": FONTE, "short": SHORT})
@@ -86,6 +100,12 @@ def preparar_cenario(pagina, cenario):
     elif cenario == "agenda":
         pagina.get_by_role("button", name="Ativar vigia com o painel fechado").wait_for()
         pagina.get_by_text("✎ Corrigir textos").click()
+    elif cenario == "revisao":
+        pagina.locator(".revisao").wait_for(state="attached")
+        pagina.wait_for_timeout(300)
+    elif cenario == "publicar":
+        pagina.locator(".etapa-texto").wait_for(state="attached")
+        pagina.wait_for_timeout(300)
     else:
         pagina.locator(".short").first.wait_for(state="attached")
         pagina.wait_for_timeout(300)
@@ -100,14 +120,14 @@ def testar():
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
-            for cenario in ("fontes", "textos", "agenda"):
+            for cenario in ("fontes", "textos", "revisao", "publicar", "agenda"):
                 for largura in (360, 1280):
                     pagina = browser.new_page(viewport={"width": largura, "height": 900})
                     erros = []
                     pagina.on("pageerror", lambda e: erros.append(str(e)))
                     pagina.route("**/teste-a11y", lambda r: r.fulfill(content_type="text/html", body=PAGINA))
                     pagina.route("**/video.mp4*", lambda r: r.fulfill(status=204, body=""))
-                    pagina.route("**/api/**", lambda r: r.fulfill(content_type="application/json", body=json.dumps(AGENDA)))
+                    pagina.route("**/api/**", responder)
                     pagina.goto(f"http://127.0.0.1:{servidor.server_port}/teste-a11y")
                     montar(pagina, cenario)
                     preparar_cenario(pagina, cenario)
@@ -126,4 +146,4 @@ def testar():
 
 if __name__ == "__main__":
     testar()
-    print("OK: fontes, textos e agenda (com correção aberta) sem controles sem nome, fora do teclado ou pequenos demais.")
+    print("OK: fontes, textos, revisão, publicar e agenda (com correção aberta) sem controles sem nome, fora do teclado ou pequenos demais.")

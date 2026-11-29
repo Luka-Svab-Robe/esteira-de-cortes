@@ -73,4 +73,4 @@ Base `1706bb5`, branch `integracao/youtube-instagram-atualizada`, diagnóstico r
 
 Verificação final: suíte unittest completa e os 21 roteiros de navegador passando. Nenhum envio, aprovação, agendamento, tarefa do sistema, fonte ou arquivo real foi alterado. O painel em execução ainda usa o código anterior até ser reiniciado.
 
-Próxima retomada: reiniciar o painel quando não houver trabalho em andamento; B06 (instalação limpa e atualização/reversão), B08 (piloto audiovisual autorizado), restauração de estação completa e renovação de OAuth; estender a auditoria de acessibilidade a Revisão, Publicar e Serviços.
+Próxima retomada: reiniciar o painel quando não houver trabalho em andamento; B06 (instalação limpa e atualização/reversão), B08 (piloto audiovisual autorizado), restauração de estação completa e renovação de OAuth; estender a auditoria de acessibilidade a Serviços e às telas de conexão (YouTube/Instagram). Revisão e Publicar já entraram na auditoria, sem achados.
