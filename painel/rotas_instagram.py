@@ -85,6 +85,16 @@ async def confirmar(canal: str, request: Request):
     return {"ok": True, "perfil": perfil, "verificado": True}
 
 
+@router.post("/api/canais/{canal}/instagram/token")
+async def token(canal: str, request: Request):
+    c = _srv()._canal_cortes(canal)
+    dados = await _corpo(request)
+    if (set(dados) != {"token"} or not isinstance(dados["token"], str)
+            or not 1 <= len(dados["token"]) <= 16384):
+        raise HTTPException(400, {"mensagem": "Cole somente o token de usuário gerado na ferramenta oficial da Meta."})
+    return _executar(c, instagram_conexao.receber_token, dados["token"])
+
+
 @router.post("/api/canais/{canal}/instagram/verificar")
 def verificar(canal: str):
     c = _srv()._canal_cortes(canal)

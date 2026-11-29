@@ -2,6 +2,8 @@
 
 Data: 28/11/2026. Desenho aprovado pelo usuário com “aplique”; implementação e verificações registradas no plano.
 
+Correção de 29/11/2026: a conexão do próprio aplicativo usa token de usuário gerado no Explorador da Graph API da Meta. O retorno desktop descrito originalmente foi recusado pela configuração web/empresarial e permanece apenas no importador de compatibilidade; o assistente não o solicita. Validação, confirmação do perfil e revisão humana permanecem obrigatórias. Veja [o procedimento atualizado](../../instagram.md).
+
 ## Pedido e resultado esperado
 
 Adicionar ao painel existente um assistente de conexão e publicação automática de cortes como Reels, equivalente ao assistente do YouTube. Reaproveitar os vídeos que a esteira já produz, a identidade visual do painel e a revisão humana.

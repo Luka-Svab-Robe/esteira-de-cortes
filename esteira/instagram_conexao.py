@@ -1,7 +1,8 @@
 """Conexão privada por canal e confirmação explícita do destino Instagram.
 
-O login desktop usa exclusivamente a página oficial da Meta. O endereço final
-com fragmento é recebido por POST privado, nunca é persistido ou devolvido.
+O token de usuário gerado na ferramenta oficial da Meta é recebido por POST
+privado, validado e trocado quando necessário. Nunca é devolvido ao navegador.
+O importador de retorno desktop permanece apenas para compatibilidade.
 """
 from __future__ import annotations
 
@@ -291,11 +292,32 @@ def receber_retorno(canal, url):
     dados = _ler(canal)
     tentativa = dados.get("tentativa") or {}
     token = _extrair_retorno(url, tentativa)
-    config = dados["config"]
     # Consumir antes da consulta remota: retorno com token recusado também não
     # pode ser reutilizado. A URL recebida nunca é escrita em disco.
     tentativa["usado"] = True
     _salvar(canal, dados)
+    return _receber_token(canal, dados, token)
+
+
+@exclusiva_por_canal
+def receber_token(canal, token):
+    dados = _ler(canal)
+    config = dados.get("config") or {}
+    if not config.get("app_id") or not config.get("app_secret"):
+        raise ErroInstagram("Configure seu aplicativo Meta antes de conectar o Instagram.")
+    if (not isinstance(token, str) or not 1 <= len(token) <= 16384
+            or not re.fullmatch(r"[A-Za-z0-9_.|\-]+", token)):
+        raise ErroInstagram("Cole somente o token de usuário gerado na ferramenta oficial da Meta.")
+    dados["tentativa"] = {"id": secrets.token_urlsafe(32),
+                          "expires_at": time.time() + VALIDADE_TENTATIVA, "usado": True}
+    dados.pop("pendente", None)
+    _salvar(canal, dados)
+    return _receber_token(canal, dados, token)
+
+
+def _receber_token(canal, dados, token):
+    config = dados["config"]
+    tentativa = dados["tentativa"]
     try:
         meta = Meta(token, config["app_id"], config["app_secret"])
         expires_at = _validar_token(meta, config, login=True)

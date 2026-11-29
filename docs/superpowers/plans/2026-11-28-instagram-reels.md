@@ -1,5 +1,7 @@
 # Instagram Reels — plano de implementação
 
+> Atualização de 29/11/2026: o retorno desktop foi recusado pelo aplicativo web/empresarial. O assistente agora recebe token de usuário gerado no Explorador da Graph API para configuração do próprio aplicativo, mantendo validação e confirmação explícita. Consulte [o guia atualizado](../../instagram.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** conectar perfis profissionais pela Meta e publicar cortes aprovados como Reels, com agenda local e destinos explícitos.

@@ -78,6 +78,46 @@ class Conexao(unittest.TestCase):
         self.assertFalse(conexao.situacao(self.outro)["configurado"])
         self.assertTrue(self.canal.pasta_credenciais.is_dir())
 
+    def test_token_do_explorer_so_ativa_com_confirmacao_e_nao_vaza(self):
+        self.configurar()
+        estado = conexao.receber_token(self.canal, "CURTO_PRIVADO")
+        self.assertFalse(estado["conectado"])
+        self.assertTrue(estado["pendente"])
+        self.assertSeguro(estado)
+        self.assertNotIn("CURTO_PRIVADO", conexao._arquivo(self.canal).read_text())
+        conexao.confirmar(self.canal, estado["tentativa"], "101")
+        self.assertTrue(conexao.situacao(self.canal)["conectado"])
+        self.meta.publicar_container.assert_not_called()
+
+    def test_token_direto_valida_aplicativo_tipo_permissoes_e_prazo(self):
+        self.configurar()
+        for dados in ({"app_id": "999"}, {"type": "PAGE"}, {"scopes": []}, {"expires_at": 1}):
+            with self.subTest(dados=dados):
+                self.meta.inspecionar_token.return_value = self.debug(**dados)
+                with self.assertRaises(ErroInstagram) as erro:
+                    conexao.receber_token(self.canal, "CURTO_PRIVADO")
+                self.assertNotIn("CURTO_PRIVADO", str(erro.exception))
+                self.assertFalse(conexao.situacao(self.canal)["pendente"])
+        self.meta.listar_perfis.assert_not_called()
+
+    def test_token_direto_rejeita_url_valor_invalido_e_falta_de_configuracao(self):
+        with self.assertRaises(ErroInstagram):
+            conexao.receber_token(self.canal, "CURTO_PRIVADO")
+        self.configurar()
+        for token in (None, "", "https://facebook.com/#access_token=X", "X\nY", "X" * 16385):
+            with self.subTest(token=type(token)), self.assertRaises(ErroInstagram):
+                conexao.receber_token(self.canal, token)
+        self.meta.inspecionar_token.assert_not_called()
+
+    def test_token_curto_e_trocado_e_revalidado(self):
+        self.configurar()
+        self.meta.inspecionar_token.side_effect = [
+            self.debug(expires_at=time.time() + 3600), self.debug()]
+        estado = conexao.receber_token(self.canal, "CURTO_PRIVADO")
+        self.assertTrue(estado["pendente"])
+        self.meta.trocar_token.assert_called_once()
+        self.assertEqual(self.meta.inspecionar_token.call_count, 2)
+
     def test_oauth_desktop_fixo_tentativa_aleatoria_e_sem_publicacao(self):
         self.configurar()
         primeiro = conexao.iniciar(self.canal)
@@ -305,10 +345,22 @@ class Rotas(unittest.TestCase):
         from fastapi import HTTPException
         self.srv._canal_cortes.side_effect = HTTPException(404)
         for metodo, caminho in (("get", "configuracao"), ("put", "configuracao"), ("post", "conectar"),
-                                 ("post", "retorno"), ("post", "confirmar"), ("post", "verificar")):
+                                 ("post", "retorno"), ("post", "token"), ("post", "confirmar"), ("post", "verificar")):
             with self.subTest(caminho=caminho):
                 resposta = getattr(self.client, metodo)("/api/canais/alheio/instagram/" + caminho)
                 self.assertEqual(resposta.status_code, 404)
+
+    def test_token_privado_tem_limite_e_nao_vaza_no_erro(self):
+        for dados in ({"token": ["PRIVADO"]}, {"token": "X" * 16385}, {"url": "PRIVADO"}):
+            resposta = self.client.post("/api/canais/meu/instagram/token", json=dados)
+            self.assertEqual(resposta.status_code, 400)
+            self.assertNotIn("PRIVADO", resposta.text)
+        with patch.object(self.rotas.instagram_conexao, "receber_token", side_effect=RuntimeError("PRIVADO")):
+            resposta = self.client.post("/api/canais/meu/instagram/token", json={"token": "PRIVADO"})
+            self.assertEqual(resposta.status_code, 502)
+            self.assertNotIn("PRIVADO", resposta.text)
+        resposta = self.client.post("/api/canais/meu/instagram/token", json={"token": "X" * 21000})
+        self.assertEqual(resposta.status_code, 413)
 
     def test_url_e_credenciais_nunca_aparecem_nas_respostas_de_erro(self):
         segredo = "SEGREDO_INFORMADO"

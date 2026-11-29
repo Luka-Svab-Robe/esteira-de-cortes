@@ -9,13 +9,15 @@ Cada perfil do Instagram fica vinculado a um único canal da Esteira nesta insta
 1. Abra **Conta → Canais** ou **Agendados → Seus canais de publicação** e clique em **Conectar Instagram**.
 2. Em **Preparar**, siga os links oficiais para conferir o perfil profissional (Criador ou Empresa), vinculá-lo a uma Página do Facebook e preparar o aplicativo Meta com Facebook Login for Business. A conta que autoriza precisa administrar a Página e poder publicar.
 3. Informe o ID e o segredo **do seu aplicativo Meta**, nunca a senha do Facebook ou Instagram. O segredo fica somente na pasta privada deste canal, neste computador. Se já houver uma configuração de Facebook Login for Business, o assistente também aceita o ID dela.
-4. Em **Conectar**, gere a autorização e abra a página oficial da Meta. Autorize as permissões solicitadas. Depois copie a barra de endereço inteira da página oficial de retorno e cole no campo do assistente, incluindo o trecho depois de `#`. O endereço contém acesso temporário: cole somente nesse campo e não compartilhe.
+4. Em **Conectar**, abra a [ferramenta oficial de tokens da Meta](https://developers.facebook.com/tools/explorer/). Em **Aplicativo Meta (Meta App)**, selecione o mesmo aplicativo cadastrado no painel. Em **Usuário ou Página (User or Page)**, escolha **Obter token de acesso do usuário (Get User Access Token)**. Adicione `instagram_basic`, `instagram_content_publish`, `pages_show_list` e `pages_read_engagement` em **Permissões**. Gere o token, autorize a Página vinculada ao Instagram e cole somente o token em **Token de usuário da Meta** no assistente. Clique em **Conferir perfis**. Não compartilhe esse token pelo chat.
 5. Confira o nome e o `@` retornados pela Meta e clique em **Confirmar** no perfil certo. A autorização candidata não é ativada antes dessa confirmação.
 6. Escolha dias, horários e fuso em **Horários**. É possível copiar os horários do YouTube. Salvar muda apenas os próximos agendamentos do Instagram.
 
-O assistente usa o retorno desktop oficial `https://www.facebook.com/connect/login_success.html`. Não exige hospedar os vídeos, abrir portas ou expor o painel na internet. O usuário realiza o login e aceita os acessos no navegador da Meta.
+O assistente valida o aplicativo emissor, o tipo de token, as permissões e a validade. Quando necessário, troca o token curto por um de maior duração antes de consultar os perfis. O token de usuário recebido não é persistido; as credenciais dos perfis candidatos ficam na pasta privada e só são ativadas após a confirmação. O campo do navegador é apagado depois da tentativa.
 
-Para uso próprio, a conta e os recursos precisam estar acessíveis ao aplicativo no painel da Meta. Usar o aplicativo para atender contas de terceiros pode exigir análise e liberação de acesso pela Meta. O assistente não substitui essa configuração externa.
+**Correção de 29/11/2026:** o assistente deixou de solicitar o endereço de retorno desktop do Facebook, recusado por algumas configurações de aplicativos web/empresariais. Não cadastre uma URL do Facebook como domínio próprio ou retorno OAuth para este passo. O importador antigo continua disponível apenas para compatibilidade. Este fluxo local não exige hospedar os vídeos, abrir portas ou expor o painel na internet.
+
+O Explorador da Graph API é uma ferramenta de configuração e testes de aplicativos nos quais sua conta tenha um papel, como administrador, desenvolvedor ou testador. Para uso próprio, a conta e os recursos precisam estar acessíveis ao aplicativo no painel da Meta. Atender contas de terceiros exige as permissões e liberações correspondentes da Meta; esse procedimento não substitui um login público com análise e liberação de acesso.
 
 ## Revisar e agendar
 
@@ -51,7 +53,7 @@ A autorização pode vencer ou ser revogada pela Meta. Use **Conectar Instagram*
 
 - [Instagram API com Facebook Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/).
 - [Preparar conta e Página para Instagram](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/business-login-for-instagram).
-- [Login e retorno oficial de aplicativos desktop](https://developers.facebook.com/documentation/facebook-login/guides/advanced/manual-flow).
+- [Guia do Explorador da Graph API e geração de tokens](https://developers.facebook.com/docs/graph-api/guides/explorer/).
 - [Upload direto e retomável de vídeos](https://developers.facebook.com/documentation/instagram-platform/content-publishing/resumable-uploads).
 - [Publicação e processamento de containers](https://developers.facebook.com/documentation/instagram-platform/content-publishing/).
 

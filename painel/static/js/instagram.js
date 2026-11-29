@@ -89,8 +89,7 @@ function preparar(s, area, acoes) {
         link("Guia oficial de preparação", "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/business-login-for-instagram")),
       el("li", {}, "Crie ou selecione seu aplicativo na Meta e habilite Instagram com Facebook Login for Business. Para uso próprio, adicione sua conta aos papéis do aplicativo; atender contas de outras pessoas exige a liberação correspondente da Meta.",
         link("Abrir aplicativos Meta", "https://developers.facebook.com/apps/")),
-      el("li", {}, "Habilite as permissões instagram_basic, instagram_content_publish, pages_show_list e pages_read_engagement. Configure o retorno desktop oficial abaixo e copie o ID e o segredo do seu aplicativo.",
-        el("code", { text: "https://www.facebook.com/connect/login_success.html" }))),
+      el("li", {}, "Habilite as permissões instagram_basic, instagram_content_publish, pages_show_list e pages_read_engagement. Copie o ID e o segredo do seu aplicativo. Na próxima etapa, gere um token de usuário no Explorador da Graph API da Meta.")),
     el("p", { class: "pequeno", text: "A autorização usa a conta que administra a Página. O destino dos vídeos continua sendo o Instagram." })));
   const id = el("input", { type: "text", inputmode: "numeric", autocomplete: "off", value: s.info.app_id || "" });
   const segredo = el("input", { type: "password", autocomplete: "new-password", maxlength: 512 });
@@ -111,24 +110,23 @@ function preparar(s, area, acoes) {
 }
 
 function conectar(s, area, acoes) {
-  titulo(area, "Conecte e confirme seu Instagram", "Autorize na página oficial da Meta. Depois copie o endereço completo da página de retorno e cole abaixo para conferir os perfis disponíveis.");
-  area.append(botao(s, "Gerar autorização da Meta", async () => {
-    const resposta = await postar(`${url(s)}/conectar`);
-    if (!ativa(s)) return;
-    const destino = new URL(resposta.url);
-    if (destino.origin !== "https://www.facebook.com") throw new Error("A autorização precisa abrir no endereço oficial da Meta.");
-    s.link = resposta.url; s.info.perfis = []; s.info.pendente = false; s.info.tentativa = resposta.tentativa;
-    desenhar(s);
-  }));
-  if (s.link) area.append(link("Abrir autorização da Meta", s.link));
-  const retorno = el("textarea", { rows: 3, autocomplete: "off", spellcheck: "false", maxlength: 16384, placeholder: "https://www.facebook.com/connect/login_success.html#…" });
-  area.append(el("label", { class: "campo" }, "Endereço de retorno da Meta", retorno),
-    el("p", { class: "pequeno", text: "Após autorizar, copie a barra de endereço inteira, incluindo o trecho depois de #. Esse endereço contém acesso temporário: cole somente aqui. Ele será apagado deste formulário após a conferência." }),
+  titulo(area, "Conecte e confirme seu Instagram", "Para conectar sua própria conta, gere um token de usuário na ferramenta oficial da Meta. Sua conta precisa ter um papel no aplicativo, como administrador, desenvolvedor ou testador.");
+  area.append(link("Abrir ferramenta de tokens da Meta", "https://developers.facebook.com/tools/explorer/"),
+    el("ol", { class: "youtube-instrucoes" },
+      el("li", {}, `Em Aplicativo Meta (Meta App), selecione o mesmo aplicativo cadastrado aqui${s.info.app_id ? `: ${s.info.app_id}` : "."}`),
+      el("li", {}, "Em Usuário ou Página (User or Page), escolha Obter token de acesso do usuário (Get User Access Token)."),
+      el("li", {}, "Em Permissões, adicione instagram_basic, instagram_content_publish, pages_show_list e pages_read_engagement."),
+      el("li", {}, "Clique em Gerar token de acesso (Generate Access Token), autorize a Página vinculada ao Instagram e copie o token para o campo abaixo.")),
+    el("p", { class: "pequeno", text: "Essa ferramenta serve à configuração e aos testes do seu próprio aplicativo. Conectar contas de terceiros exige as liberações correspondentes da Meta. Não é necessário cadastrar uma URL do Facebook como retorno para este passo." }));
+  const token = el("input", { type: "password", autocomplete: "off", spellcheck: "false", maxlength: 16384 });
+  area.append(el("label", { class: "campo" }, "Token de usuário da Meta", token),
+    el("p", { class: "pequeno", text: "Cole somente aqui; não envie o token pelo chat. O painel confere o aplicativo e as permissões, e apaga este campo após a tentativa. Sua senha do Facebook ou Instagram nunca é solicitada." }),
     botao(s, "Conferir perfis", async () => {
-      const resposta = await postar(`${url(s)}/retorno`, { url: retorno.value.trim() });
-      retorno.value = "";
+      let resposta;
+      try { resposta = await postar(`${url(s)}/token`, { token: token.value.trim() }); }
+      finally { token.value = ""; }
       if (!ativa(s)) return;
-      s.link = ""; s.info = { ...s.info, ...resposta }; desenhar(s);
+      s.info = { ...s.info, ...resposta }; desenhar(s);
     }));
   for (const perfil of s.info.pendente ? s.info.perfis || [] : []) {
     area.append(el("div", { class: "aviso" }, el("strong", { text: `@${perfil.username} · ${perfil.nome || ""}` }),

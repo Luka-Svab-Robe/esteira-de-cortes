@@ -38,11 +38,10 @@ def testar():
                         assert dados["app_secret"] == "segredo-sintetico"
                         info["configurado"] = True
                     resposta = info
-                elif req.url.endswith("/conectar"):
-                    resposta = {"url": "https://www.facebook.com/v27.0/dialog/oauth?state=falso", "tentativa": "tentativa-falsa"}
-                elif req.url.endswith("/retorno"):
-                    if "errado" in dados["url"]:
-                        return route.fulfill(status=400, content_type="application/json", body=json.dumps({"detail": {"mensagem": "Confira o endereço de retorno da Meta."}}))
+                elif req.url.endswith("/token"):
+                    if "errado" in dados["token"]:
+                        return route.fulfill(status=400, content_type="application/json", body=json.dumps({"detail": {"mensagem": "Confira o token de usuário da Meta."}}))
+                    assert dados == {"token": "token-falso"}
                     info.update(pendente=True, tentativa="tentativa-falsa", perfis=[{"id": "999", "username": "cortes_teste", "nome": "Cortes teste"}])
                     resposta = info
                 elif req.url.endswith("/confirmar"):
@@ -68,15 +67,19 @@ def testar():
             pagina.get_by_label("Segredo do aplicativo Meta", exact=True).fill("segredo-sintetico")
             pagina.get_by_role("button", name="Salvar acesso e continuar", exact=True).click()
             pagina.get_by_role("heading", name="Conecte e confirme seu Instagram", exact=True).wait_for()
-            pagina.get_by_role("button", name="Gerar autorização da Meta", exact=True).click()
-            pagina.get_by_role("link", name="Abrir autorização da Meta", exact=True).wait_for()
-            pagina.get_by_label("Endereço de retorno da Meta", exact=True).fill("https://www.facebook.com/connect/login_success.html#errado")
+            ferramenta = pagina.get_by_role("link", name="Abrir ferramenta de tokens da Meta", exact=True)
+            assert ferramenta.get_attribute("href") == "https://developers.facebook.com/tools/explorer/"
+            assert pagina.get_by_label("Endereço de retorno da Meta", exact=True).count() == 0
+            campo_token = pagina.get_by_label("Token de usuário da Meta", exact=True)
+            assert campo_token.get_attribute("type") == "password"
+            campo_token.fill("token-errado")
             pagina.get_by_role("button", name="Conferir perfis", exact=True).click()
-            pagina.get_by_role("alert").filter(has_text="Confira o endereço").wait_for()
-            pagina.get_by_label("Endereço de retorno da Meta", exact=True).fill("https://www.facebook.com/connect/login_success.html#access_token=token-falso&state=falso")
+            pagina.get_by_role("alert").filter(has_text="Confira o token").wait_for()
+            assert campo_token.input_value() == ""
+            campo_token.fill("token-falso")
             pagina.get_by_role("button", name="Conferir perfis", exact=True).click()
             pagina.get_by_role("button", name="Confirmar @cortes_teste", exact=True).wait_for()
-            assert not info["conectado"], "retorno ativou perfil antes da confirmação"
+            assert not info["conectado"], "token ativou perfil antes da confirmação"
             pagina.get_by_role("button", name="Fechar", exact=True).click()
             pagina.evaluate("() => abrir()")
             pagina.get_by_role("button", name="Confirmar @cortes_teste", exact=True).click()
