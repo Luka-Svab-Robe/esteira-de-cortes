@@ -302,3 +302,9 @@ Verificação: seis testes unittest (soma por pessoa/dia, valores inválidos, ar
 ### B07 — acessibilidade dos assistentes de conexão
 
 Os roteiros dos assistentes do YouTube (preparar, autorizar, confirmar, horários em 360/1280 px) e do Instagram (confirmar, horários) passaram a aplicar a mesma auditoria. Achado: o campo de arquivo do Google tinha 21 px de altura; todos os campos de arquivo passaram a 44 px, com botão de seleção ampliado. Com isso a auditoria cobre Canais, Textos, Revisão, Publicar, Agendados, Serviços, Conta e os dois assistentes. Teste com leitor de tela real continua pendente.
+
+## Continuação — 29/11/2026: B05 cache de tradução por Short
+
+Refazer um Short (gancho, música, modelo, ajuste visual) não traduz de novo a legenda nem o gancho/título/descrição quando a entrada é a mesma. `traducao.com_cache` guarda em `cortes/corte_N_traducao_cache.json` até 20 traduções, com chave por tipo (legenda ou textos), texto/palavras de entrada, idioma de origem, contexto do canal e tradutor em uso (provedor/modelo). Trocar o tradutor, o idioma ou o texto invalida; uma tradução que falhou nunca é guardada, então a pendência editorial continua sendo tentada de novo. Arquivo corrompido é ignorado. A transcrição já tinha cache próprio por fonte/intervalo/idioma/modelo.
+
+Verificação: cinco testes (reaproveitamento e invalidação por entrada/idioma/tipo, troca de tradutor, falha não guardada, limite e arquivo corrompido, duas edições seguidas com uma tradução só) e as suítes de estado editorial, retomada e falhas de edição. Ganho de tempo e custo real não foi medido.

@@ -377,7 +377,7 @@ def concluir_video(temporario: Path, saida: Path, duracao: float) -> None:
     temporario.replace(saida)
 
 
-def preparar_editorial(canal, corte, cfg, palavras, idioma_fala, editada, filtro_legenda):
+def preparar_editorial(canal, corte, cfg, palavras, idioma_fala, editada, filtro_legenda, cache_traducao=None):
     textos = {k: corte.get(k, "") for k in ("gancho", "titulo", "descricao")}
     legenda, traduzida_de = palavras, (editada or {}).get("traduzida_de")
     destino = str(cfg.get("idioma_legenda", "pt"))
@@ -391,7 +391,8 @@ def preparar_editorial(canal, corte, cfg, palavras, idioma_fala, editada, filtro
         estado["traducao_legenda"] = "concluida" if traduzida_de else "pendente"
         if palavras and editada is None:
             try:
-                em_pt = traducao.palavras_traduzidas(palavras, idioma_fala, contexto)
+                em_pt = traducao.com_cache(cache_traducao, "legenda", palavras, idioma_fala, contexto,
+                                           lambda: traducao.palavras_traduzidas(palavras, idioma_fala, contexto))
             except Exception:
                 em_pt = None
             if em_pt:
@@ -402,7 +403,9 @@ def preparar_editorial(canal, corte, cfg, palavras, idioma_fala, editada, filtro
         if corte.get("automatico"):
             chaves = [k for k, v in textos.items() if v]
             try:
-                novos = traducao.traduzir([textos[k] for k in chaves], idioma_fala, contexto)
+                entrada = [textos[k] for k in chaves]
+                novos = traducao.com_cache(cache_traducao, "textos", entrada, idioma_fala, contexto,
+                                           lambda: traducao.traduzir(entrada, idioma_fala, contexto))
                 if novos is None or len(novos) != len(chaves):
                     individuais = [traducao.traduzir([textos[k]], idioma_fala, contexto) for k in chaves]
                     novos = [r[0] for r in individuais] if all(r and len(r) == 1 for r in individuais) else None
@@ -459,7 +462,8 @@ def renderizar(projeto: Projeto, canal: Canal, corte: dict, fonte_video: Path, c
     tema = templates.tema_canal(canal)
     filtro_legenda = ffmpeg.tem_filtro("subtitles")
     legenda, traduzida_de, textos, editorial = preparar_editorial(
-        canal, corte, cfg, palavras, idioma_fala, editada, filtro_legenda)
+        canal, corte, cfg, palavras, idioma_fala, editada, filtro_legenda,
+        cache_traducao=projeto.p("cortes", f"corte_{n}_traducao_cache.json"))
     if traduzida_de:
         projeto.salvar(f"cortes/corte_{n}_palavras_pt.json", legenda)
     for pendencia in editorial["pendencias"]:
