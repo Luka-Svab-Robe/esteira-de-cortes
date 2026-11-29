@@ -43,7 +43,7 @@ const SERVICOS = [
     status: () => `${contar((p) => p.estado === "pendente_revisao")} live(s) para revisar` },
   { id: "agendador", nome: "Agendador", papel: "Publica no horário", icone: "📅", etapa: "publicar",
     descricao: "Depois da sua aprovação, agenda os Shorts nos horários do canal. Nada vai ao ar sem você.",
-    status: () => { const a = (estado.dados || { agenda: [] }).agenda[0]; return a ? `Próximo: ${dataCurta(a.quando)}` : "Nada agendado"; },
+    status: () => { const a = (estado.dados?.agenda || [])[0]; return a ? `Próximo: ${dataCurta(a.quando)}` : "Nada agendado"; },
     acao: "Aprovar e agendar" },
 ];
 

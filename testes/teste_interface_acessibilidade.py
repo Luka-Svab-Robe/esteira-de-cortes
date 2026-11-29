@@ -42,7 +42,7 @@ PAGINA = """<meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/painel/static/estilo.css">
 <main><span id="qtd-fontes"></span><div id="integrar-fonte"></div><div id="lista-fontes"></div>
 <div id="lista-projetos"></div><span id="qtd-projetos"></span><a id="link-agendados" href="#/agendados">Agendados</a>
-<div id="agendados"></div></main><div id="toast"></div>"""
+<div id="agendados"></div><div id="vitrine"></div></main><div id="toast"></div>"""
 
 FONTE = {"nome": "Criador", "url": "https://kick.com/criador", "plataforma": "kick", "tipo": "autorizado",
          "autorizacao": "e-mail", "monitorar": True,
@@ -66,7 +66,8 @@ REVISAO = {"nivel": "aviso", "criterios": CRITERIOS, "versao_previa": "v1", "edi
 
 
 def responder(route):
-    corpo = REVISAO if route.request.url.endswith("/revisao") else AGENDA
+    url = route.request.url
+    corpo = REVISAO if url.endswith("/revisao") else [] if url.endswith("/api/conexoes") else AGENDA
     route.fulfill(content_type="application/json", body=json.dumps(corpo))
 
 
@@ -82,7 +83,9 @@ def montar(pagina, cenario):
       estado.canalId = 'c'; estado.aba = cenario === 'agenda' ? 'agendados' : 'painel';
       estado.dados = {projetos: cenario === 'fontes' || cenario === 'agenda' ? [] : [p], envios: [],
         canais: [{id: 'c', nome: 'Canal', fontes: [fonte], trilhas: [{nome: 'musica.mp3'}]}]};
-      if (cenario === 'fontes') {
+      if (cenario === 'servicos') {
+        const m = await import('/painel/static/js/servicos.js'); await m.renderServicos();
+      } else if (cenario === 'fontes') {
         const m = await import('/painel/static/js/fontes.js');
         m.ligarFontes({aoMudar: async () => {}}); m.renderFontes(true);
       } else if (cenario === 'agenda') {
@@ -100,6 +103,9 @@ def preparar_cenario(pagina, cenario):
     elif cenario == "agenda":
         pagina.get_by_role("button", name="Ativar vigia com o painel fechado").wait_for()
         pagina.get_by_text("✎ Corrigir textos").click()
+    elif cenario == "servicos":
+        pagina.locator("#vitrine > *").first.wait_for(state="attached")
+        pagina.wait_for_timeout(300)
     elif cenario == "revisao":
         pagina.locator(".revisao").wait_for(state="attached")
         pagina.wait_for_timeout(300)
@@ -120,7 +126,7 @@ def testar():
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
-            for cenario in ("fontes", "textos", "revisao", "publicar", "agenda"):
+            for cenario in ("fontes", "textos", "revisao", "publicar", "agenda", "servicos"):
                 for largura in (360, 1280):
                     pagina = browser.new_page(viewport={"width": largura, "height": 900})
                     erros = []
@@ -146,4 +152,4 @@ def testar():
 
 if __name__ == "__main__":
     testar()
-    print("OK: fontes, textos, revisão, publicar e agenda (com correção aberta) sem controles sem nome, fora do teclado ou pequenos demais.")
+    print("OK: fontes, textos, revisão, publicar, agenda (com correção aberta) e serviços sem controles sem nome, fora do teclado ou pequenos demais.")
