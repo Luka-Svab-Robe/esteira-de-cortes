@@ -48,7 +48,8 @@ FONTE = {"nome": "Criador", "url": "https://kick.com/criador", "plataforma": "ki
          "autorizacao": "e-mail", "monitorar": True,
          "situacao": {"estado": "atencao", "motivo": "so_endereco", "mensagem": "Reconhecido só pelo endereço."}}
 SHORT = {"indice": 1, "titulo": "Título", "descricao": "Descrição", "tags": ["a"], "selecionado": True,
-         "gancho": "Gancho", "video": "/video.mp4", "duracao": 30, "destinos": ["youtube"]}
+         "gancho": "Gancho", "video": "/video.mp4", "duracao": 30, "destinos": ["youtube"],
+         "contexto": {"url": "https://www.youtube.com/watch?v=abc&t=3685s", "a_partir_de": 3685, "inicio_na_live": 3700}}
 AGENDA = {"agendados": [{"projeto": "c/live", "indice": 1, "titulo": "Vídeo 1", "quando": "2099-01-01T10:00:00Z",
                          "url": "https://youtube.com/shorts/x", "corrigivel": True, "versao_previa": "v1",
                          "descricao": "Desc", "tags": ["a"]}],
@@ -109,6 +110,9 @@ def preparar_cenario(pagina, cenario):
     elif cenario == "revisao":
         pagina.locator(".revisao").wait_for(state="attached")
         pagina.wait_for_timeout(300)
+        link = pagina.get_by_role("link", name="Ver o contexto na live (a partir de 01:01:25)")
+        assert link.get_attribute("href") == "https://www.youtube.com/watch?v=abc&t=3685s"
+        assert "começa em 01:01:40" in pagina.locator(".item-revisao").inner_text()
     elif cenario == "publicar":
         pagina.locator(".etapa-texto").wait_for(state="attached")
         pagina.wait_for_timeout(300)

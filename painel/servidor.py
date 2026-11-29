@@ -322,6 +322,25 @@ def _canal_cortes(canal_id: str) -> Canal:
     return Canal.carregar(canal_id)
 
 
+def _contexto_na_live(shorts: list[dict], url_live: str, status: dict) -> None:
+    """Link para conferir o que acontece antes e depois de cada Short na live original."""
+    from esteira.cortes import fontes as fontes_mod
+    from esteira.cortes.orquestrador import _arquivo_inicio
+
+    if not url_live:
+        return
+    try:
+        base = _arquivo_inicio(status)
+    except (ValueError, TypeError, KeyError):
+        return
+    for s in shorts:
+        if isinstance(s.get("inicio"), (int, float)):
+            inicio = base + float(s["inicio"])
+            de = max(0.0, inicio - fontes_mod.MARGEM_CONTEXTO)
+            s["contexto"] = {"url": fontes_mod.link_no_tempo(url_live, de), "a_partir_de": round(de, 1),
+                             "inicio_na_live": round(inicio, 1)}
+
+
 def _resumo_cortes(p: Projeto) -> dict:
     from esteira.versoes_publicacao import versao_previa
 
@@ -362,6 +381,7 @@ def _resumo_cortes(p: Projeto) -> dict:
                        "instagram_legenda_final": legenda_final, "instagram": no_ig.get(n),
                        "youtube": no_yt.get(n), "refazendo": refazendo, "erro_refazer": erro_refazer})
     live = st.get("live", {}) or {}
+    _contexto_na_live(shorts, live.get("url", ""), st)
     rodando = sorted((e for e in _envios.values() if e.get("projeto") == p.id and e["proc"].poll() is None),
                      key=lambda e: e["inicio"])
     return {"id": p.id, "canal": p.canal_id, "estado": p.estado, "estado_texto": ESTADOS.get(p.estado, p.estado),

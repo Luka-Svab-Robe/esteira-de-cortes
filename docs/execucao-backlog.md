@@ -316,3 +316,7 @@ Verificação: cinco testes (reaproveitamento e invalidação por entrada/idioma
 Na instalação real: 40 Shorts em 4 lives, 30 conferidos — todos no mesmo instante por live, ou seja, via "Validar tudo" —, nenhuma correção ou rejeição registrada e 10 Shorts com tradução da legenda e dos textos pendente (não há tradutor configurado). Isso mostra que ainda não existe evidência de piloto: o relatório está pronto para quando houver conferências Short a Short com amostras autorizadas.
 
 Verificação: três testes novos (situações, critérios, motivos, lotes marcados e prováveis, aprovados/enviados/descartados, tempo humano, divisão por zero, registros corrompidos) e a regressão do "Validar tudo" passa a exigir a origem.
+
+### B08 — contexto antes e depois do corte
+
+Cada Short da etapa Revisão mostra "Ver o contexto na live (a partir de HH:MM:SS)", que abre a live original 15 s antes do corte, e o instante em que o Short começa. O tempo soma o início do arquivo baixado ao início do corte. YouTube recebe `t=Ns` e VOD da Twitch `t=XhYmZs`; Kick abre o link sem tempo, com o horário escrito para procurar. Dois testes unittest (formatos por plataforma, limite em zero, domínio desconhecido, soma do deslocamento, Short sem tempo, live sem link) e o cenário Revisão da auditoria confere link, horário e acessibilidade. Ajuste manual de limites já existia em "Mudar o vídeo deste Short"; ajuste de área/enquadramento continua só pelo modelo de layout.

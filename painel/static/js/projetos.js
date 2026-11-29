@@ -263,6 +263,16 @@ function painelEditar(p, editavel, aoMudar) {
     el("div", { class: "acoes" }, botao));
 }
 
+const hms = (s) => [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60].map((n) => String(n).padStart(2, "0")).join(":");
+
+/* contexto: abre a live original um pouco antes do corte, para conferir o que veio antes e depois */
+function linkContexto(s) {
+  const c = s && s.contexto;
+  if (!c || !c.url) return null;
+  return el("p", { class: "pequeno" }, el("a", { href: c.url, target: "_blank", rel: "noopener noreferrer",
+    text: `Ver o contexto na live (a partir de ${hms(c.a_partir_de)})` }), ` · o Short começa em ${hms(c.inicio_na_live)}`);
+}
+
 async function painelRevisao(p, aoMudar) {
   if (!p.shorts.length) return el("p", { class: "pequeno", text: "A revisão automática roda quando os Shorts ficarem prontos." });
   let r;
@@ -274,6 +284,7 @@ async function painelRevisao(p, aoMudar) {
     r.desatualizado ? el("div", { class: "aviso", text: "Os momentos mudaram depois da edição: os vídeos ainda são os antigos." }) : null,
     el("div", { class: "lista-revisao" }, r.shorts.map((s) => el("div", { class: `item-revisao ${s.nivel}` },
       el("strong", { text: `Short ${s.indice}` }),
+      linkContexto(p.shorts.find((x) => x.indice === s.indice)),
       el("ul", {}, s.itens.map((i) => el("li", { class: i.nivel, text: i.texto }))),
       r.criterios ? formularioConferencia(p, s, r, aoMudar) : null))));
   const atualizar = async () => {

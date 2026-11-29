@@ -327,3 +327,22 @@ def definir_monitorar(canal: Canal, url: str, monitorar: bool) -> Fonte | None:
     atualizada = replace(alvo, monitorar=bool(monitorar))
     salvar(canal, [atualizada if f.url == alvo.url else f for f in carregar(canal)])
     return atualizada
+
+
+MARGEM_CONTEXTO = 15  # segundos antes do corte ao abrir a live para conferir o contexto
+
+
+def link_no_tempo(url: str, segundos: float) -> str:
+    """Link da live começando em `segundos` (YouTube: &t=; Twitch: ?t=1h2m3s; Kick e outros: o próprio link)."""
+    try:
+        plataforma = plataforma_da_url(url)
+    except ValueError:
+        return ""
+    s = max(0, int(segundos))
+    partes = urlparse(url)
+    if plataforma == "youtube":
+        return f"{url}{'&' if partes.query else '?'}t={s}s"
+    if plataforma == "twitch" and "/videos/" in partes.path:
+        h, resto = divmod(s, 3600)
+        return f"{url.split('?')[0]}?t={h}h{resto // 60}m{resto % 60}s"
+    return url
