@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Instalador automático da Esteira Canal Dark (Windows, macOS e Linux).
 
-Uso:  python instalar.py [--sem-modelos] [--whisper small] [--kokoro int8|completo]
+Uso:  python instalar.py [--sem-modelos] [--whisper small] [--kokoro int8|completo] [--versoes-validadas]
 
 Passos: verifica o Python -> cria .venv -> instala dependências -> instala o
 Chromium do Playwright -> verifica/instala o FFmpeg -> baixa fontes -> baixa
@@ -91,10 +91,18 @@ def criar_venv() -> None:
     sys.exit(f"✖ Não foi possível criar o .venv. Dica: {dica} (ou instale o uv: https://docs.astral.sh/uv/)")
 
 
-def instalar_dependencias() -> None:
+VALIDADAS = RAIZ / "instalador" / "versoes-validadas.txt"
+
+
+def instalar_dependencias(validadas: bool = False) -> None:
     passo("Dependências Python (pode levar alguns minutos)")
     rodar([PY_VENV, "-m", "pip", "install", "--upgrade", "pip", "wheel"])
-    if rodar([PY_VENV, "-m", "pip", "install", "-r", RAIZ / "requirements.txt"]) != 0:
+    comando = [PY_VENV, "-m", "pip", "install", "-r", RAIZ / "requirements.txt"]
+    if validadas:
+        if not VALIDADAS.is_file():
+            sys.exit("✖ Não há conjunto validado (instalador/versoes-validadas.txt). Rode sem --versoes-validadas.")
+        comando += ["-c", VALIDADAS]  # mesmas versões que passaram nos testes offline
+    if rodar(comando) != 0:
         sys.exit("✖ Falha ao instalar as dependências. Verifique a conexão e rode novamente.")
     ok("pacotes instalados")
     passo("Navegador headless (Chromium do Playwright)")
@@ -183,6 +191,8 @@ def main() -> int:
     parser.add_argument("--sem-modelos", action="store_true", help="não baixa Kokoro/Whisper agora")
     parser.add_argument("--whisper", help="tamanho do modelo Whisper (tiny, base, small, medium)")
     parser.add_argument("--kokoro", default="int8", choices=["int8", "completo"])
+    parser.add_argument("--versoes-validadas", action="store_true",
+                        help="instala exatamente as versões de instalador/versoes-validadas.txt")
     args = parser.parse_args()
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
@@ -192,7 +202,7 @@ def main() -> int:
     passo("Python")
     garantir_python_compativel()
     criar_venv()
-    instalar_dependencias()
+    instalar_dependencias(args.versoes_validadas)
     garantir_ffmpeg()
     baixar_fontes()
     criar_env()

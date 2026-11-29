@@ -247,6 +247,7 @@ avisar o usuário.
 | "Baixe os modelos de voz" | `python esteira.py modelos baixar` |
 | "Quanto espaço os vídeos ocupam?" / "libere espaço" | painel → aba Conta → Espaço em disco (administrador, com confirmação), ou `python esteira.py espaco [--canal C] [--dias 30]` (só lê; mostra um código). **Só com o "pode apagar" do usuário** rode `espaco … --limpar <código>`: apaga apenas intermediários antigos (render, cenas, mídia, trechos HD) de projetos agendados/descartados; fontes, vídeos finais e registros ficam |
 | "Faça backup" / "copie meus dados" | painel → aba Conta → Backup dos registros (administrador), ou `python esteira.py backup criar` (registros, sem vídeos nem segredos; em `backups/`), depois `backup conferir --copia <pasta>`. Lembre o usuário de guardar `dados/.chave_plataforma` à parte (nunca a exiba nem copie). Restaurar só com pedido explícito e sempre em pasta nova: `backup restaurar --copia <pasta> --destino <nova>` |
+| "Atualize as dependências" / "voltou a dar erro depois de atualizar" | `python esteira.py versoes conferir` mostra o que difere do conjunto validado. Atualizar só com pedido explícito, painel e worker parados: `versoes atualizar --confirmar` (se os testes falharem, as versões anteriores voltam sozinhas). Voltar ao validado: `versoes reverter`. Depois de uma atualização boa: `versoes registrar`. Instalação nova com as mesmas versões: `python instalar.py --versoes-validadas` |
 | "Teste se está tudo funcionando" | `python testes/teste_fumaca.py` (ou `--offline`) |
 
 ---

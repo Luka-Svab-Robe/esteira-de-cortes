@@ -300,6 +300,37 @@ def _backup_operacional(args) -> int:
     return 0
 
 
+def cmd_versoes(args) -> int:
+    from esteira import versoes_dependencias as vd
+
+    if args.acao == "atualizar" and not args.confirmar:
+        raise SystemExit("A atualização instala pacotes novos no .venv. Confirme com --confirmar (com o painel e o "
+                         "worker parados). Se os testes falharem, as versões anteriores voltam sozinhas.")
+    if args.acao == "registrar":
+        r = vd.registrar()
+        texto = (f"Conjunto validado registrado: {r['pacotes']} pacotes em instalador/versoes-validadas.txt."
+                 if r["registrado"] else r["motivo"])
+    elif args.acao == "conferir":
+        r = vd.conferir()
+        texto = (r["motivo"] if not r["validado"] else "Instalação igual ao conjunto validado." if r["igual"]
+                 else f"{len(r['diferencas'])} pacote(s) diferentes do conjunto validado:")
+    elif args.acao == "atualizar":
+        r = vd.atualizar()
+        texto = (f"Atualizado: {len(r['mudancas'])} pacote(s) mudaram e os testes passaram." if r["atualizado"] else
+                 f"{r['motivo']} Versões anteriores {'restauradas' if r['revertido'] else 'NÃO restauradas por completo'}.")
+    else:
+        r = vd.reverter(arquivo=Path(args.arquivo) if args.arquivo else None)
+        texto = "Versões validadas reinstaladas." if r["revertido"] else "A reversão não ficou completa."
+    if args.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    else:
+        print(texto)
+        for d in r.get("diferencas") or r.get("mudancas") or r.get("restantes") or []:
+            print(f"  {d['pacote']}: instalada {d['instalada'] or '—'} · referência {d['validada'] or '—'}")
+    falhou = (args.acao == "registrar" and not r["registrado"]) or (args.acao == "atualizar" and not r["atualizado"])         or (args.acao == "reverter" and not r["revertido"])
+    return 1 if falhou else 0
+
+
 def cmd_backup(args) -> int:
     if args.acao != "ensaiar":
         return _backup_operacional(args)
@@ -815,6 +846,13 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--copia", help="conferir/restaurar: pasta da cópia criada antes")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_backup)
+
+    s = sub.add_parser("versoes", help="dependências validadas (registrar | conferir | atualizar | reverter)")
+    s.add_argument("acao", choices=["registrar", "conferir", "atualizar", "reverter"])
+    s.add_argument("--confirmar", action="store_true", help="atualizar: confirma a instalação de pacotes novos")
+    s.add_argument("--arquivo", help="reverter: arquivo de versões guardado em logs/dependencias (padrão: o validado)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_versoes)
 
     s = sub.add_parser("metricas", help="duração, falhas e reaproveitamento por etapa do projeto")
     s.add_argument("--projeto", default="ultimo")
