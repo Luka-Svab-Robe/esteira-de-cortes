@@ -588,6 +588,18 @@ def cmd_cortes(args) -> int:
     elif args.acao == "continuar":
         projeto = cortes.continuar(_projeto(args.projeto), args.a_partir_de, args.modo_agente, args.sem_llm,
                                    not args.sem_painel, ate=args.ate)
+    elif args.acao == "otimizar":  # SEO para YouTube de um Short: agente youtube-analyst, sem mexer nos textos do projeto
+        from esteira.cortes import youtube_seo
+
+        if args.indice is None:
+            raise SystemExit("Informe --indice do Short (ex.: --indice 2).")
+        projeto = _projeto(args.projeto)
+        try:
+            saida = youtube_seo.otimizar(projeto, args.indice)
+        except youtube_seo.ErroOtimizacao as erro:
+            raise SystemExit(f"✖ {erro}")
+        print(f"\nPROJETO={projeto.id}\nSEO_JSON={saida['json']}\nSEO_MD={saida['md']}")
+        return 0
     else:
         projeto = cortes.monitorar(args.canal, args.sem_llm)
         if projeto is None:
@@ -799,9 +811,10 @@ def construir_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_fontes)
 
     s = sub.add_parser("cortes", help="Shorts a partir de lives (processar | importar | continuar | rodada | monitorar | "
-                                      "reeditar)")
-    s.add_argument("acao", choices=["processar", "importar", "continuar", "rodada", "monitorar", "reeditar"],
-                   help="rodada: mais Shorts do mesmo trecho com as sugestões que sobraram (--projeto; --arquivo opcional)")
+                                      "reeditar | otimizar)")
+    s.add_argument("acao", choices=["processar", "importar", "continuar", "rodada", "monitorar", "reeditar", "otimizar"],
+                   help="rodada: mais Shorts do mesmo trecho com as sugestões que sobraram (--projeto; --arquivo opcional); "
+                        "otimizar: textos de YouTube (título, descrição, tags, gancho) para um Short (--projeto --indice)")
     s.add_argument("--canal")
     s.add_argument("--url", help="link do vídeo da live (twitch.tv/videos/…, kick.com/<canal>/videos/… ou YouTube)")
     s.add_argument("--trecho", help="usa só este pedaço da live, ex.: 00:30:00-01:10:00 (Twitch/Kick baixam só ele; "

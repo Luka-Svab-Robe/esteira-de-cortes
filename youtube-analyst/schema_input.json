@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "YouTubeAnalystInput",
+  "type": "object",
+  "required": ["channel_name", "format", "transcript"],
+  "properties": {
+    "channel_name": {
+      "type": "string",
+      "description": "Nome da pasta do canal em canais/; o perfil (nome, nicho, tom) está em canais/<canal>/identidade.yaml"
+    },
+    "format": {
+      "type": "string",
+      "enum": ["short", "long", "community_post"]
+    },
+    "clip_file_path": {
+      "type": "string",
+      "description": "Caminho local do arquivo de vídeo exportado pelo projeto de cortes"
+    },
+    "duration_seconds": {
+      "type": "number"
+    },
+    "topic_hint": {
+      "type": "string",
+      "description": "Tema opcional informado pelo usuário ou extraído do vídeo original"
+    },
+    "transcript": {
+      "type": "string",
+      "description": "Transcrição completa do corte ou roteiro do vídeo"
+    },
+    "related_long_video_title": {
+      "type": "string",
+      "description": "Título do vídeo longo para vincular como Vídeo Relacionado no Short"
+    },
+    "studio_metrics": {
+      "type": "object",
+      "description": "Métricas opcionais exportadas do YouTube Studio (CTR, retenção, stayed_to_watch)"
+    }
+  }
+}
