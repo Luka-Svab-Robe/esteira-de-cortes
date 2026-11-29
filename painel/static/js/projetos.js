@@ -10,6 +10,7 @@ import { painelMomentos } from "./momentos.js";
 import { painelReconciliacao } from "./reconciliacao.js";
 import { formularioConferencia, painelAprovar, painelValidarTodos } from "./revisao_humana.js";
 import { atualizarBarra, barraProgresso } from "./progresso.js";
+import { ligarTempoHumano } from "./tempo_humano.js";
 import { atualizarPrevia, edicoes, limparRascunho, limparTextosEnviados, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
 
 export const ETAPAS = [
@@ -47,6 +48,7 @@ function etapaAberta(p, sit) {
 /* ------------------------------------------------------------ lista */
 export function renderProjetos() {
   const lista = $("#lista-projetos");
+  ligarTempoHumano(lista);
   const d = estado.dados;
   // A aprovação sem envio continua no Painel para permitir revisar e agendar depois.
   const projetos = d.projetos.filter((p) => !APROVADOS.includes(p.estado));

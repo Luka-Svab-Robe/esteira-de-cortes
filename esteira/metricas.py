@@ -120,4 +120,9 @@ def resumir(projeto):
     if any(g["incompletas"] for g in etapas.values()):
         avisos.append("Há tentativa sem conclusão; a duração total ainda é desconhecida.")
     return {"projeto": projeto.id, "etapas": etapas, "cortes": cortes, "registros": len(registros),
-            "minutos_humanos": None, "rede_bytes": None, "avisos": avisos}
+            "minutos_humanos": _minutos_humanos(projeto), "rede_bytes": None, "avisos": avisos}
+
+
+def _minutos_humanos(projeto):
+    from .tempo_humano import minutos
+    return minutos(projeto)

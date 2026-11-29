@@ -31,7 +31,18 @@ def calcular(projetos, precos: dict, aprovados: int, minutos_humanos: float | No
     hora_humana = _numero(precos["humano_hora"], "humano_hora") if "humano_hora" in precos else None
     minutos = _numero(minutos_humanos, "minutos_humanos") if minutos_humanos is not None else None
     unicos = {p.pasta: p for p in projetos}
+    medidos = None
+    if minutos is None:  # sem valor informado, usa o tempo ativo medido no painel
+        from .tempo_humano import minutos as minutos_medidos
+        por_projeto = {p.id: minutos_medidos(p) for p in unicos.values()}
+        if any(v is not None for v in por_projeto.values()):
+            medidos = sum(v for v in por_projeto.values() if v is not None)
+            minutos = Decimal(str(medidos))
+            sem = [pid for pid, v in por_projeto.items() if v is None]
     pendencias = ["Subtotal parcial: rede, armazenamento e caminhos ainda não instrumentados não estão incluídos."]
+    if medidos is not None:
+        pendencias.append("Tempo humano medido no painel: trabalho fora dele (YouTube, agente, arquivos) não entra.")
+        pendencias.extend(f"{pid}: sem tempo humano medido no painel." for pid in sem)
     registros = []
     for p in unicos.values():
         lista, avisos = ler_registros(p)
@@ -99,7 +110,8 @@ def calcular(projetos, precos: dict, aprovados: int, minutos_humanos: float | No
             "custos": {k: float(v) if v is not None else None for k, v in custos.items()},
             "subtotal_conhecido": float(subtotal) if subtotal is not None else None, "aprovados_informados": aprovados,
             "por_aprovado_subtotal": float(subtotal / aprovados) if aprovados and subtotal is not None else None,
-            "minutos_humanos_informados": minutos_humanos, "segundos_etapas_medidos": float(segundos),
+            "minutos_humanos_informados": minutos_humanos, "minutos_humanos_medidos": medidos,
+            "segundos_etapas_medidos": float(segundos),
             "precos_informados": precos, "parcial": True, "pendencias": list(dict.fromkeys(pendencias)),
             "formula": "(segundos das etapas / 3600 × processamento_hora) + "
                        "(minutos humanos ativos / 60 × humano_hora) + "

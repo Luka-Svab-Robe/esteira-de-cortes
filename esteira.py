@@ -388,6 +388,8 @@ def cmd_custos(args) -> int:
         else:
             print(f"Subtotal conhecido: {dados['moeda']} {dados['subtotal_conhecido']:.6f}")
         print(f"Aprovados informados pelo operador: {dados['aprovados_informados']}")
+        if dados["minutos_humanos_medidos"] is not None:
+            print(f"Tempo humano ativo medido no painel: {dados['minutos_humanos_medidos']:.1f} min")
         if dados["por_aprovado_subtotal"] is not None:
             print(f"Subtotal por aprovado: {dados['moeda']} {dados['por_aprovado_subtotal']:.6f}")
         print(dados["formula"])

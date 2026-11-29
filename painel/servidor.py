@@ -901,6 +901,21 @@ def gerar_trilhas(canal: str):
     return {"ok": True, "criadas": [t.name for t in criadas]}
 
 
+@app.post("/api/projetos/{canal}/{pasta}/tempo-humano")
+def tempo_humano(canal: str, pasta: str, corpo: dict = Body(...)):
+    """Tempo ativo de trabalho nesta live, medido no painel (só segundos; nenhum conteúdo)."""
+    from esteira import tempo_humano as th
+
+    p = _projeto(canal, pasta)
+    usuario = sessao.USUARIO.get() or {}
+    sessao.registrar_tentativa(f"tempo|{usuario.get('id')}|{p.id}", limite=20, janela=600,
+                               mensagem="Envios de tempo demais; espere um pouco.")
+    try:
+        return {"ok": True, **th.registrar(p, usuario.get("id"), corpo.get("segundos"))}
+    except ValueError as exc:
+        raise HTTPException(400, {"mensagem": str(exc)}) from None
+
+
 @app.post("/api/projetos/{canal}/{pasta}/shorts/{indice}/refazer")
 def refazer_short(canal: str, pasta: str, indice: int, corpo: dict = Body(default={})):
     """Refaz um Short só: novo gancho, ajuste de começo/fim (em segundos) e/ou outra música."""
