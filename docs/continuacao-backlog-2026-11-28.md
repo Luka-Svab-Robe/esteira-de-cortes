@@ -74,3 +74,14 @@ Base `1706bb5`, branch `integracao/youtube-instagram-atualizada`, diagnóstico r
 Verificação final: suíte unittest completa e os 21 roteiros de navegador passando. Nenhum envio, aprovação, agendamento, tarefa do sistema, fonte ou arquivo real foi alterado. O painel em execução ainda usa o código anterior até ser reiniciado.
 
 Próxima retomada: reiniciar o painel quando não houver trabalho em andamento; B06 (instalação limpa e atualização/reversão), B08 (piloto audiovisual autorizado), restauração de estação completa e renovação de OAuth; testar com leitor de tela real (a auditoria automática já cobre todas as abas e os assistentes de conexão).
+
+## Continuação — 29/11/2026 (noite): instalação, custo, cache, qualidade e envio sem data
+
+- **B06:** `versoes registrar | conferir | atualizar --confirmar | reverter` e `instalar.py --versoes-validadas`; conjunto validado deste ambiente registrado (95 pacotes, Windows, Python 3.13). Nenhuma atualização real executada.
+- **B10:** tempo humano ativo medido no Painel (só segundos por conta e dia) e usado em `custos` quando não informado.
+- **B05:** cache de tradução por Short ao refazer o vídeo; falhas nunca ficam guardadas.
+- **B08:** `qualidade --canal C` (relatório do piloto) e "Validar tudo" marcado como lote; link de contexto na live em cada Short da Revisão. Na instalação real, as 30 conferências existentes vieram do "Validar tudo" e 10 Shorts têm tradução pendente por falta de tradutor.
+- **B03:** "Agendar este envio" para ID recuperado sem data, no mesmo vídeo.
+- **B07:** auditoria de acessibilidade também nos assistentes de conexão; campos de arquivo ampliados.
+
+Próxima retomada: reiniciar o painel (ainda no código anterior); instalação limpa e ensaio real de atualização/reversão; piloto com amostras autorizadas e conferência Short a Short; configurar um tradutor; teste com leitor de tela; bytes de rede continuam sem medição.
