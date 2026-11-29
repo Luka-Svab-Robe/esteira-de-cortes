@@ -51,12 +51,17 @@ RESPOSTA = {
         {"post_type": "imagem", "goal": "clique", "copy": "Olha o que passou batido no trailer.",
          "options": [], "visual_suggestion": "Comparação de dois frames"},
     ],
+    "conformidade": {
+        "status": "atencao", "declarar_conteudo_sintetico": False, "conteudo_pago": False,
+        "itens": [{"regra": "Música fora do acervo", "nivel": "atencao",
+                   "detalhe": "A trilha não é do acervo original.", "acao": "Trocar pela faixa do acervo ou confirmar a licença."}],
+    },
 }
 
 
 def _valida(valor, esquema, caminho="$"):
     """Checagem das palavras-chave de schema_output.json: type, enum, required, properties, items, min/maxItems."""
-    tipos = {"object": dict, "array": list, "string": str, "integer": int, "number": (int, float)}
+    tipos = {"object": dict, "array": list, "string": str, "integer": int, "number": (int, float), "boolean": bool}
     if "type" in esquema:
         if not isinstance(valor, tipos[esquema["type"]]) or (esquema["type"] in ("integer", "number") and isinstance(valor, bool)):
             return [f"{caminho}: esperado {esquema['type']}"]
@@ -81,10 +86,11 @@ def _valida(valor, esquema, caminho="$"):
 class ProjetoFalso:
     """Mesma interface usada pelo módulo: p(...) para caminhos e ler(...) para arquivos do projeto."""
 
-    def __init__(self, pasta: Path, arquivos: dict):
+    def __init__(self, pasta: Path, arquivos: dict, status: dict | None = None):
         self.pasta = pasta
         self.id = "canal_teste/2026-11-28_cortes"
         self.arquivos = arquivos
+        self.status = status or {}
 
     def p(self, *partes):
         return self.pasta.joinpath(*partes)
@@ -117,6 +123,14 @@ class Entrada(unittest.TestCase):
         self.assertEqual(entrada["transcript"], "Olha isso")  # palavras já traduzidas têm prioridade
         self.assertEqual(entrada["duration_seconds"], 30.5)
         self.assertEqual(entrada["topic_hint"], "Título do Short")
+
+    def test_fatos_de_direitos_vem_do_projeto(self):
+        arquivos = {"analise/cortes.json": [{"indice": 2, "inicio": 0, "fim": 20, "texto": "fala"}],
+                    "shorts/shorts.json": [{"indice": 2, "trilha": "musica_de_terceiros.mp3"}]}
+        pasta, _ = _pasta_com_short(arquivos)
+        projeto = ProjetoFalso(pasta, arquivos, status={"fonte": {"tipo": "autorizado", "autorizacao": "Permitiu no chat"}})
+        self.assertEqual(youtube_seo.montar_entrada(projeto, 2)["fatos"],
+                         {"fonte": "autorizado", "autorizacao_registrada": True, "musica": "musica_de_terceiros.mp3"})
 
     def test_sem_palavras_traduzidas_usa_o_texto_do_corte(self):
         arquivos = {"analise/cortes.json": [{"indice": 2, "inicio": 0, "fim": 20, "texto": "texto do corte"}]}
@@ -158,6 +172,8 @@ class Agente(unittest.TestCase):
         markdown = (self.pasta / "shorts" / "corte_2.youtube_seo.md").read_text(encoding="utf-8")
         self.assertIn("O detalhe escondido no vídeo", markdown)
         self.assertIn("- [ ] Vídeo relacionado definido", markdown)
+        self.assertIn("## Conformidade com as regras do YouTube: atencao", markdown)
+        self.assertIn("Música fora do acervo", markdown)
 
     def test_contrato_recusa_saida_fora_do_schema(self):
         self.assertEqual(_valida(RESPOSTA, SCHEMA), [])
@@ -167,6 +183,10 @@ class Agente(unittest.TestCase):
         self.assertTrue(any("menos de 3" in e for e in _valida(dois_pacotes, SCHEMA)))
         sem_checklist = {k: v for k, v in RESPOSTA.items() if k != "studio_checklist"}
         self.assertTrue(any("falta studio_checklist" in e for e in _valida(sem_checklist, SCHEMA)))
+        sem_conformidade = {k: v for k, v in RESPOSTA.items() if k != "conformidade"}
+        self.assertTrue(any("falta conformidade" in e for e in _valida(sem_conformidade, SCHEMA)))
+        conformidade_sem_bool = {**RESPOSTA, "conformidade": {**RESPOSTA["conformidade"], "conteudo_pago": "sim"}}
+        self.assertTrue(_valida(conformidade_sem_bool, SCHEMA))
 
     def test_otimizar_chama_o_script_com_o_python_da_esteira(self):
         saida = json.dumps({"json_output": "a.json", "markdown_output": "a.md"})

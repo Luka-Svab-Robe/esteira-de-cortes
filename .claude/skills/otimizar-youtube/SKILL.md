@@ -1,16 +1,15 @@
 ---
 name: otimizar-youtube
-description: Otimiza vídeos longos, cortes/Shorts do projeto, aba Posts (Comunidade) e métricas do YouTube Studio para o canal configurado em canais/<canal>/identidade.yaml.
+description: Gerente de YouTube: prepara, confere a conformidade e coordena a equipe de cortes para um Short ou vídeo longo do canal configurado em canais/<canal>/identidade.yaml. Use para /otimizar-youtube.
 ---
 
 # Otimizar YouTube
 
-Delegue a análise e otimização ao subagente `youtube-analyst` seguindo estas etapas:
+Delegue ao subagente `youtube-analyst` (o gerente), passando o `PROJETO=` ou o arquivo de corte. Ele:
 
-1. Se o usuário passou o caminho de um arquivo de corte, transcrição ou pasta de saída do projeto, leia o arquivo (ou transcrição associada) antes de responder.
-2. Identifique o modo adequado:
-   - `corte_short` (vídeo vertical até 3 minutos vindo do projeto de cortes)
-   - `video_longo` (vídeo horizontal principal)
-   - `posts_comunidade` (enquetes, quizzes e posts para a aba Posts)
-   - `auditoria_studio` (análise de dados/CSV/prints do YouTube Studio)
-3. Entregue o pacote completo pronto para copiar e colar no YouTube Studio e, quando houver um arquivo de corte envolvido, salve também `<nome_do_corte>.youtube_seo.json` e `<nome_do_corte>.youtube_seo.md` na mesma pasta do corte.
+1. Lê `status.json`, `metadados.json` e `shorts/shorts.json` e decide quais etapas da equipe ainda faltam. Não repete etapas já feitas.
+2. Chama, com a ferramenta Agent, só os subagentes necessários, na ordem olheiro → analista → editor → redator → revisor.
+3. Faz a checagem de conformidade com `youtube-analyst/politicas_youtube.md` e grava `<nome_do_corte>.youtube_seo.json` e `<nome_do_corte>.youtube_seo.md` ao lado do vídeo, quando há corte envolvido.
+4. Entrega o pacote pronto para copiar no YouTube Studio e a lista de pendências, com o responsável por cada uma.
+
+Não aprova, não agenda e não publica. Isso é do usuário, no painel.

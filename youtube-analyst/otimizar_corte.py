@@ -60,6 +60,16 @@ def render_markdown_summary(data: dict) -> str:
     for item in data.get("studio_checklist", []):
         lines.append(f"- [ ] {item}")
 
+    conf = data.get("conformidade", {})
+    lines += [
+        "",
+        f"## Conformidade com as regras do YouTube: {conf.get('status', 'não avaliada')}",
+        f"- **Declarar conteúdo sintético:** {'sim' if conf.get('declarar_conteudo_sintetico') else 'não'}",
+        f"- **Conteúdo pago (marcar no Studio):** {'sim' if conf.get('conteudo_pago') else 'não'}",
+    ]
+    for item in conf.get("itens", []):
+        lines.append(f"- [{item.get('nivel')}] {item.get('regra')}: {item.get('detalhe')} → {item.get('acao')}")
+
     return "\n".join(lines) + "\n"
 
 
@@ -75,8 +85,8 @@ def main() -> int:
     prompt = (
         f"Atue usando as instruções do subagente .claude/agents/youtube-analyst.md "
         f"para o canal {payload.get('channel_name', '')} (perfil em canais/<canal>/identidade.yaml). "
-        "Analise o JSON de entrada abaixo e retorne "
-        "APENAS um JSON válido seguindo exatamente o schema em youtube-analyst/schema_output.json.\n\n"
+        "Analise o JSON de entrada abaixo, use o campo fatos e a checagem de youtube-analyst/politicas_youtube.md, "
+        "e retorne APENAS um JSON válido seguindo exatamente o schema em youtube-analyst/schema_output.json.\n\n"
         f"SCHEMA:\n{schema_path.read_text(encoding='utf-8')}\n\n"
         f"ENTRADA:\n{json.dumps(payload, ensure_ascii=False, indent=2)}"
     )

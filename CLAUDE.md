@@ -13,8 +13,9 @@ Lembretes rápidos:
 
 ## Agente Analista de YouTube
 
-- **Canal:** o do projeto. Nome, nicho e tom ficam em `canais/<canal>/identidade.yaml` (local, fora do GitHub).
-- **Subagente dedicado:** `.claude/agents/youtube-analyst.md`.
+- **Gerente:** o subagente `youtube-analyst` (`.claude/agents/youtube-analyst.md`) coordena a equipe de cortes (olheiro, analista, editor, redator, revisor) e confere a conformidade com as regras do YouTube antes da aprovação. Ele não aprova nem agenda.
+- **Regras conferidas:** `youtube-analyst/politicas_youtube.md` (com a data da conferência e as fontes oficiais).
 - **Comando rápido:** `/otimizar-youtube`.
-- **Integração com cortes:** após exportar um Short, gerar o payload conforme `youtube-analyst/schema_input.json` e executar `python3 youtube-analyst/otimizar_corte.py <entrada.json>` para produzir `<corte>.youtube_seo.json` e `<corte>.youtube_seo.md`.
-- **Neste computador (Windows):** use `python esteira.py cortes otimizar --projeto <P> --indice <N>`; ele monta o payload do Short e chama o script acima com o Python da esteira.
+- **Canal:** o do projeto. Nome, nicho e tom ficam em `canais/<canal>/identidade.yaml` (local, fora do GitHub).
+- **Integração com cortes:** após exportar um Short, gerar o payload conforme `youtube-analyst/schema_input.json` (com o campo `fatos`) e executar `python3 youtube-analyst/otimizar_corte.py <entrada.json>` para produzir `<corte>.youtube_seo.json` e `<corte>.youtube_seo.md`.
+- **Neste computador (Windows):** use `python esteira.py cortes otimizar --projeto <P> --indice <N>`; ele monta o payload do Short, inclui os fatos do projeto e chama o script acima com o Python da esteira.

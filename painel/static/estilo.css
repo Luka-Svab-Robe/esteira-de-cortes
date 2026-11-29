@@ -550,12 +550,6 @@ input[type="email"], input[type="password"] {
 .form-reconciliacao { margin: 12px 0; }
 .form-reconciliacao .campo, .form-reconciliacao input[type="text"], .form-reconciliacao select { min-width: 0; width: 100%; }
 .recuperacao-envio button, .form-reconciliacao select, .form-reconciliacao input[type="text"], .conferencia-remota .marcar { min-height: 44px; }
-.conferencia-humana { display: grid; gap: 12px; margin-top: 16px; min-width: 0; }
-.conferencia-humana fieldset { border: 1px solid var(--borda); border-radius: 8px; padding: 12px; min-width: 0; }
-.conferencia-humana select, .conferencia-humana button { min-height: 44px; }
-.conferencia-humana .motivo-conferencia { grid-column: 1 / -1; }
-.campo-conferencia { display: grid; gap: 5px; min-width: 0; font-size: 13px; color: var(--suave); }
-.conferencia-video { width: 100%; max-height: 300px; background: #000; }
 .dica-etapa { background: rgba(255, 210, 63, .08); border-color: rgba(255, 210, 63, .35); color: #ffe9a8; }
 .acoes.rodape { justify-content: flex-end; }
 

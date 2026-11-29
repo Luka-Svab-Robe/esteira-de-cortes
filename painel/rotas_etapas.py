@@ -274,12 +274,14 @@ def sugerir(corpo: dict = Body(...)):
 
 
 # ------------------------------------------------------------------ checagem automática (revisor)
-def _checar_short(s: dict, texto: dict, fonte: str, limites: dict) -> dict:
+def _checar_short(s: dict, texto: dict, fonte: str, limites: dict, sem_autorizacao: bool = False) -> dict:
     itens = []
 
     def item(nivel: str, mensagem: str) -> None:
         itens.append({"nivel": nivel, "texto": mensagem})
 
+    if sem_autorizacao:  # política de direitos: live de terceiro só entra com permissão registrada
+        item("erro", "Live de terceiro sem autorização registrada: não publique. Peça a permissão do criador e registre em “Canais”.")
     duracao = float(s.get("duracao") or 0)
     if not s.get("video"):
         item("erro", "O vídeo deste Short não foi gerado.")
@@ -324,8 +326,11 @@ def _checar_short(s: dict, texto: dict, fonte: str, limites: dict) -> dict:
         item("ok", f"Fala em {nome_idioma(s['traduzida_de'])} traduzida para o português.")
     if s.get("legenda_editada"):
         item("ok", "Legenda ajustada por você.")
-    if not s.get("trilha"):
+    trilha = str(s.get("trilha") or "")
+    if not trilha or trilha == "nenhuma":
         item("aviso", "Sem música de fundo.")
+    elif not trilha.startswith("synthwave_"):  # acervo próprio é original; o resto precisa de licença
+        item("aviso", "Música fora do acervo original: confirme que ela está na Biblioteca de Áudio do YouTube ou tem licença; senão troque ou remova.")
     nivel = "erro" if any(i["nivel"] == "erro" for i in itens) else "aviso" if any(i["nivel"] == "aviso" for i in itens) else "ok"
     return {"indice": s["indice"], "nivel": nivel, "itens": itens}
 
@@ -344,52 +349,26 @@ def revisao_automatica(canal: str, pasta: str):
 
 def _montar_revisao(p, c, srv):
     from esteira.cortes import orquestrador as orq
-    from esteira import revisao_humana, versoes_publicacao
+    from esteira import versoes_publicacao
 
     resumo = srv._resumo_cortes(p)
     cfg = orq.cfg_cortes(c, p)
     limites = {"duracao_min": float(cfg.get("duracao_min", 20))}
     dados_fonte = p.status.get("fonte") or {}
     fonte = dados_fonte.get("nome", "") if dados_fonte.get("tipo") == "autorizado" else ""  # canal próprio não precisa de crédito
-    shorts = [_checar_short(s, s, fonte, limites) for s in resumo["shorts"]]
+    sem_autorizacao = dados_fonte.get("tipo") == "autorizado" and not dados_fonte.get("autorizacao")
+    shorts = [_checar_short(s, s, fonte, limites, sem_autorizacao=sem_autorizacao) for s in resumo["shorts"]]
     versoes = versoes_publicacao.descrever(p, c)
     for s, original in zip(shorts, resumo["shorts"]):
-        humana = revisao_humana.situacao(p, s["indice"], versoes.get(str(s["indice"])))
-        s.update(revisao_humana=humana, versao=versoes.get(str(s["indice"])),
+        s.update(versao=versoes.get(str(s["indice"])),
                  destinos=original.get("destinos", ["youtube"]), instagram_legenda_final=original.get("instagram_legenda_final", ""),
                  instagram_perfil=resumo.get("instagram_perfil", {}),
                  video=original.get("video"), titulo=original.get("titulo", ""), descricao=original.get("descricao", ""))
-        if humana["estado"] == "nao_registrada":
-            s["itens"].append({"nivel": "aviso", "texto": "Conferência humana ainda não registrada. A checagem técnica não avalia contexto, direitos ou fidelidade do gancho."})
-        elif humana["estado"] != "conferido":
-            s["itens"].append({"nivel": "erro", "texto": f"Conferência humana: {humana['estado']}. Registre uma nova conferência após as correções."})
-        s["nivel"] = "erro" if any(i["nivel"] == "erro" for i in s["itens"]) else "aviso" if any(i["nivel"] == "aviso" for i in s["itens"]) else "ok"
     return {"shorts": shorts, "desatualizado": bool(p.status.get("edicao_desatualizada")),
-            "criterios": revisao_humana.CRITERIOS, "versao_previa": versao_previa(p),
+            "versao_previa": versao_previa(p),
             "editavel": not tem_publicacao_ativa(p) and not _ocupado(p.id),
             "nivel": "erro" if any(s["nivel"] == "erro" for s in shorts) else
                      "aviso" if any(s["nivel"] == "aviso" for s in shorts) else "ok"}
-
-
-@router.put("/api/projetos/{canal}/{pasta}/shorts/{indice}/revisao-humana")
-def salvar_revisao_humana(canal: str, pasta: str, indice: int, corpo: dict = Body(...)):
-    from esteira import revisao_humana
-
-    srv = _srv()
-    p = srv._projeto(canal, pasta)
-    c = srv._canal_cortes(canal)
-    try:
-        with trava_publicacao(c):
-            if _ocupado(p.id):
-                _erro(409, "Aguarde a edição terminar antes de conferir esta versão.")
-            revisao = revisao_humana.registrar(p, c, indice, corpo.get("itens"), corpo.get("motivo", ""),
-                versao_previa=corpo.get("versao_previa"), versao_conteudo=corpo.get("versao_conteudo"),
-                revisor=(sessao.USUARIO.get() or {}).get("id"))
-            return {"revisao": revisao, "versao_previa": versao_previa(p)}
-    except ErroPublicacao as exc:
-        _erro(409, str(exc))
-    except (TypeError, ValueError) as exc:
-        _erro(400, str(exc))
 
 
 # ------------------------------------------------------------------ modelos visuais (templates)

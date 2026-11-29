@@ -34,6 +34,15 @@
     "studio_metrics": {
       "type": "object",
       "description": "Métricas opcionais exportadas do YouTube Studio (CTR, retenção, stayed_to_watch)"
+    },
+    "fatos": {
+      "type": "object",
+      "description": "Fatos de direitos e música lidos do projeto (não inventar): fonte, autorizacao_registrada e musica",
+      "properties": {
+        "fonte": { "type": "string", "enum": ["proprio", "autorizado"] },
+        "autorizacao_registrada": { "type": "boolean" },
+        "musica": { "type": "string", "description": "Nome do arquivo da trilha (synthwave_* é original) ou 'nenhuma'" }
+      }
     }
   }
 }

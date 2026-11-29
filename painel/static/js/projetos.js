@@ -8,7 +8,6 @@ import { seletorModelo } from "./lives.js";
 import { painelLegenda } from "./legenda.js";
 import { painelMomentos } from "./momentos.js";
 import { painelReconciliacao } from "./reconciliacao.js";
-import { formularioConferencia } from "./revisao_humana.js";
 import { secaoAgente, secaoAnalise } from "./agente_revisao.js";
 import { atualizarBarra, barraProgresso } from "./progresso.js";
 import { atualizarPrevia, edicoes, limparRascunho, limparTextosEnviados, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
@@ -79,7 +78,7 @@ export function renderProjetos() {
     let card = lista.querySelector(`[data-projeto="${CSS.escape(p.id)}"]`);
     const assinatura = JSON.stringify({ ...p, progresso: null, atualizado_em: null,
       shorts: p.shorts.map((s) => ({ ...s, refazendo: false })) });
-    const emUso = card && (card.contains(document.activeElement) || temRascunho(p) || card.querySelector(".momentos-painel[data-sujo], .legenda-painel[data-sujo], .editor[data-sujo], .conferencia-humana[data-sujo]"));
+    const emUso = card && (card.contains(document.activeElement) || temRascunho(p) || card.querySelector(".momentos-painel[data-sujo], .legenda-painel[data-sujo], .editor[data-sujo]"));
     if (!card || (assinaturas.get(p.id) !== assinatura && !emUso)) {
       const novo = cardProjeto(p);
       if (card) card.replaceWith(novo); else lista.append(novo);
@@ -271,10 +270,10 @@ async function painelRevisao(p, aoMudar) {
   return el("div", { class: "revisao" },
     el("p", { class: `resumo-revisao ${r.nivel}`, text: resumo[r.nivel] }),
     r.desatualizado ? el("div", { class: "aviso", text: "Os momentos mudaram depois da edição: os vídeos ainda são os antigos." }) : null,
-    el("div", { class: "lista-revisao" }, r.shorts.map((s) => el("div", { class: `item-revisao ${s.nivel}` },
-      el("strong", { text: `Short ${s.indice}` }),
-      el("ul", {}, s.itens.map((i) => el("li", { class: i.nivel, text: i.texto }))),
-      r.criterios ? formularioConferencia(p, s, r, aoMudar) : null))),
+    el("div", { class: "lista-revisao" }, r.shorts.map((s) => {
+      const lista = el("ul", {}, s.itens.map((i) => el("li", { class: i.nivel, text: i.texto })));
+      return el("div", { class: `item-revisao ${s.nivel}` }, el("strong", { text: `Short ${s.indice}` }), lista);
+    })),
     secaoAnalise(p, r.editavel),
     secaoAgente(p, r.editavel, aoMudar));
 }

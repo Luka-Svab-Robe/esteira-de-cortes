@@ -46,6 +46,15 @@ def _fala(projeto: Projeto, indice: int, corte: dict) -> str:
     return _juntar(projeto.ler(f"cortes/corte_{indice}_palavras.json", []) or [])
 
 
+def _fatos(projeto: Projeto, indice: int) -> dict:
+    """Fatos de direitos e música que o gerente confere na política: vêm do projeto, não da IA."""
+    fonte = (getattr(projeto, "status", None) or {}).get("fonte") or {}
+    trilha = next((s.get("trilha") for s in (projeto.ler("shorts/shorts.json", []) or [])
+                   if int(s.get("indice", -1)) == indice), None)
+    return {"fonte": fonte.get("tipo") or "proprio", "autorizacao_registrada": bool(fonte.get("autorizacao")),
+            "musica": trilha or "nenhuma"}
+
+
 def montar_entrada(projeto: Projeto, indice: int) -> dict:
     """O payload que o schema_input.json descreve, para um Short já renderizado."""
     video = projeto.p("shorts", f"corte_{indice}.mp4")
@@ -63,6 +72,7 @@ def montar_entrada(projeto: Projeto, indice: int) -> dict:
     titulo = meta.get("titulo") or corte.get("titulo")
     if titulo:
         entrada["topic_hint"] = str(titulo)
+    entrada["fatos"] = _fatos(projeto, indice)
     return entrada
 
 

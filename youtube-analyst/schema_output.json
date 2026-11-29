@@ -10,7 +10,8 @@
     "ab_test_packages",
     "seo_metadata",
     "studio_checklist",
-    "community_posts"
+    "community_posts",
+    "conformidade"
   ],
   "properties": {
     "channel_name": { "type": "string" },
@@ -70,6 +71,28 @@
           "copy": { "type": "string" },
           "options": { "type": "array", "items": { "type": "string" } },
           "visual_suggestion": { "type": "string" }
+        }
+      }
+    },
+    "conformidade": {
+      "type": "object",
+      "required": ["status", "declarar_conteudo_sintetico", "conteudo_pago", "itens"],
+      "properties": {
+        "status": { "type": "string", "enum": ["ok", "atencao", "bloqueio"] },
+        "declarar_conteudo_sintetico": { "type": "boolean" },
+        "conteudo_pago": { "type": "boolean" },
+        "itens": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["regra", "nivel", "detalhe", "acao"],
+            "properties": {
+              "regra": { "type": "string" },
+              "nivel": { "type": "string", "enum": ["ok", "atencao", "bloqueio"] },
+              "detalhe": { "type": "string" },
+              "acao": { "type": "string" }
+            }
+          }
         }
       }
     }
