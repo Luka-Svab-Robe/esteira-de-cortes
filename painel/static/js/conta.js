@@ -30,8 +30,43 @@ export async function renderConta() {
       ? secao("Entrar com senha", "Hoje o painel abre direto neste computador, sem senha. Se outras pessoas usam este PC ou se você quer ter uma equipe, proteja com e-mail e senha.", formProteger())
       : secao("Senha e acesso", "", formSenha(), conta.papel === "admin" ? formSemSenha() : null),
     conta.papel === "admin" && !aberto ? secao("Equipe", "Crie contas para quem trabalha com você. Cada um vê só os próprios canais.", usuarios()) : null,
+    conta.papel === "admin" ? secao("Espaço em disco", "Quanto as lives ocupam. Só os arquivos de trabalho antigos (renderizações e trechos em HD) de lives já agendadas ou descartadas podem ser limpos; lives, vídeos prontos e registros ficam.", espaco()) : null,
     conta.papel === "admin" ? secao("Backup dos registros", "Cópia das configurações, históricos, contas e registros de publicação (sem vídeos nem senhas de acesso). Fica na pasta backups deste computador.", backups()) : null,
   ].filter(Boolean));
+}
+
+/* ------------------------------------------------------------ espaço em disco (administrador) */
+const tamanhoMB = (bytes) => `${(bytes / 1048576).toFixed(bytes >= 10485760 ? 0 : 1)} MB`;
+
+function espaco() {
+  const raiz = el("div", { "aria-live": "polite" }, el("div", { class: "esqueleto", style: "height:60px" }));
+  const carregar = async () => {
+    let d;
+    try { d = await api("/api/espaco?dias=30"); }
+    catch (e) { return raiz.replaceChildren(el("div", { class: "aviso erro", role: "alert", text: e.message })); }
+    const maiores = d.projetos.slice(0, 5).map((p) => el("li", {},
+      el("div", {}, el("strong", { text: p.projeto.split("/")[1] }), el("div", { class: "pequeno", text: `${tamanhoMB(p.total_bytes)} · ${p.estado}` }))));
+    const filhos = [el("p", {}, el("strong", { text: `${tamanhoMB(d.total_bytes)} ` }), `em ${d.projetos.length} live(s).`),
+      maiores.length ? el("ul", { class: "lista" }, ...maiores) : null];
+    if (d.codigo) {
+      const limpar = el("button", { class: "botao perigo", type: "button", text: `Limpar ${tamanhoMB(d.candidatos_bytes)} de arquivos de trabalho` });
+      limpar.addEventListener("click", () => comCarregando(limpar, "Limpando…", async () => {
+        if (!(await confirmar(`Apagar ${tamanhoMB(d.candidatos_bytes)} de arquivos de trabalho antigos?`, { ok: "Apagar", perigo: true,
+          detalhe: `Só renderizações e trechos em HD com ${d.dias}+ dias de lives agendadas ou descartadas. As lives, os vídeos prontos e os registros continuam. Se refizer um Short, o trecho em HD é baixado de novo.` }))) return;
+        try {
+          const r = await postar("/api/espaco/limpar", { dias: d.dias, codigo: d.codigo });
+          avisar(`${tamanhoMB(r.bytes_removidos)} liberados${r.preservados ? `; ${r.preservados} arquivo(s) mantidos por estarem em uso` : ""}.`, "ok");
+        } catch (e) { avisar(e.message, "erro"); }
+        carregar();
+      }));
+      filhos.push(el("div", { class: "acoes" }, limpar));
+    } else {
+      filhos.push(el("p", { class: "pequeno", text: `Nada para limpar: nenhum arquivo de trabalho com ${d.dias}+ dias em lives já agendadas ou descartadas.` }));
+    }
+    raiz.replaceChildren(...filhos.filter(Boolean));
+  };
+  carregar();
+  return raiz;
 }
 
 /* ------------------------------------------------------------ backup (administrador) */

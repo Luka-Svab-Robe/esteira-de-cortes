@@ -38,7 +38,7 @@ def testar():
                       elif url.endswith("/api/conexoes"):
                           corpo = []
                       elif url.endswith("/api/backups") and metodo == "GET":
-                          corpo = {"copias": list(copias)}
+                          corpo = {"copias": [c for c in copias if c != "limpo"]}
                       elif url.endswith("/api/backups"):
                           chamadas.append("criar")
                           if len(chamadas) == 1:
@@ -46,6 +46,15 @@ def testar():
                                                    body=json.dumps({"detail": {"mensagem": "Há produção em andamento em canal."}}))
                           copias.append(COPIA)
                           corpo = {"ok": True, "copia": COPIA, "canais": 1, "projetos": 4, "banco_contas": True}
+                      elif "/api/espaco/limpar" in url:
+                          chamadas.append(("limpar", route.request.post_data_json))
+                          copias.append("limpo")
+                          corpo = {"ok": True, "removidos": 3, "bytes_removidos": 52428800, "preservados": 1, "avisos": []}
+                      elif "/api/espaco" in url:
+                          limpo = "limpo" in copias
+                          corpo = {"dias": 30, "total_bytes": 2147483648, "candidatos_bytes": 0 if limpo else 52428800,
+                                   "codigo": "" if limpo else "abc", "projetos": [{"projeto": "c/live-grande", "estado": "agendado",
+                                   "total_bytes": 2147483648, "candidatos_bytes": 52428800, "candidatos": 3}]}
                       elif url.endswith("/conferir"):
                           chamadas.append("conferir")
                           corpo = {"ok": True, "arquivos": 42}
@@ -67,6 +76,7 @@ def testar():
                 if papel == "usuario":
                     pagina.get_by_text("Seu perfil").wait_for()
                     assert titulo.count() == 0, "membro não vê o backup da instalação"
+                    assert pagina.get_by_text("Espaço em disco").count() == 0
                     assert not erros, erros
                     pagina.close()
                     continue
@@ -81,6 +91,16 @@ def testar():
                 pagina.get_by_role("button", name="Conferir a cópia", exact=False).click()
                 pagina.get_by_text("Cópia íntegra").wait_for()
                 assert chamadas == ["criar", "criar", "conferir"]
+                assert "2048 MB" in pagina.locator("#conta").inner_text() and "live-grande" in pagina.locator("#conta").inner_text()
+                limpar = pagina.get_by_role("button", name="Limpar 50 MB de arquivos de trabalho")
+                limpar.click()
+                pagina.get_by_role("dialog").get_by_role("button", name="Voltar").click()
+                assert len(chamadas) == 3, "voltar não apaga nada"
+                limpar.click()
+                pagina.get_by_role("dialog").get_by_role("button", name="Apagar", exact=True).click()
+                pagina.get_by_text("Nada para limpar").wait_for()
+                assert chamadas[-1] == ("limpar", {"dias": 30, "codigo": "abc"})
+                assert "1 arquivo(s) mantidos" in pagina.locator("#toast").inner_text()
                 assert "chave" in pagina.locator("#conta").inner_text()
                 problemas = pagina.evaluate(AUDITORIA)
                 assert not problemas, problemas
