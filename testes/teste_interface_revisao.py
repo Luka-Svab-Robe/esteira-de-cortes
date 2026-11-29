@@ -31,6 +31,12 @@ def testar():
             pedidos = []
             pendentes = []
             def api(route):
+                # rotas do agente de revisão e da revisão automatizada (leitura): respostas vazias
+                if route.request.method == "GET" and route.request.url.endswith("/revisao/agente"):
+                    return route.fulfill(content_type="application/json", body=json.dumps({"mensagens": []}))
+                if route.request.method == "GET" and route.request.url.endswith("/revisao/automatica"):
+                    return route.fulfill(content_type="application/json", body=json.dumps(
+                        {"feito_em": None, "analise": [], "ia": {"usada": False, "motivo": ""}, "desatualizada": False}))
                 if route.request.method == "GET":
                     assert route.request.url.endswith("/b/live/revisao")
                     resposta = {"nivel": "aviso", "criterios": CRITERIOS, "versao_previa": "previa-1", "editavel": True,

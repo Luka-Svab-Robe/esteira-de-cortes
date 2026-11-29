@@ -18,7 +18,7 @@ async function iaConectada() {
 export function esquecerConexoes() { conexoes = null; }
 
 const contar = (filtro) => (estado.dados ? estado.dados.projetos.filter(filtro).length : 0);
-const SERVICOS = [
+export const SERVICOS = [
   { id: "olheiro", nome: "Olheiro", papel: "Encontra as lives", icone: "🔭",
     descricao: "Lista as lives dos canais que você integrou (Twitch, Kick ou YouTube) e avisa quais ainda não foram cortadas.",
     status: () => `${((canal() || {}).fontes || []).length} canal(is) integrado(s)`, acao: "Ver os canais",

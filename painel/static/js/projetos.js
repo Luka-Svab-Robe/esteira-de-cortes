@@ -9,6 +9,7 @@ import { painelLegenda } from "./legenda.js";
 import { painelMomentos } from "./momentos.js";
 import { painelReconciliacao } from "./reconciliacao.js";
 import { formularioConferencia } from "./revisao_humana.js";
+import { secaoAgente, secaoAnalise } from "./agente_revisao.js";
 import { atualizarBarra, barraProgresso } from "./progresso.js";
 import { atualizarPrevia, edicoes, limparRascunho, limparTextosEnviados, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
 
@@ -273,7 +274,9 @@ async function painelRevisao(p, aoMudar) {
     el("div", { class: "lista-revisao" }, r.shorts.map((s) => el("div", { class: `item-revisao ${s.nivel}` },
       el("strong", { text: `Short ${s.indice}` }),
       el("ul", {}, s.itens.map((i) => el("li", { class: i.nivel, text: i.texto }))),
-      r.criterios ? formularioConferencia(p, s, r, aoMudar) : null))));
+      r.criterios ? formularioConferencia(p, s, r, aoMudar) : null))),
+    secaoAnalise(p, r.editavel),
+    secaoAgente(p, r.editavel, aoMudar));
 }
 
 async function painelPublicar(p, aoMudar) {
