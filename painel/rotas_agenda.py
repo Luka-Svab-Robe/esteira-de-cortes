@@ -143,7 +143,39 @@ def ver_agenda(canal: str):
     return {"agendados": [s for s in enviados if s["situacao"] == "agendado"],
             "publicados": [s for s in enviados if s["situacao"] == "publicado"][::-1],
             "retirados": [s for s in enviados if s["situacao"] == "retirado"], "fila": fila,
-            "horarios": c.publicacao.get("horarios_shorts", []), "vigilancia": situacao(c), "instagram": agenda_instagram(c)}
+            "horarios": c.publicacao.get("horarios_shorts", []), "vigilancia": situacao(c), "instagram": agenda_instagram(c),
+            "vigia_independente": _vigia_independente(c)}
+
+
+def _vigia_independente(c) -> dict:
+    from esteira import util
+
+    dados = util.ler_json(c.pasta / "vigia_agendamento.json", {}) or {}
+    return {"ativa": bool(dados.get("ativo")) if isinstance(dados, dict) else False,
+            "intervalo_minutos": dados.get("intervalo_minutos", 10) if isinstance(dados, dict) else 10}
+
+
+class AlternarVigia(BaseModel):
+    ativa: StrictBool
+
+
+@router.post("/api/canais/{canal}/vigia")
+def alternar_vigia(canal: str, dados: AlternarVigia):
+    """Liga/desliga a conferência dos agendados com o painel fechado (agendador do sistema, a cada 10 min)."""
+    from esteira import vigia
+    from esteira.trava_publicacao import CanalOcupado
+
+    c = _srv()._canal_cortes(canal)
+    try:
+        (vigia.ativar if dados.ativa else vigia.pausar)(c.id)
+    except CanalOcupado:
+        raise HTTPException(409, {"mensagem": "O canal está ocupado com outra operação. Tente de novo em instantes."}) from None
+    except ValueError as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from None
+    except Exception:
+        raise HTTPException(502, {"mensagem": "O agendador do sistema não aceitou a mudança. Nada foi alterado na agenda "
+                                              "dos Shorts; tente de novo ou peça ajuda ao assistente."}) from None
+    return {"ok": True, "vigia_independente": _vigia_independente(c)}
 
 
 class RetiradaAgenda(BaseModel):

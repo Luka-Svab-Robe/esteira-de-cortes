@@ -300,6 +300,31 @@ function botaoRetirar(s) {
   return botao;
 }
 
+/* Vigia com o painel fechado: confere restrições dos agendados pelo agendador do sistema, a cada 10 min. */
+function blocoVigia(c, d) {
+  const vigia = d.vigia_independente || {};
+  if (!vigia.ativa && !d.agendados.length) return null;
+  const botao = el("button", { class: `botao pequeno ${vigia.ativa ? "" : "cta"}`, type: "button",
+    text: vigia.ativa ? "Desligar vigia" : "Ativar vigia com o painel fechado" });
+  botao.addEventListener("click", () => {
+    if (loteAtivo?.ativo) return;
+    return comCarregando(botao, vigia.ativa ? "Desligando…" : "Ativando…", async () => {
+      if (vigia.ativa && !(await confirmar("Desligar a vigia com o painel fechado?", { ok: "Desligar",
+        detalhe: "Os Shorts agendados continuam no YouTube; as restrições só serão conferidas enquanto o painel estiver aberto." }))) return;
+      try {
+        await postar(`/api/canais/${encodeURIComponent(c.id)}/vigia`, { ativa: !vigia.ativa });
+        avisar(vigia.ativa ? "Vigia desligada." : "Vigia ligada: o computador confere os agendados a cada 10 minutos.", "ok");
+        renderAgendados(true);
+      } catch (e) { avisar(e.message, "erro"); }
+    });
+  });
+  const texto = vigia.ativa
+    ? `Vigia com o painel fechado ligada: os agendados são conferidos a cada ${vigia.intervalo_minutos || 10} minutos, mesmo sem o painel aberto (o computador precisa estar ligado).`
+    : "Com o painel fechado, ninguém confere se o YouTube restringiu um Short agendado. Ative a vigia para o computador conferir a cada 10 minutos.";
+  return el("div", { class: `aviso vigia-independente ${vigia.ativa ? "ok" : ""}`, role: "status" },
+    el("p", { class: "pequeno", text: texto }), el("div", { class: "acoes" }, botao));
+}
+
 function secao(titulo, itens, vazio, montar) {
   return el("section", { class: "card secao-agenda" },
     el("h2", { class: "titulo-gta" }, titulo, " ", el("span", { class: "contador", text: String(itens.length) })),
@@ -364,6 +389,7 @@ export async function renderAgendados(forcar = false) {
     }),
     d.agendados.length && d.vigilancia && (d.vigilancia.atrasada || d.vigilancia.estado === "erro")
       ? el("div", { class: "aviso", role: "status", text: `Consulta de restrições pendente ou atrasada. Última consulta válida: ${d.vigilancia.ultima_valida_em ? quando(d.vigilancia.ultima_valida_em) : "ainda não realizada"}.` }) : null,
+    blocoVigia(c, d),
     el("div", { class: "resumo-agenda" },
       el("div", { class: "numero" }, el("strong", { text: String(d.agendados.length) }), "agendados"),
       el("div", { class: "numero" }, el("strong", { text: String(d.fila.length) }), "na fila de envio"),
