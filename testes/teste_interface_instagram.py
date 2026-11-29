@@ -6,9 +6,15 @@ from pathlib import Path
 from threading import Thread
 
 from playwright.sync_api import sync_playwright
+from teste_interface_acessibilidade import AUDITORIA
 from teste_interface_erros_edicao import Handler
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def auditar(pagina, etapa):
+    problemas = pagina.evaluate(AUDITORIA)
+    assert not problemas, (etapa, problemas)
 
 
 def testar():
@@ -92,6 +98,7 @@ def testar():
             campo_token.fill("token-falso")
             pagina.get_by_role("button", name="Conferir perfis", exact=True).click()
             pagina.get_by_role("button", name="Confirmar @cortes_teste", exact=True).wait_for()
+            auditar(pagina, "confirmar")
             assert not info["conectado"], "token ativou perfil antes da confirmação"
             pagina.get_by_role("button", name="Fechar", exact=True).click()
             pagina.evaluate("() => abrir()")
@@ -100,6 +107,7 @@ def testar():
             horario.fill("21:30, 22:30")
             for largura in (360, 1280):
                 pagina.set_viewport_size({"width": largura, "height": 900})
+                auditar(pagina, f"horarios@{largura}")
                 botao = pagina.get_by_role("button", name="Salvar horários e continuar", exact=True)
                 caixa = botao.bounding_box()
                 assert caixa and caixa["x"] >= 0 and caixa["x"] + caixa["width"] <= largura + 1

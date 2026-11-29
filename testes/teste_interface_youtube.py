@@ -6,9 +6,15 @@ from pathlib import Path
 from threading import Thread
 
 from playwright.sync_api import sync_playwright
+from teste_interface_acessibilidade import AUDITORIA
 from teste_interface_erros_edicao import Handler
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def auditar(pagina, etapa):
+    problemas = pagina.evaluate(AUDITORIA)
+    assert not problemas, (etapa, problemas)
 
 
 def testar():
@@ -68,6 +74,7 @@ def testar():
               window.ui=await import('/painel/static/js/canal.js'); ui.abrirYoutube();
             }""")
             page.get_by_role("heading", name="Prepare o acesso no Google", exact=True).wait_for()
+            auditar(page, "preparar")
             page.evaluate("() => document.fonts.ready")
             (ROOT / "logs").mkdir(exist_ok=True)
             page.screenshot(path=str(ROOT / "logs/youtube-wizard-preparar-360.png"))
@@ -81,6 +88,7 @@ def testar():
             page.get_by_role("button", name="Continuar para autorizar", exact=True).click()
             page.get_by_role("button", name="Autorizar no Google", exact=True).click()
             page.get_by_role("link", name="Abrir autorização do Google", exact=True).wait_for()
+            auditar(page, "autorizar")
             page.get_by_role("button", name="Fechar", exact=True).click()
             page.evaluate("() => ui.abrirYoutube()")
             page.get_by_role("link", name="Abrir autorização do Google", exact=True).wait_for()
@@ -90,6 +98,7 @@ def testar():
             page.evaluate("""() => {estado.dados.canais[0].youtube={conectado:true,nome:'Ana no YouTube',handle:'@ana',verificado_em:'agora'};
               estado.canalId='bia'; ui.renderYoutube();}""")
             page.get_by_role("button", name="Confirmar este canal", exact=True).wait_for()
+            auditar(page, "confirmar")
             assert not info["conectado"], "OAuth ativou destino antes da confirmação"
             page.get_by_role("button", name="Fechar", exact=True).click()
             page.evaluate("() => {estado.canalId='ana'; ui.abrirYoutube();}")
@@ -105,6 +114,7 @@ def testar():
             assert "Canal Ana" in page.locator("#youtube-corpo").inner_text(), "assistente mudou de canal junto do seletor"
             for largura in (360, 1280):
                 page.set_viewport_size({"width": largura, "height": 900})
+                auditar(page, f"horarios@{largura}")
                 caixa = page.get_by_role("button", name="Salvar horários e continuar", exact=True).bounding_box()
                 assert caixa and caixa["x"] >= 0 and caixa["x"] + caixa["width"] <= largura + 1
             page.get_by_role("button", name="Salvar horários e continuar", exact=True).click()

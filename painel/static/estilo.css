@@ -628,3 +628,8 @@ input[type="email"], input[type="password"] {
 .bloco-identidade dl.identidade dt { font-weight: 700; }
 .bloco-identidade dl.identidade dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 520px) { .bloco-identidade dl.identidade { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- campo de arquivo com área de toque confortável */
+input[type="file"] { min-height: 44px; padding: 6px 0; max-width: 100%; }
+input[type="file"]::file-selector-button { min-height: 32px; padding: 6px 12px; margin-right: 10px; border-radius: 8px;
+  border: 1px solid var(--borda); background: transparent; color: inherit; font: inherit; cursor: pointer; }
