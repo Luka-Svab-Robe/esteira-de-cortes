@@ -118,6 +118,32 @@ class Conexao(unittest.TestCase):
         self.meta.trocar_token.assert_called_once()
         self.assertEqual(self.meta.inspecionar_token.call_count, 2)
 
+    def test_diagnostico_identifica_emissor_tipo_e_permissoes_sem_expor_token(self):
+        self.configurar()
+        for dados, texto in (({"app_id": "999"}, "outro aplicativo"),
+                             ({"type": "PAGE"}, "token de usuário"),
+                             ({"scopes": ["pages_show_list", "pages_read_engagement"]}, "instagram_content_publish")):
+            with self.subTest(dados=dados):
+                self.meta.inspecionar_token.return_value = self.debug(**dados)
+                with self.assertRaisesRegex(ErroInstagram, texto) as exc:
+                    conexao.receber_token(self.canal, "CURTO_PRIVADO")
+                self.assertSeguro(str(exc.exception))
+                self.assertEqual(conexao.situacao(self.canal)["erro"], str(exc.exception))
+
+    def test_diagnostico_identifica_etapa_da_falha_e_preserva_ativo(self):
+        self.conectar()
+        self.meta.inspecionar_token.return_value = self.debug(expires_at=time.time() + 3600)
+        self.meta.trocar_token.side_effect = ErroInstagram("A Meta não respondeu agora.", recuperavel=True)
+        with self.assertRaisesRegex(ErroInstagram, "Troca do token") as exc:
+            conexao.receber_token(self.canal, "CURTO_PRIVADO")
+        self.assertTrue(exc.exception.recuperavel)
+        self.assertTrue(conexao.situacao(self.canal)["conectado"])
+        self.assertSeguro(conexao.situacao(self.canal))
+        self.meta.trocar_token.side_effect = RuntimeError("CURTO_PRIVADO SEGREDO_PRIVADO")
+        with self.assertRaises(ErroInstagram) as exc:
+            conexao.receber_token(self.canal, "CURTO_PRIVADO")
+        self.assertSeguro(str(exc.exception))
+
     def test_oauth_desktop_fixo_tentativa_aleatoria_e_sem_publicacao(self):
         self.configurar()
         primeiro = conexao.iniciar(self.canal)
@@ -302,6 +328,27 @@ class Adaptador(unittest.TestCase):
             self.meta.midia("401")
         self.assertNotIn("SINTETICO", str(exc.exception))
 
+    def test_erro_meta_informa_so_codigos_numericos_e_orientacao_segura(self):
+        for status in (200, 400):
+            self.responder({"error": {"code": 190, "error_subcode": 463,
+                                      "message": "TOKEN_SINTETICO SEGREDO_SINTETICO"}}, status)
+            with self.assertRaisesRegex(ErroInstagram, "190.*463") as exc:
+                self.meta.inspecionar_token()
+            self.assertNotIn("SINTETICO", str(exc.exception))
+        self.responder({"error": {"code": "TOKEN_SINTETICO", "error_subcode": "SEGREDO_SINTETICO"}}, 400)
+        with self.assertRaises(ErroInstagram) as exc:
+            self.meta.inspecionar_token()
+        self.assertNotIn("SINTETICO", str(exc.exception))
+
+    def test_listagem_distingue_pagina_ausente_instagram_ausente_e_acesso_insuficiente(self):
+        for dados, texto in (([], "nenhuma Página"),
+                             ([{"id": "201", "tasks": ["MANAGE"], "access_token": "PAGINA"}], "Instagram profissional vinculado"),
+                             ([{"id": "201", "tasks": ["ANALYZE"], "access_token": "PAGINA",
+                                "instagram_business_account": {"id": "101"}}], "publicar")):
+            with self.subTest(texto=texto):
+                self.responder({"data": dados})
+                with self.assertRaisesRegex(ErroInstagram, texto):
+                    self.meta.listar_perfis()
     def test_limite_normalizado_sem_limite_inventado(self):
         self.responder({"data": [{"quota_usage": 9, "config": {"quota_total": 100, "quota_duration": 86400}}]})
         self.assertEqual(self.meta.limite("101"), {"quota_usage": 9, "quota_total": 100, "quota_duration": 86400})

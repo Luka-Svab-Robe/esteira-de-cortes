@@ -264,11 +264,19 @@ def _extrair_retorno(url, tentativa):
 def _validar_token(meta, config, *, login=False, page_id=None):
     dados = meta.inspecionar_token()
     agora = time.time()
-    if (not isinstance(dados, dict) or dados.get("is_valid") is not True
-            or str(dados.get("app_id")) != config["app_id"]
-            or dados.get("type") not in (("USER",) if login else ("USER", "PAGE"))
-            or not isinstance(dados.get("scopes"), list) or not PERMISSOES.issubset(dados["scopes"])):
-        raise ErroInstagram("A autorização da Meta é inválida, pertence a outro aplicativo ou não contém as permissões necessárias. Conecte novamente.")
+    if not isinstance(dados, dict) or dados.get("is_valid") is not True:
+        raise ErroInstagram("A Meta informou que o token é inválido ou foi revogado. Gere um novo token de usuário.")
+    if str(dados.get("app_id")) != config["app_id"]:
+        raise ErroInstagram("O token pertence a outro aplicativo. Selecione no Explorador da Graph API o mesmo ID de aplicativo cadastrado na Esteira e gere um novo token.")
+    if dados.get("type") not in (("USER",) if login else ("USER", "PAGE")):
+        raise ErroInstagram("Use um token de usuário em Usuário ou Página no Explorador da Graph API e gere o acesso novamente.")
+    escopos = dados.get("scopes")
+    if not isinstance(escopos, list) or any(not isinstance(p, str) for p in escopos):
+        raise ErroInstagram("A Meta não informou as permissões desse token. Gere um novo token de usuário.")
+    faltam = PERMISSOES.difference(escopos)
+    if faltam:
+        raise ErroInstagram("O token não recebeu estas permissões: " + ", ".join(sorted(faltam))
+                            + ". Selecione-as e clique em Generate Access Token novamente; marcar a lista não atualiza um token já gerado.")
     if login and not dados.get("user_id"):
         raise ErroInstagram("A Meta não identificou o usuário dessa autorização.")
     if page_id and dados.get("type") == "PAGE" and str(dados.get("profile_id")) != str(page_id):
@@ -318,17 +326,21 @@ def receber_token(canal, token):
 def _receber_token(canal, dados, token):
     config = dados["config"]
     tentativa = dados["tentativa"]
+    etapa = "Conferência do token"
     try:
         meta = Meta(token, config["app_id"], config["app_secret"])
         expires_at = _validar_token(meta, config, login=True)
         if expires_at and expires_at - time.time() < 2 * 86400:
+            etapa = "Troca do token por acesso duradouro"
             troca = meta.trocar_token()
             token = troca["access_token"]
             meta = Meta(token, config["app_id"], config["app_secret"])
+            etapa = "Conferência do token duradouro"
             expires_at = _validar_token(meta, config, login=True)
+        etapa = "Busca das Páginas e perfis Instagram"
         perfis = meta.listar_perfis()
         if not isinstance(perfis, list) or not perfis:
-            raise ValueError
+            raise ErroInstagram("Não foi encontrado um Instagram profissional com Página vinculada e acesso para publicar. Confira a Página autorizada no login da Meta.")
         # Credenciais candidatas vêm apenas da listagem autenticada de Páginas.
         candidatos = []
         for p in perfis:
@@ -340,11 +352,14 @@ def _receber_token(canal, dados, token):
                              "token_expires_at": expires_at, "perfis": candidatos}
         dados["erro"] = ""
         _salvar(canal, dados)
-    except Exception:
-        dados["erro"] = "Não consegui validar a autorização ou encontrar um perfil profissional com Página vinculada e permissão para publicar. Conecte novamente pela Meta."
+    except Exception as exc:
+        # Somente ErroInstagram contém mensagens controladas para exibição.
+        # Exceções HTTP ou de programação podem conter tokens e não são copiadas.
+        mensagem = str(exc) if isinstance(exc, ErroInstagram) else "Não consegui concluir esta etapa. Confira o ID e o segredo do aplicativo na Esteira e tente novamente."
+        dados["erro"] = etapa + ": " + mensagem
         dados.pop("pendente", None)
         _salvar(canal, dados)
-        raise ErroInstagram(dados["erro"]) from None
+        raise ErroInstagram(dados["erro"], recuperavel=isinstance(exc, ErroInstagram) and exc.recuperavel) from None
     return situacao(canal)
 
 

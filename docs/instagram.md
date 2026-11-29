@@ -19,6 +19,19 @@ O assistente valida o aplicativo emissor, o tipo de token, as permissões e a va
 
 O Explorador da Graph API é uma ferramenta de configuração e testes de aplicativos nos quais sua conta tenha um papel, como administrador, desenvolvedor ou testador. Para uso próprio, a conta e os recursos precisam estar acessíveis ao aplicativo no painel da Meta. Atender contas de terceiros exige as permissões e liberações correspondentes da Meta; esse procedimento não substitui um login público com análise e liberação de acesso.
 
+## Quando a conexão falhar
+
+O painel informa a etapa que falhou: conferência do token, troca por acesso duradouro ou busca das Páginas e perfis. Erros recebidos da Meta mostram somente o status HTTP e os códigos numéricos, sem copiar mensagens remotas, URLs ou tokens. Você pode compartilhar apenas essa mensagem para obter ajuda.
+
+- **Token de outro aplicativo:** selecione no Explorador da Graph API o mesmo aplicativo cujo ID foi salvo na Esteira.
+- **Permissões ausentes:** gere um token novamente após selecionar as quatro permissões; marcar a lista não altera o token anterior.
+- **Nenhuma Página retornada:** confira se a conta que autorizou tem acesso à Página e se ela foi selecionada na autorização.
+- **Páginas sem Instagram profissional vinculado:** confira o vínculo entre a Página autorizada e a conta de Criador ou Empresa.
+- **Instagram encontrado, sem acesso para publicar:** confira o acesso da conta para administrar a Página ou criar conteúdo.
+- **Falha na troca por acesso duradouro:** confira a mensagem e os códigos, além do ID e segredo do aplicativo salvos na Esteira. Não envie o segredo pelo chat.
+
+Uma falha de reconexão não troca nem ativa um perfil candidato e preserva a conexão confirmada anteriormente, quando ainda válida.
+
 ## Revisar e agendar
 
 Em **Painel → live → Textos**, marque **Instagram Reels**, **YouTube** ou os dois em cada corte. Edite a **Legenda do Instagram** quando necessário. O texto final inclui os créditos da fonte e da música e os padrões de convite/hashtags do canal; deve caber em 2200 caracteres.

@@ -47,6 +47,27 @@ def _inteiro(valor, *, minimo=0):
         raise ErroInstagram("A Meta retornou uma informação numérica inválida.") from None
 
 
+def _erro_api(dados, status):
+    """Apenas códigos numéricos remotos; nunca message, URL ou trace da Meta."""
+    erro = dados.get("error") if isinstance(dados, dict) else None
+    erro = erro if isinstance(erro, dict) else {}
+    codigo, subcodigo = erro.get("code"), erro.get("error_subcode")
+    valido = lambda valor: type(valor) is int and 0 <= valor <= 99999999
+    detalhes = [f"HTTP {status}"]
+    if valido(codigo):
+        detalhes.append(f"código {codigo}")
+    if valido(subcodigo):
+        detalhes.append(f"subcódigo {subcodigo}")
+    mensagem = "A Meta recusou a operação (" + "; ".join(detalhes) + "). "
+    if valido(codigo) and codigo in (102, 190):
+        mensagem += "A autorização é inválida, venceu ou foi revogada. Confira o aplicativo selecionado e gere um novo token de usuário."
+    elif valido(codigo) and (codigo == 10 or 200 <= codigo <= 299):
+        mensagem += "Confira as permissões concedidas e o acesso da sua conta à Página e ao aplicativo."
+    else:
+        mensagem += "Confira as permissões e o ID e segredo do aplicativo na Esteira."
+    return ErroInstagram(mensagem)
+
+
 class Meta:
     def __init__(self, access_token, app_id, app_secret, *, session=None):
         self.access_token = access_token
@@ -74,14 +95,20 @@ class Meta:
         if resposta.status_code == 429 or resposta.status_code >= 500:
             raise ErroInstagram("A Meta está indisponível ou limitou as consultas. Aguarde a próxima tentativa.", recuperavel=True)
         if not 200 <= resposta.status_code < 300:
-            raise ErroInstagram("A Meta recusou a operação. Confira as permissões e reconecte o Instagram se necessário.")
+            try:
+                erro = resposta.json()
+            except Exception:
+                erro = {}
+            raise _erro_api(erro, resposta.status_code)
         try:
             dados = resposta.json()
-            if not isinstance(dados, dict) or "error" in dados or "debug_info" in dados:
+            if not isinstance(dados, dict) or "debug_info" in dados:
                 raise ValueError
-            return dados
         except Exception:
             raise ErroInstagram("Não consegui concluir a consulta à Meta. Confira a conexão e autorize novamente se necessário.") from None
+        if "error" in dados:
+            raise _erro_api(dados, resposta.status_code)
+        return dados
 
     def _graph(self, metodo, caminho, *, params=None, data=None):
         consulta = dict(params or {})
@@ -109,6 +136,8 @@ class Meta:
     def listar_perfis(self):
         """Privado: perfis profissionais ligados às Páginas; tokens nunca vão à interface."""
         perfis, cursor, vistos = {}, None, set()
+        paginas_encontradas = 0
+        instagram_encontrado = False
         for _ in range(100):
             consulta = {"fields": "id,tasks,access_token,instagram_business_account{id,username,name}", "limit": 100}
             if cursor:
@@ -117,7 +146,9 @@ class Meta:
             if not isinstance(dados.get("data"), list):
                 raise ErroInstagram("Não consegui listar as Páginas vinculadas à conta.")
             for pagina in dados["data"]:
+                paginas_encontradas += 1
                 perfil = pagina.get("instagram_business_account") or {}
+                instagram_encontrado = instagram_encontrado or bool(perfil.get("id"))
                 if (not perfil.get("id") or not pagina.get("access_token")
                         or not set(pagina.get("tasks") or []).intersection(("MANAGE", "CREATE_CONTENT"))):
                     continue
@@ -127,6 +158,12 @@ class Meta:
                                      "access_token": pagina["access_token"]}
             pagina = dados.get("paging") or {}
             if not pagina.get("next"):
+                if not perfis:
+                    if not paginas_encontradas:
+                        raise ErroInstagram("A Meta não retornou nenhuma Página para esse usuário. Confira se sua conta tem acesso à Página e se ela foi selecionada na autorização do aplicativo.")
+                    if not instagram_encontrado:
+                        raise ErroInstagram("As Páginas autorizadas não retornaram um Instagram profissional vinculado. Vincule sua conta de Criador ou Empresa à Página e autorize a Página correta.")
+                    raise ErroInstagram("A Meta encontrou o Instagram, mas não retornou acesso para publicar pela Página. Confira seu acesso para criar conteúdo ou administrar a Página.")
                 return list(perfis.values())
             cursor = (pagina.get("cursors") or {}).get("after")
             if not isinstance(cursor, str) or not cursor or len(cursor) > 4096 or cursor in vistos:
