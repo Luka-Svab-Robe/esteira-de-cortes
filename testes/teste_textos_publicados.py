@@ -114,6 +114,15 @@ class CorrigirTextos(AmbientePublicacao):
             self.corrigir()
         self.assertEqual(self.youtube.alteracoes, [])
 
+    def test_versao_divergente_recusa_sem_mudar_o_estado(self):
+        self.canal.cfg.setdefault("cortes", {})["hashtags_fixas"] = ["#nova"]  # muda os textos finais de todos
+        antes = copy.deepcopy(self.p.status)
+        with self.assertRaises(ErroPublicacao):
+            self.corrigir()
+        self.assertEqual(self.p.estado, "agendado")
+        self.assertEqual(self.p.status["versoes_shorts"], antes["versoes_shorts"])
+        self.assertEqual(self.youtube.alteracoes, [])
+
     def test_video_de_outro_canal_ou_ausente(self):
         self.youtube.itens["video-1"]["snippet"]["channelId"] = "outro"
         with self.assertRaisesRegex(ErroPublicacao, "outro canal"):

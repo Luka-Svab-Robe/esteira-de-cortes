@@ -70,7 +70,16 @@ def atualizar(projeto, canal, indice: int, titulo, descricao, tags, *, versao_pr
     if not versao_previa or versao_previa != versoes.versao_previa(projeto):
         raise ErroPublicacao("A prévia mudou. Atualize a tela e confira os textos antes de enviar a correção.")
     intencoes.verificar(projeto)
-    atuais = versoes.validar(projeto, canal)  # local == aprovado == enviado (arquivo, trecho e textos)
+    # local == aprovado == enviado (arquivo, trecho e textos). Sem versoes.validar: ele devolveria o projeto
+    # agendado para revisão quando algo diverge, e uma simples tentativa de correção não deve mudar o estado.
+    from .revisao_humana import exigir_conferencias
+    atuais = versoes.descrever(projeto, canal)
+    aprovadas = projeto.status.get("versoes_shorts") or {}
+    if set(atuais) != set(aprovadas) or any(v != aprovadas[n].get("aprovada") for n, v in atuais.items()):
+        raise ErroPublicacao("Os Shorts mudaram desde a aprovação (arquivo, seleção, hashtags ou convite do canal). "
+                             "A correção de textos não pode ser usada; confira a live no Painel.")
+    exigir_conferencias(projeto, atuais)
+    versoes.validar_envios_existentes(projeto, atuais)
     anterior = atuais[str(indice)]
     if remoto.get("versao") != anterior:
         raise ErroPublicacao("A versão enviada não confere com a local. Atualize a agenda antes de corrigir.")
