@@ -33,6 +33,7 @@ class Fonte:
     autorizacao: str = ""
     monitorar: bool = True
     ids: list = field(default_factory=list)  # identificadores qualificados por plataforma; nunca nomes
+    reconfirmacao: dict = field(default_factory=dict)  # quando/quem confirmou a identidade e os ids anteriores
 
     @property
     def texto_credito(self) -> str:
@@ -213,6 +214,88 @@ def adicionar(canal: Canal, url: str, tipo: str, nome: str = "", credito: str = 
     fontes.append(fonte)
     salvar(canal, fontes)
     return fonte
+
+
+def situacao(fonte: Fonte, todas: list[Fonte] | None = None) -> dict:
+    """Se o cadastro ainda reconhece as lives do criador com segurança.
+
+    estado: ok | atencao (funciona, mas só por endereço/login, ou nomes antigos foram ignorados) |
+    reconfirmar (nenhuma live será reconhecida até a identidade ser conferida de novo)."""
+    ids = _identificadores_fonte(fonte)
+    fortes = {i for i in ids if i.startswith(f"{fonte.plataforma}:id:")}
+    ignorados = [v for v in fonte.ids if not str(v or "").strip().startswith(f"{fonte.plataforma}:")
+                 and not _id_forte(v, fonte.plataforma) and not _url_canal(str(v or ""), fonte.plataforma)]
+    if not ids:
+        return {"estado": "reconfirmar", "motivo": "sem_identidade",
+                "mensagem": "Sem ID estável nem endereço do canal: nenhuma live dele é reconhecida."}
+    if len(fortes) > 1:
+        return {"estado": "reconfirmar", "motivo": "ids_conflitantes",
+                "mensagem": "O cadastro tem mais de um ID de canal: as lives ficam pendentes até conferir."}
+    for outra in todas or []:
+        if outra is fonte or outra.url == fonte.url or outra.plataforma != fonte.plataforma:
+            continue
+        if _mesma_identidade(ids, _identificadores_fonte(outra), fonte.plataforma):
+            return {"estado": "reconfirmar", "motivo": "duplicada", "outra": outra.nome,
+                    "mensagem": f"Mesma identidade de '{outra.nome}': nenhuma das duas é usada até remover uma."}
+    if ignorados:
+        return {"estado": "atencao", "motivo": "nomes_ignorados",
+                "mensagem": "Nomes antigos do cadastro não valem como identidade; confirme o canal para atualizar."}
+    if not fortes:
+        return {"estado": "atencao", "motivo": "so_endereco",
+                "mensagem": "Reconhecido só pelo endereço/login, que o criador pode trocar."}
+    return {"estado": "ok", "motivo": "", "mensagem": ""}
+
+
+def verificar(canal: Canal) -> list[tuple[Fonte, dict]]:
+    todas = carregar(canal)
+    return [(f, situacao(f, todas)) for f in todas]
+
+
+def _codigo_proposta(url: str, ids: list[str], nome: str) -> str:
+    return util.hash_dados({"url": url, "ids": sorted(ids), "nome": nome})[:10]
+
+
+def propor_reconfirmacao(canal: Canal, url: str, info: dict | None = None) -> dict:
+    """Lê de novo o canal cadastrado e mostra a identidade que passaria a valer. Não grava nada.
+
+    A autorização registrada continua a mesma: só a identidade técnica (ID/endereço) é atualizada, e só depois que
+    a pessoa confirmar que o canal lido é o criador que autorizou (confirmar_reconfirmacao com o código)."""
+    alvo = buscar(canal, url)
+    if alvo is None:
+        raise ValueError("Essa fonte não está cadastrada neste canal.")
+    from . import ingestao
+
+    info = info if info is not None else ingestao.info_canal(alvo.url)
+    if _plataforma_info(info, alvo.plataforma) != alvo.plataforma:
+        raise ValueError("Os dados lidos são de outra plataforma; confira o link da fonte.")
+    novos = sorted(identificadores(info, alvo.plataforma))
+    if not novos:
+        raise ValueError("O canal não devolveu ID estável nem endereço canônico. Tente de novo mais tarde.")
+    for outra in carregar(canal):
+        if outra.url != alvo.url and outra.plataforma == alvo.plataforma and \
+                _mesma_identidade(set(novos), _identificadores_fonte(outra), alvo.plataforma):
+            raise ValueError(f"Esse canal já está cadastrado como '{outra.nome}'. Remova uma das duas fontes antes.")
+    nome_lido = str(info.get("channel") or info.get("uploader") or "").strip()
+    return {"url": alvo.url, "plataforma": alvo.plataforma, "tipo": alvo.tipo, "nome_atual": alvo.nome,
+            "nome_lido": nome_lido, "autorizacao": alvo.autorizacao,
+            "ids_atuais": sorted(_identificadores_fonte(alvo)), "ids_novos": novos,
+            "codigo": _codigo_proposta(alvo.url, novos, nome_lido)}
+
+
+def confirmar_reconfirmacao(canal: Canal, url: str, codigo: str, responsavel: str = "",
+                            info: dict | None = None) -> Fonte:
+    """Aplica a identidade conferida. Lê o canal de novo: se mudou desde a consulta, recusa sem gravar."""
+    proposta = propor_reconfirmacao(canal, url, info=info)
+    if not codigo or str(codigo).strip() != proposta["codigo"]:
+        raise ValueError("Os dados do canal mudaram desde a consulta (ou o código não confere). Consulte de novo e "
+                         "confira o canal antes de confirmar.")
+    fontes_atuais = carregar(canal)
+    alvo = next(f for f in fontes_atuais if f.url == proposta["url"])
+    atualizada = replace(alvo, ids=proposta["ids_novos"], reconfirmacao={
+        "em": util.agora_iso(), "por": str(responsavel or "")[:120], "nome_lido": proposta["nome_lido"],
+        "ids_anteriores": [str(v) for v in alvo.ids]})
+    salvar(canal, [atualizada if f.url == alvo.url else f for f in fontes_atuais])
+    return atualizada
 
 
 def remover(canal: Canal, termo: str) -> bool:

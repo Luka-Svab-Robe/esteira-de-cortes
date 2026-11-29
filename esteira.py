@@ -568,6 +568,34 @@ def cmd_fontes(args) -> int:
         log.ok(f"Fonte cadastrada: {f.nome} ({f.plataforma}, {f.tipo}) — ids {', '.join(f.ids)}")
     elif args.acao == "remover":
         print("✔ removida" if fontes.remover(canal, args.nome or args.url or "") else "⚠ fonte não encontrada")
+    elif args.acao == "verificar":
+        lista = fontes.verificar(canal)
+        if not lista:
+            print("Nenhuma fonte cadastrada.")
+        simbolos = {"ok": "✔", "atencao": "⚠", "reconfirmar": "✖"}
+        for f, sit in lista:
+            print(f"{simbolos[sit['estado']]} {f.nome} | {f.plataforma} | {f.url}"
+                  + (f"\n    {sit['mensagem']}" if sit["mensagem"] else ""))
+        pendentes = sum(1 for _, s in lista if s["estado"] != "ok")
+        if pendentes:
+            print(f"\n{pendentes} fonte(s) para conferir: python esteira.py fontes reconfirmar --canal {canal.id} "
+                  "--url <link>")
+        return 2 if any(s["estado"] == "reconfirmar" for _, s in lista) else 0
+    elif args.acao == "reconfirmar":
+        if not args.url:
+            raise SystemExit("Informe --url da fonte cadastrada.")
+        if args.confirmar:
+            f = fontes.confirmar_reconfirmacao(canal, args.url, args.confirmar, responsavel=args.responsavel or "")
+            log.ok(f"Identidade de {f.nome} atualizada — ids {', '.join(f.ids)} (autorização mantida)")
+            return 0
+        p = fontes.propor_reconfirmacao(canal, args.url)
+        print(f"Fonte: {p['nome_atual']} ({p['plataforma']}, {p['tipo']}) — {p['url']}")
+        print(f"Canal lido agora: {p['nome_lido'] or '(sem nome)'}")
+        print(f"Identidade atual: {', '.join(p['ids_atuais']) or '(nenhuma)'}")
+        print(f"Identidade lida:  {', '.join(p['ids_novos'])}")
+        print(f"Autorização registrada (não muda): {p['autorizacao'] or '(fonte própria)'}")
+        print("\nSe esse é o mesmo criador que autorizou, confirme com:\n  python esteira.py fontes reconfirmar "
+              f"--canal {canal.id} --url {p['url']} --confirmar {p['codigo']}")
     return 0
 
 
@@ -814,8 +842,9 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--horario", help="HH:MM")
     s.set_defaults(func=cmd_automacao)
 
-    s = sub.add_parser("fontes", help="canais de lives autorizados para cortes (listar | adicionar | remover)")
-    s.add_argument("acao", choices=["listar", "adicionar", "remover"])
+    s = sub.add_parser("fontes", help="canais de lives autorizados para cortes (listar | adicionar | remover | "
+                                      "verificar | reconfirmar)")
+    s.add_argument("acao", choices=["listar", "adicionar", "remover", "verificar", "reconfirmar"])
     s.add_argument("--canal", required=True)
     s.add_argument("--url", help="link do canal na Twitch (twitch.tv/nome), na Kick (kick.com/nome) ou no YouTube (@nome)")
     s.add_argument("--tipo", default="autorizado", choices=["proprio", "autorizado"])
@@ -823,6 +852,8 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--credito", help="texto de crédito na tela e na descrição")
     s.add_argument("--autorizacao", help="como a autorização foi dada (obrigatório para canais de terceiros)")
     s.add_argument("--sem-monitorar", action="store_true", help="não procurar lives novas automaticamente")
+    s.add_argument("--confirmar", metavar="CODIGO", help="reconfirmar: aplica a identidade consultada (código mostrado)")
+    s.add_argument("--responsavel", help="reconfirmar: quem conferiu o canal")
     s.set_defaults(func=cmd_fontes)
 
     s = sub.add_parser("cortes", help="Shorts a partir de lives (processar | importar | continuar | rodada | monitorar | "
