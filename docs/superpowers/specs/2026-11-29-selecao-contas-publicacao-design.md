@@ -75,4 +75,4 @@ Arquivos de referência: `painel/static/js/projetos.js`, `painel/static/js/texto
 
 ## Estado
 
-Descrição revisada por um agente independente, com esclarecimento incorporado sobre cancelamento dos vídeos já agendados no YouTube. Aguardando aprovação do usuário. Nenhum código de produto foi alterado por esta proposta e nenhum vídeo foi aprovado ou publicado.
+Descrição revisada por um agente independente, com esclarecimento incorporado sobre cancelamento dos vídeos já agendados no YouTube. Aprovada pelo usuário com “aplique” em 29/11/2026. A implementação segue o plano correspondente. Nenhum vídeo foi aprovado ou publicado pelo agente.
