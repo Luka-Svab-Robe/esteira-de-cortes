@@ -95,7 +95,7 @@ def validar_todos(projeto, canal, *, versao_previa, versoes_conteudo, revisor=No
     conferido_em = util.agora_iso()
     for indice, versao in atuais.items():
         dados.setdefault(indice, []).append({"versao": versao, "itens": {c: "ok" for c in CRITERIOS},
-            "motivo": "", "revisor": revisor, "conferido_em": conferido_em})
+            "motivo": "", "revisor": revisor, "conferido_em": conferido_em, "origem": "lote"})
     projeto.atualizar_status(estado="pendente_revisao", versoes_shorts={
         n: {**v, "aprovada": None} for n, v in (projeto.status.get("versoes_shorts") or {}).items()})
     projeto.salvar(ARQUIVO, dados)

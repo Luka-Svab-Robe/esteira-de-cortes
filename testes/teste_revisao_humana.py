@@ -118,6 +118,7 @@ class RevisaoHumana(AmbientePublicacao):
             self.assertEqual(revisao["estado"], "conferido")
             self.assertEqual(revisao["itens"], self.itens)
             self.assertEqual(revisao["revisor"], 42)
+            self.assertEqual(revisao["origem"], "lote")  # o relatório de qualidade separa do Short a Short
             self.assertIsNone(self.p.status["versoes_shorts"][str(indice)]["aprovada"])
         self.assertEqual(self.p.estado, "pendente_revisao")
         self.assertEqual(self.youtube.envios, [])

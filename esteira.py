@@ -331,6 +331,40 @@ def cmd_versoes(args) -> int:
     return 1 if falhou else 0
 
 
+def cmd_qualidade(args) -> int:
+    from esteira.relatorio_qualidade import gerar
+
+    r = gerar(args.canal)
+    if args.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0
+    t = r["totais"]
+    print(f"Qualidade dos Shorts de {args.canal} — {t['shorts']} Short(s) em {len(r['lives'])} live(s)")
+    print(f"  Conferidos sem ressalva: {t['conferidos']} · para corrigir: {t['corrigir']} · rejeitados: {t['rejeitados']}"
+          f" · sem conferência: {t['sem_conferencia']}")
+    if t["conferidos_em_lote"]:
+        print(f"  Dos conferidos, {t['conferidos_em_lote']} foram marcados com 'Validar tudo' (não Short a Short).")
+    print(f"  Aprovados: {t['aprovados']} · enviados: {t['enviados']} · de lives descartadas: {t['descartados']}")
+    if r["taxas"]["aceitos"] is not None:
+        print(f"  Aceitos: {r['taxas']['aceitos']:.0%} · rejeitados: {r['taxas']['rejeitados']:.0%} (entre os conferidos)")
+    if r["minutos_humanos"] is not None:
+        extra = (f" · {r['minutos_por_short_conferido']} min por Short conferido"
+                 if r["minutos_por_short_conferido"] is not None else "")
+        print(f"  Tempo humano ativo medido: {r['minutos_humanos']} min{extra}")
+    problemas = [(c["rotulo"], c["corrigir"] + c["rejeitar"]) for c in r["criterios"].values() if c["corrigir"] + c["rejeitar"]]
+    if problemas:
+        print("  Onde a revisão encontrou problemas:")
+        for rotulo, n in sorted(problemas, key=lambda x: -x[1]):
+            print(f"    {rotulo}: {n}")
+    for texto, n in r["pendencias_editoriais"].items():
+        print(f"  Pendência da edição ({n}x): {texto}")
+    for m in r["motivos"]:
+        print(f"  • {m['projeto']} Short {m['indice']} ({m['situacao']}): {m['motivo']}")
+    for aviso in r["avisos"]:
+        print(f"  ⚠ {aviso}")
+    return 0
+
+
 def cmd_backup(args) -> int:
     if args.acao != "ensaiar":
         return _backup_operacional(args)
@@ -848,6 +882,11 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--copia", help="conferir/restaurar: pasta da cópia criada antes")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_backup)
+
+    s = sub.add_parser("qualidade", help="relatório do piloto de qualidade: conferências, rejeições e motivos")
+    s.add_argument("--canal", required=True)
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_qualidade)
 
     s = sub.add_parser("versoes", help="dependências validadas (registrar | conferir | atualizar | reverter)")
     s.add_argument("acao", choices=["registrar", "conferir", "atualizar", "reverter"])
