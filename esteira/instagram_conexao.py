@@ -196,6 +196,13 @@ def configurar(canal, dados):
     mudou = anterior != config
     if mudou and anterior and _tem_fila(canal):
         raise ErroInstagram("Este canal possui uma fila ou envios no Instagram. Preserve o aplicativo e o destino ou cadastre outro canal.")
+    if "app_id" in dados or "app_secret" in dados:
+        try:
+            Meta("", config["app_id"], config["app_secret"]).verificar_aplicativo()
+        except ErroInstagram as exc:
+            raise ErroInstagram("Acesso do aplicativo não confirmado: " + str(exc), recuperavel=exc.recuperavel) from None
+        except Exception:
+            raise ErroInstagram("Não consegui conferir a Chave Secreta do Aplicativo na Meta. Os dados anteriores foram mantidos; tente salvar novamente.") from None
     if mudou:
         estado = {"config": config}
     identidade = Path(canal.pasta) / "identidade.yaml"

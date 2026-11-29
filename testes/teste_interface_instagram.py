@@ -35,6 +35,8 @@ def testar():
                 if req.url.endswith("/configuracao"):
                     if req.method == "PUT":
                         assert dados["app_id"] == "12345"
+                        if dados["app_secret"] == "senha-teste":
+                            return route.fulfill(status=409, content_type="application/json", body=json.dumps({"detail": {"mensagem": "Acesso do aplicativo não confirmado: confira a Chave Secreta do Aplicativo."}}))
                         assert dados["app_secret"] == "segredo-sintetico"
                         info["configurado"] = True
                     resposta = info
@@ -64,7 +66,18 @@ def testar():
             }''')
             pagina.get_by_role("heading", name="Prepare o acesso na Meta", exact=True).wait_for()
             pagina.get_by_label("ID do aplicativo Meta", exact=True).fill("12345")
-            pagina.get_by_label("Segredo do aplicativo Meta", exact=True).fill("segredo-sintetico")
+            campo_chave = pagina.get_by_label("Segredo do aplicativo Meta", exact=True)
+            campo_chave.fill("senha-teste")
+            assert "11 caracteres" in pagina.locator("#instagram-chave-info").inner_text()
+            pagina.get_by_role("button", name="Mostrar chave colada", exact=True).click()
+            assert campo_chave.get_attribute("type") == "text"
+            pagina.get_by_role("button", name="Ocultar chave colada", exact=True).click()
+            assert campo_chave.get_attribute("type") == "password"
+            pagina.get_by_role("button", name="Salvar acesso e continuar", exact=True).click()
+            pagina.get_by_role("alert").filter(has_text="Acesso do aplicativo não confirmado").wait_for()
+            assert campo_chave.input_value() == ""
+            assert not info["configurado"]
+            campo_chave.fill("segredo-sintetico")
             pagina.get_by_role("button", name="Salvar acesso e continuar", exact=True).click()
             pagina.get_by_role("heading", name="Conecte e confirme seu Instagram", exact=True).wait_for()
             ferramenta = pagina.get_by_role("link", name="Abrir ferramenta de tokens da Meta", exact=True)

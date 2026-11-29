@@ -78,6 +78,28 @@ class Conexao(unittest.TestCase):
         self.assertFalse(conexao.situacao(self.outro)["configurado"])
         self.assertTrue(self.canal.pasta_credenciais.is_dir())
 
+    def test_chave_recusada_ao_salvar_nao_substitui_configuracao(self):
+        self.configurar()
+        antes = conexao._arquivo(self.canal).read_bytes()
+        self.meta.verificar_aplicativo.side_effect = ErroInstagram("A Meta recusou as credenciais do aplicativo.")
+        with self.assertRaisesRegex(ErroInstagram, "credenciais do aplicativo"):
+            self.configurar(app_secret="OUTRO_SEGREDO")
+        self.assertEqual(conexao._arquivo(self.canal).read_bytes(), antes)
+
+    def test_salvar_confere_aplicativo_mesmo_mantendo_chave_anterior(self):
+        self.configurar()
+        self.meta.verificar_aplicativo.reset_mock()
+        conexao.configurar(self.canal, {"app_id": "123"})
+        self.meta.verificar_aplicativo.assert_called_once()
+        self.meta.inspecionar_token.assert_not_called()
+
+    def test_erro_inesperado_ao_conferir_chave_nao_vaza_credenciais(self):
+        self.meta.verificar_aplicativo.side_effect = RuntimeError("SEGREDO_PRIVADO")
+        with self.assertRaises(ErroInstagram) as exc:
+            self.configurar()
+        self.assertSeguro(str(exc.exception))
+        self.assertFalse(conexao._arquivo(self.canal).exists())
+
     def test_token_do_explorer_so_ativa_com_confirmacao_e_nao_vaza(self):
         self.configurar()
         estado = conexao.receber_token(self.canal, "CURTO_PRIVADO")
@@ -278,6 +300,23 @@ class Adaptador(unittest.TestCase):
         resposta.json.return_value = dados
         self.http.request.return_value = resposta
         return resposta
+
+    def test_verificar_aplicativo_usa_client_credentials_sem_token_usuario(self):
+        self.responder({"access_token": "APP_TOKEN_PRIVADO", "token_type": "bearer"})
+        self.meta.verificar_aplicativo()
+        args, kw = self.http.request.call_args
+        self.assertEqual(args, ("GET", "https://graph.facebook.com/v27.0/oauth/access_token"))
+        self.assertEqual(kw["params"], {"client_id": "123", "client_secret": "SEGREDO_SINTETICO", "grant_type": "client_credentials"})
+        self.assertNotIn("Authorization", kw["headers"])
+        self.assertFalse(kw["allow_redirects"])
+
+    def test_validacao_chave_rejeita_corpo_incompleto_e_recusa_da_meta(self):
+        for dados, status in (({}, 200), ({"access_token": 123}, 200),
+                              ({"error": {"code": 190, "message": "SEGREDO_SINTETICO"}}, 401)):
+            self.responder(dados, status)
+            with self.assertRaises(ErroInstagram) as exc:
+                self.meta.verificar_aplicativo()
+            self.assertNotIn("SINTETICO", str(exc.exception))
 
     def test_criar_reel_resumivel_sem_url_publica_e_sem_publicar(self):
         self.responder({"id": "301"})

@@ -77,7 +77,7 @@ class Meta:
         self.app_secret = app_secret
         self.http = session if session is not None else requests.Session()
 
-    def _requisicao(self, metodo, url, *, token=None, params=None, data=None, headers=None, timeout=(10, 60)):
+    def _requisicao(self, metodo, url, *, token=None, params=None, data=None, headers=None, timeout=(10, 60), autenticar=True):
         # Só os métodos abaixo constroem URLs. Mesmo assim, recusar antes de enviar
         # Authorization evita que um erro futuro transforme dados remotos em destino.
         u = urlsplit(url)
@@ -85,7 +85,7 @@ class Meta:
                 or u.query or u.fragment):
             raise ErroInstagram("Endereço da Meta inválido.")
         cabecalhos = dict(headers or {})
-        if "Authorization" not in cabecalhos:
+        if autenticar and "Authorization" not in cabecalhos:
             cabecalhos["Authorization"] = "Bearer " + (self.access_token if token is None else token)
         try:
             resposta = self.http.request(metodo, url, params=params, data=data,
@@ -101,7 +101,7 @@ class Meta:
                 erro = resposta.json()
             except Exception:
                 erro = {}
-            raise _erro_api(erro, resposta.status_code, aplicativo=token is not None)
+            raise _erro_api(erro, resposta.status_code, aplicativo=token is not None or not autenticar)
         try:
             dados = resposta.json()
             if not isinstance(dados, dict) or "debug_info" in dados:
@@ -109,8 +109,16 @@ class Meta:
         except Exception:
             raise ErroInstagram("Não consegui concluir a consulta à Meta. Confira a conexão e autorize novamente se necessário.") from None
         if "error" in dados:
-            raise _erro_api(dados, resposta.status_code, aplicativo=token is not None)
+            raise _erro_api(dados, resposta.status_code, aplicativo=token is not None or not autenticar)
         return dados
+
+    def verificar_aplicativo(self):
+        """Confere ID/segredo antes de gravar; não guarda nem devolve app token."""
+        dados = self._requisicao("GET", GRAPH + "/oauth/access_token", autenticar=False,
+                                params={"client_id": self.app_id, "client_secret": self.app_secret,
+                                        "grant_type": "client_credentials"})
+        if not isinstance(dados.get("access_token"), str) or not dados["access_token"]:
+            raise ErroInstagram("A Meta não confirmou o ID e a Chave Secreta do Aplicativo. Copie os valores de Configurações do app → Básico.")
 
     def _graph(self, metodo, caminho, *, params=None, data=None):
         consulta = dict(params or {})

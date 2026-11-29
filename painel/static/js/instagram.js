@@ -92,18 +92,40 @@ function preparar(s, area, acoes) {
       el("li", {}, "Habilite as permissões instagram_basic, instagram_content_publish, pages_show_list e pages_read_engagement. Copie o ID e o segredo do seu aplicativo. Na próxima etapa, gere um token de usuário no Explorador da Graph API da Meta.")),
     el("p", { class: "pequeno", text: "A autorização usa a conta que administra a Página. O destino dos vídeos continua sendo o Instagram." })));
   const id = el("input", { type: "text", inputmode: "numeric", autocomplete: "off", value: s.info.app_id || "" });
-  const segredo = el("input", { type: "password", autocomplete: "new-password", maxlength: 512 });
+  const segredo = el("input", { type: "password", name: "meta-app-secret", autocomplete: "off", maxlength: 512,
+    spellcheck: "false", "data-lpignore": "true", "data-1p-ignore": "true", "aria-describedby": "instagram-chave-info" });
+  const chaveInfo = el("p", { class: "pequeno", id: "instagram-chave-info", role: "status" });
+  const informarChave = () => {
+    chaveInfo.textContent = segredo.value
+      ? `Chave nova colada: ${segredo.value.length} caracteres. Confira se copiou a Chave Secreta do Aplicativo completa na Meta. Ela será validada antes de salvar.`
+      : s.info.configurado ? "Nenhuma chave nova colada. Ao salvar, a Esteira vai conferir a chave já cadastrada na Meta."
+        : "Cole a Chave Secreta do Aplicativo de Configurações do app → Básico na Meta.";
+  };
+  segredo.addEventListener("input", informarChave);
+  informarChave();
+  const mostrarChave = el("button", { class: "botao pequeno", type: "button", text: "Mostrar chave colada", "aria-pressed": "false" });
+  mostrarChave.addEventListener("click", () => {
+    const mostrar = segredo.type === "password";
+    segredo.type = mostrar ? "text" : "password";
+    mostrarChave.textContent = mostrar ? "Ocultar chave colada" : "Mostrar chave colada";
+    mostrarChave.setAttribute("aria-pressed", String(mostrar));
+  });
   const config = el("input", { type: "text", inputmode: "numeric", autocomplete: "off", value: s.info.config_id || "" });
   area.append(el("label", { class: "campo" }, "ID do aplicativo Meta", id),
     el("label", { class: "campo" }, "Segredo do aplicativo Meta", segredo),
+    chaveInfo, mostrarChave,
     el("p", { class: "pequeno", text: s.info.configurado ? "Deixe o segredo vazio para manter o atual. Ele fica somente neste computador." : "Use o segredo do seu aplicativo; nunca sua senha do Facebook ou Instagram." }),
     el("details", {}, el("summary", { text: "Já tenho uma configuração de Facebook Login for Business" }),
       el("label", { class: "campo" }, "ID da configuração (opcional)", config)));
   acoes.append(botao(s, "Salvar acesso e continuar", async () => {
     const corpo = { app_id: id.value.trim(), config_id: config.value.trim() };
     if (segredo.value) corpo.app_secret = segredo.value;
-    const info = await gravar(`${url(s)}/configuracao`, corpo);
-    segredo.value = "";
+    let info;
+    try { info = await gravar(`${url(s)}/configuracao`, corpo); }
+    finally {
+      segredo.value = ""; segredo.type = "password"; informarChave();
+      mostrarChave.textContent = "Mostrar chave colada"; mostrarChave.setAttribute("aria-pressed", "false");
+    }
     if (!ativa(s)) return;
     s.info = { ...s.info, ...info, configurado: true }; avancar(s, 1);
   }));
