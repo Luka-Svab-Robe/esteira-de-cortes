@@ -487,7 +487,9 @@ def dados_do_painel() -> dict:
                       if (c.pasta / "assets" / "avatar.jpg").exists() else "",
             "trilhas": _trilhas_info(c),
             "fontes": [{"nome": f.nome, "url": f.url, "plataforma": f.plataforma, "tipo": f.tipo,
-                        "autorizacao": f.autorizacao, "monitorar": f.monitorar} for f in fontes_mod.carregar(c)]})
+                        "autorizacao": f.autorizacao, "monitorar": f.monitorar,
+                        "situacao": {"estado": sit["estado"], "motivo": sit["motivo"], "mensagem": sit["mensagem"]}}
+                       for f, sit in fontes_mod.verificar(c)]})
     projetos_info = []
     for p in Projeto.listar():
         if _eh_cortes(p.canal_id) and p.estado != "descartado":
@@ -650,6 +652,37 @@ def vigiar_fonte(corpo: dict = Body(...)):
     if not fonte:
         raise HTTPException(404, {"mensagem": "Fonte não encontrada."})
     return {"ok": True, "fonte": {"nome": fonte.nome, "url": fonte.url, "monitorar": fonte.monitorar}}
+
+
+@app.post("/api/fontes/reconfirmar/consultar")
+def consultar_reconfirmacao(corpo: dict = Body(...)):
+    """Lê de novo o canal cadastrado e mostra a identidade que passaria a valer (não grava nada)."""
+    from esteira.cortes import fontes as fontes_mod
+
+    c = _canal_cortes(str(corpo.get("canal", "")))
+    try:
+        p = fontes_mod.propor_reconfirmacao(c, str(corpo.get("url", ""))[:500])
+    except Exception as exc:
+        raise HTTPException(400, {"mensagem": str(exc)[:300]})
+    return {"ok": True, "proposta": {k: p[k] for k in ("url", "plataforma", "nome_atual", "nome_lido", "ids_atuais",
+                                                         "ids_novos", "codigo")}}
+
+
+@app.post("/api/fontes/reconfirmar")
+def confirmar_reconfirmacao(corpo: dict = Body(...)):
+    """Aplica a identidade conferida pela pessoa. A autorização registrada não muda."""
+    from esteira.cortes import fontes as fontes_mod
+
+    c = _canal_cortes(str(corpo.get("canal", "")))
+    if corpo.get("mesmo_criador") is not True:
+        raise HTTPException(400, {"mensagem": "Confirme que o canal lido é o mesmo criador que autorizou."})
+    try:
+        fonte = fontes_mod.confirmar_reconfirmacao(c, str(corpo.get("url", ""))[:500], str(corpo.get("codigo", ""))[:40],
+                                                   responsavel=str((sessao.USUARIO.get() or {}).get("id", "")))
+    except Exception as exc:
+        raise HTTPException(400, {"mensagem": str(exc)[:300]})
+    _cache_lives.pop((c.id, fonte.url), None)
+    return {"ok": True, "fonte": {"nome": fonte.nome, "url": fonte.url}}
 
 
 @app.post("/api/canais/{canal}/automacao")

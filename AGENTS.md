@@ -172,6 +172,7 @@ publicação a esteira repõe as que faltarem, mesmo em textos reescritos à mã
 | "Corte esta live" (link) | `cortes processar --canal C --url <twitch.tv/videos/… \| kick.com/<canal>/videos/… \| youtube.com/watch?v=…> [--modo-agente] [--trecho 00:30:00-01:10:00]` |
 | Saiu com código 5 (criador novo) | Pergunte se o criador permite cortes; com o "sim", repita com `--autorizacao "<o que o usuário disse>"` |
 | "Integre o canal X" / "adicione mais canais" | painel → aba **Canais** → cole o link do canal (ou de uma live dele), diga se é do usuário ou de um criador que autorizou. Terminal: `fontes adicionar --canal C --url <link do canal> --tipo proprio\|autorizado [--autorizacao "…"]`. Sem limite de canais |
+| "Confira as fontes antigas" / fonte com "⚠ Conferir identidade" | `fontes verificar --canal C` (só lê). Para atualizar: `fontes reconfirmar --canal C --url <link>` mostra o canal lido; **só com o "é o mesmo criador" do usuário** rode de novo com `--confirmar <código>`. A autorização registrada não muda. No painel: aba Canais → Conferir identidade |
 | "Tire o canal X das fontes" | painel → aba Canais → Remover, ou `fontes remover --canal C --url <link>` (os Shorts já feitos continuam) |
 | "Corte a última live do canal X" | lives em `GET /api/lives?canal=C&fonte=<link do canal integrado>` → `cortes processar --url <link da live>` |
 | "Troque o momento / gancho / música / layout do Short N" | `cortes reeditar --projeto P --indice N [--gancho "…"] [--inicio S --fim S] [--trilha arquivo.mp3\|nenhuma] [--layout auto\|dividido\|moldura\|vertical]` |

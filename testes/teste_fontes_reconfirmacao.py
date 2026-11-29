@@ -1,6 +1,7 @@
 """B01 — diagnóstico e reconfirmação assistida de fontes antigas (offline, dados sintéticos)."""
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import unittest
@@ -8,6 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+_DADOS = tempfile.TemporaryDirectory(prefix="fontes_dados_")
+os.environ.setdefault("PLATAFORMA_DADOS", _DADOS.name)  # o painel importado aqui nunca usa o banco real de contas
 
 from esteira.cortes import fontes
 
@@ -103,6 +106,55 @@ class Reconfirmacao(unittest.TestCase):
             "fontes:\n- nome: X\n  url: https://kick.com/x\n  plataforma: kick\n  ids: ['7']\n", encoding="utf-8")
         f = fontes.carregar(self.canal)[0]
         self.assertEqual(f.reconfirmacao, {})
+
+
+class RotasPainel(unittest.TestCase):
+    """As rotas da aba Canais: situação no painel, consulta sem gravar e confirmação explícita."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="fontes_rotas_")
+        self.addCleanup(tmp.cleanup)
+        self.canal = SimpleNamespace(pasta=Path(tmp.name), id="teste")
+        fontes.salvar(self.canal, [fontes.Fonte("Criador", "https://kick.com/criador", "kick",
+                                               autorizacao="e-mail", ids=["nome antigo"])])
+        from unittest.mock import patch
+
+        from painel import servidor
+        self.servidor = servidor
+        for alvo in (patch.object(servidor, "_canal_cortes", return_value=self.canal),
+                     patch("esteira.cortes.ingestao.info_canal", return_value=info_kick())):
+            alvo.start()
+            self.addCleanup(alvo.stop)
+
+    def test_consulta_nao_grava_e_confirmacao_exige_marcar_mesmo_criador(self):
+        from fastapi import HTTPException
+
+        antes = (self.canal.pasta / "fontes.yaml").read_bytes()
+        r = self.servidor.consultar_reconfirmacao({"canal": "teste", "url": "https://kick.com/criador"})
+        self.assertNotIn("autorizacao", r["proposta"])
+        self.assertEqual((self.canal.pasta / "fontes.yaml").read_bytes(), antes)
+        with self.assertRaises(HTTPException) as erro:
+            self.servidor.confirmar_reconfirmacao({"canal": "teste", "url": "https://kick.com/criador",
+                                                   "codigo": r["proposta"]["codigo"]})
+        self.assertEqual(erro.exception.status_code, 400)
+        self.assertEqual((self.canal.pasta / "fontes.yaml").read_bytes(), antes)
+        with self.assertRaises(HTTPException):
+            self.servidor.confirmar_reconfirmacao({"canal": "teste", "url": "https://kick.com/criador",
+                                                   "codigo": "errado", "mesmo_criador": True})
+        ok = self.servidor.confirmar_reconfirmacao({"canal": "teste", "url": "https://kick.com/criador",
+                                                    "codigo": r["proposta"]["codigo"], "mesmo_criador": True})
+        self.assertTrue(ok["ok"])
+        f = fontes.carregar(self.canal)[0]
+        self.assertEqual((f.autorizacao, f.ids), ("e-mail", r["proposta"]["ids_novos"]))
+
+    def test_erro_de_leitura_vira_mensagem(self):
+        from unittest.mock import patch
+
+        from fastapi import HTTPException
+        with patch("esteira.cortes.ingestao.info_canal", return_value={"channel": "Só nome"}):
+            with self.assertRaises(HTTPException) as erro:
+                self.servidor.consultar_reconfirmacao({"canal": "teste", "url": "https://kick.com/criador"})
+        self.assertIn("mensagem", erro.exception.detail)
 
 
 if __name__ == "__main__":
