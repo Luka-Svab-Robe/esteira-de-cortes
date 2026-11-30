@@ -18,6 +18,8 @@ ESTADOS = {
     "agendado": "Agendado no YouTube",
     "erro": "Erro na produção",
     "erro_publicacao": "Erro ao publicar",
+    "cancelamento_pendente": "Cancelamento pendente no YouTube",
+    "publicacao_incerta": "Envio com resultado desconhecido — conferir YouTube",
     "descartado": "Descartado",
 }
 
@@ -134,6 +136,14 @@ class Projeto:
     @property
     def estado(self) -> str:
         return self.status.get("estado", "em_producao")
+
+    def tem_envios_youtube(self) -> bool:
+        """IDs ativos exigem cancelamento antes de substituir a versão local."""
+        youtube = self.status.get("youtube") or {}
+        intencoes = self.ler("publicacao/intencoes.json", {}) or {}
+        return bool(any(i.get("estado") in ("enviando", "resultado_desconhecido", "concluido") for i in intencoes.values())
+                    or (youtube.get("video") or {}).get("id")
+                    or any(s.get("id") for s in youtube.get("shorts", [])))
 
     def definir_estado(self, estado: str, detalhe: str = "") -> None:
         if estado not in ESTADOS:

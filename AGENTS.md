@@ -160,18 +160,19 @@ não use trechos com música de terceiros tocando nem propaganda de patrocinador
 publicação a esteira repõe as que faltarem, mesmo em textos reescritos à mão. O mesmo vale para o **convite**
 (`cortes.convite_link` + `convite_texto`): uma frase com o link vai em todos os Shorts, antes das hashtags.
 
-**Equipe e ordem do trabalho (subagentes em `.claude/agents/`)** — você é o gerente: delegue e reporte.
+**Equipe e ordem do trabalho (subagentes em `.claude/agents/`)** — o gerente é o subagente `youtube-analyst` (`/otimizar-youtube`): decide o que falta, delega com a ferramenta Agent e confere a conformidade com as regras do YouTube (`youtube-analyst/politicas_youtube.md`). Cada etapa roda uma vez; o revisor lê o registro do editor em vez de repetir a análise.
 1. `olheiro-de-lives` — lista as lives do canal e inicia o corte (`--modo-agente` quando você estiver junto).
 2. `analista-de-momentos` — escolhe os momentos e escreve gancho/título/descrição/tags em PT (código 4 → `cortes importar`).
 3. `editor-de-cortes` — confere cada Short (modelo, legenda, áudio) e refaz um Short só com `cortes reeditar`.
 4. `redator-seo` — lapida títulos, descrições e tags em `metadados.json → shorts` (marca `editado: true`).
-5. `revisor-de-qualidade` — checklist final e veredito por Short. **Ninguém aprova nem agenda: só o usuário.**
+5. `revisor-de-qualidade` — checagem de textos e de layout, checklist final e veredito por Short. **Ninguém aprova nem agenda: só o usuário, no painel.**
 
 | Pedido | O que fazer |
 |---|---|
 | "Corte esta live" (link) | `cortes processar --canal C --url <twitch.tv/videos/… \| kick.com/<canal>/videos/… \| youtube.com/watch?v=…> [--modo-agente] [--trecho 00:30:00-01:10:00]` |
 | Saiu com código 5 (criador novo) | Pergunte se o criador permite cortes; com o "sim", repita com `--autorizacao "<o que o usuário disse>"` |
 | "Integre o canal X" / "adicione mais canais" | painel → aba **Canais** → cole o link do canal (ou de uma live dele), diga se é do usuário ou de um criador que autorizou. Terminal: `fontes adicionar --canal C --url <link do canal> --tipo proprio\|autorizado [--autorizacao "…"]`. Sem limite de canais |
+| "Confira as fontes antigas" / fonte com "⚠ Conferir identidade" | `fontes verificar --canal C` (só lê). Para atualizar: `fontes reconfirmar --canal C --url <link>` mostra o canal lido; **só com o "é o mesmo criador" do usuário** rode de novo com `--confirmar <código>`. A autorização registrada não muda. No painel: aba Canais → Conferir identidade |
 | "Tire o canal X das fontes" | painel → aba Canais → Remover, ou `fontes remover --canal C --url <link>` (os Shorts já feitos continuam) |
 | "Corte a última live do canal X" | lives em `GET /api/lives?canal=C&fonte=<link do canal integrado>` → `cortes processar --url <link da live>` |
 | "Troque o momento / gancho / música / layout do Short N" | `cortes reeditar --projeto P --indice N [--gancho "…"] [--inicio S --fim S] [--trilha arquivo.mp3\|nenhuma] [--layout auto\|dividido\|moldura\|vertical]` |
@@ -181,6 +182,8 @@ publicação a esteira repõe as que faltarem, mesmo em textos reescritos à mã
 | "Mude os horários / um por dia" | painel → Agendados → Seus canais de publicação (horários e dias de cada canal), ou edite `publicacao.horarios_shorts` / `dias_semana` (ex.: `["20:00"]` = um Short por dia, sempre no mesmo horário) e rode `youtube reagendar --canal C` para espalhar os já agendados (só muda a data no YouTube, nada é reenviado) |
 | "O canal atingiu o limite de envios do dia" | normal com muitos Shorts: o projeto fica `erro_publicacao` e `publicar --projeto P` (ou o worker) continua de onde parou quando o YouTube liberar; as rodadas seguem sendo editadas |
 | "Melhore os títulos" | `redator-seo` |
+| Publicação parou: "envio reconhecido sem data agendada" | depois de o usuário aprovar a versão na Revisão, painel → etapa Publicar → "Agendar este envio" (o mesmo vídeo vai para o próximo horário livre, sem reenviar). Só com pedido explícito |
+| "Corrija o título/descrição de um Short já agendado" (explícito) | painel → aba Agendados → ✎ Corrigir textos no Short, ou `youtube corrigir-textos --canal C --projeto P --indice N --titulo "…" [--descricao "…"] [--tags "a,b"]`: muda só os textos do mesmo vídeo (mesmo ID e data), sem reenviar. Shorts que também vão ao Instagram não usam esse caminho |
 | "Traduza o que for falado em outra língua" | já é o padrão (`cortes.traduzir: true`; tradutor = IA do .env ou Ollama local, `TRADUCAO_MODELO`) |
 | "Coloque música" / "mais músicas" | `trilhas gerar --canal C` (synthwave original, sem Content ID) ou o usuário envia músicas livres pelo painel. Música oficial de jogos e artistas **não é livre**: recuse e explique |
 | "Conecte/reconecte o YouTube" | painel → selo do canal no topo (mostra o link do Google). Terminal: `PYTHONUNBUFFERED=1 python esteira.py youtube autenticar --canal C --sem-navegador` |
@@ -243,6 +246,10 @@ avisar o usuário.
 | "Cancele o agendamento / não publique mais" (explícito) | `python esteira.py cancelar-agendamento --projeto P` — os envios ficam **privados** no YouTube (nada é apagado), a agenda é liberada e o projeto volta para revisão |
 | "Troque a voz / a cor / o horário" | edite `canais/C/identidade.yaml` (vozes: `pm_alex`, `pm_santa`, `pf_dora` / `pt-BR-AntonioNeural`, `pt-BR-FranciscaNeural`) |
 | "Baixe os modelos de voz" | `python esteira.py modelos baixar` |
+| "Quanto espaço os vídeos ocupam?" / "libere espaço" | painel → aba Conta → Espaço em disco (administrador, com confirmação), ou `python esteira.py espaco [--canal C] [--dias 30]` (só lê; mostra um código). **Só com o "pode apagar" do usuário** rode `espaco … --limpar <código>`: apaga apenas intermediários antigos (render, cenas, mídia, trechos HD) de projetos agendados/descartados; fontes, vídeos finais e registros ficam |
+| "Faça backup" / "copie meus dados" | painel → aba Conta → Backup dos registros (administrador), ou `python esteira.py backup criar` (registros, sem vídeos nem segredos; em `backups/`), depois `backup conferir --copia <pasta>`. Lembre o usuário de guardar `dados/.chave_plataforma` à parte (nunca a exiba nem copie). Restaurar só com pedido explícito e sempre em pasta nova: `backup restaurar --copia <pasta> --destino <nova>` |
+| "Atualize as dependências" / "voltou a dar erro depois de atualizar" | `python esteira.py versoes conferir` mostra o que difere do conjunto validado. Atualizar só com pedido explícito, painel e worker parados: `versoes atualizar --confirmar` (se os testes falharem, as versões anteriores voltam sozinhas). Voltar ao validado: `versoes reverter`. Depois de uma atualização boa: `versoes registrar`. Instalação nova com as mesmas versões: `python instalar.py --versoes-validadas` |
+| "Como está a qualidade dos cortes?" / relatório do piloto | `python esteira.py qualidade --canal C` (só lê): conferidos, correções e rejeições por critério, motivos, pendências de tradução/legenda e tempo humano. Avise quando as conferências vierem do "Validar tudo" |
 | "Teste se está tudo funcionando" | `python testes/teste_fumaca.py` (ou `--offline`) |
 
 ---
@@ -316,6 +323,15 @@ projetos/<canal>/<data>_cortes-<live>/   uma live (canal de cortes):
   analise/         candidatos.json, sinais.json, cortes.json (momentos escolhidos), pedido_cortes.md
   cortes/          transcrição palavra por palavra de cada corte (corte_N_palavras.json) e trechos em HD (hd_*.mp4)
   shorts/          corte_N.mp4 prontos + shorts.json; textos de cada Short em metadados.json → shorts
+```
+
+Equipe e regras (para o gerente e os subagentes):
+
+```
+.claude/agents/                 gerente (youtube-analyst) e a equipe de cortes
+.claude/skills/otimizar-youtube/  comando /otimizar-youtube (chama o gerente)
+youtube-analyst/                contratos (schema_input e schema_output), script ponte e politicas_youtube.md
+esteira/cortes/youtube_seo.py   monta a entrada do agente com os fatos do projeto (fonte, autorização, música)
 ```
 
 ## Solução de problemas

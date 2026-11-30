@@ -344,7 +344,7 @@ publicacao:
   intervalo_min_minutos: 60
   publicar_shorts: true
   enviar_legendas: true
-  declarar_conteudo_sintetico: true
+  declarar_conteudo_sintetico: true     # só marca quando o vídeo tem imagem realista gerada por IA (modo imagem_ia)
   feito_para_criancas: false
   licenca: youtube
 

@@ -23,6 +23,10 @@ melhores momentos, monta o Short com a **câmera do streamer em cima e o jogo em
 palavra**, traduz o que for falado em outra língua, põe **música original sem Content ID** e escreve título,
 descrição e hashtags. Você só assiste, aprova — e ela **agenda no seu canal do YouTube**.
 
+Também é possível conectar um **Instagram profissional** pelo assistente do painel e publicar os cortes como
+**Reels**, com legenda própria, escolha de destino e agenda local. Veja o [guia do Instagram](docs/instagram.md).
+Para cumprir os horários dos Reels, mantenha o computador e o painel ligados e com internet.
+
 Tudo roda **no seu computador**, num painel bonito no navegador (tema neon "Vice City"), e você opera tudo
 **conversando em português** com a IA que preferir: Claude, ChatGPT ou Gemini.
 

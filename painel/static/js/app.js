@@ -12,6 +12,7 @@ import { destacarDoEndereco, quandoPrecisarRecarregar, renderProjetos } from "./
 import { renderServicos } from "./servicos.js";
 import { renderAgendados } from "./agendados.js";
 import { atualizarApis, renderApis } from "./apis.js";
+import { renderEquipe } from "./equipe3d.js";
 
 const RAPIDO_MS = 2500, LENTO_MS = 15000;
 let timer = null;
@@ -123,6 +124,7 @@ function desenhar() {
   const c = canal();
   if (c && c.id !== estado.canalId) estado.canalId = c.id;
   renderCanal();
+  renderEquipe();
   renderProjetos();
   renderFontes();
   if (estado.aba === "servicos") renderServicos();

@@ -5,6 +5,8 @@ import datetime as dt
 import math
 import sqlite3
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -12,16 +14,6 @@ from . import log, util
 
 ESTADOS_ATIVOS = ("em_producao", "pendente_revisao", "reprovado", "aprovado", "agendado", "publicado")
 
-
-class _Conexao(sqlite3.Connection):
-    """Conexão que, ao sair do "with", faz commit/rollback e também FECHA o arquivo (no Windows um banco aberto
-    não pode ser apagado)."""
-
-    def __exit__(self, tipo, valor, tb):
-        try:
-            return super().__exit__(tipo, valor, tb)
-        finally:
-            self.close()
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS videos (
@@ -65,11 +57,15 @@ class Historico:
         with self._con() as con:
             con.executescript(ESQUEMA)
 
-    def _con(self) -> sqlite3.Connection:
-        # F14: "with con:" do sqlite3 só faz commit/rollback e NÃO fecha; _Conexao fecha ao sair do bloco
-        con = sqlite3.connect(str(self.caminho), timeout=30, factory=_Conexao)
-        con.row_factory = sqlite3.Row
-        return con
+    @contextmanager
+    def _con(self) -> Iterator[sqlite3.Connection]:
+        con = sqlite3.connect(str(self.caminho), timeout=30)
+        try:
+            con.row_factory = sqlite3.Row
+            with con:
+                yield con
+        finally:
+            con.close()
 
     # ---------------------------------------------------------------- vídeos
     def registrar(self, tema: str, projeto: str, titulo: str = "", resumo: str = "",
@@ -104,6 +100,10 @@ class Historico:
     # ----------------------------------------------------------- agendamentos
     def registrar_agendamento(self, projeto: str, tipo: str, youtube_id: str, titulo: str, publicar_em: str) -> None:
         with self._con() as con:
+            atualizados = con.execute("UPDATE agendamentos SET projeto=?, tipo=?, titulo=?, publicar_em=? WHERE youtube_id=?",
+                                     (projeto, tipo, titulo, publicar_em, youtube_id)).rowcount
+            if atualizados:
+                return
             con.execute("INSERT INTO agendamentos (projeto, tipo, youtube_id, titulo, publicar_em, criado_em) "
                         "VALUES (?, ?, ?, ?, ?, ?)", (projeto, tipo, youtube_id, titulo, publicar_em, util.agora_iso()))
 
