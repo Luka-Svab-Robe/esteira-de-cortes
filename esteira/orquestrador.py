@@ -132,6 +132,9 @@ def _salvar_edicoes(projeto: Projeto, edicoes: dict, canal: Canal) -> dict:
                              short.get("destinos"), short.get("instagram_legenda")):
                     short["editado"] = True
     if anteriores is not None and anteriores != versoes.descrever(projeto, canal, meta):
+        from .contas_publicacao import configurado, editavel
+        if configurado(projeto) and not editavel(projeto):
+            raise ErroPublicacao('Este projeto tem envios ativos: conclua o cancelamento antes de editar os textos ou a seleção.')
         if (projeto.tem_envios_youtube() or projeto.ler("cancelamento.json")
                 or any(i.get("estado") != "cancelado" for i in projeto.ler("instagram_fila.json", []) or [])):
             raise ErroPublicacao("Este projeto tem envios ativos: cancele o agendamento antes de editar os textos ou a seleção.")
@@ -146,7 +149,8 @@ def _salvar_edicoes(projeto: Projeto, edicoes: dict, canal: Canal) -> dict:
 def aprovar(projeto: Projeto, edicoes: dict | None = None, publicar: bool = True,
             versao_previa: str | None = None, *, aceitar_avisos_editoriais=False, revisor=None) -> dict:
     canal = Canal.carregar(projeto.canal_id)
-    with trava_publicacao(canal):
+    from .contas_publicacao import configurado, travas
+    with (travas(projeto) if configurado(projeto) else trava_publicacao(canal)):
         return _aprovar(projeto, canal, edicoes, publicar, versao_previa,
                         aceitar_avisos_editoriais=aceitar_avisos_editoriais, revisor=revisor)
 
@@ -159,8 +163,13 @@ def _aprovar(projeto: Projeto, canal: Canal, edicoes: dict | None, publicar: boo
         raise ErroPublicacao("A prévia foi alterada desde que você abriu esta tela. Atualize e revise antes de aprovar.")
     if projeto.ler("cancelamento.json"):
         raise ErroPublicacao("Conclua o cancelamento pendente antes de aprovar uma nova versão.")
+    from . import contas_publicacao as contas
+    contas_antes = {v.conta['chave']: contas.descrever(v, Canal.carregar(v.canal_id))
+                    for v in contas.visoes(projeto)} if contas.configurado(projeto) else None
     if edicoes:
         salvar_edicoes(projeto, edicoes)
+    if contas_antes is not None and contas_antes != {v.conta['chave']: contas.descrever(v, Canal.carregar(v.canal_id)) for v in contas.visoes(projeto)}:
+        raise ErroPublicacao('Os textos ou a seleção foram alterados. Revise a prévia final antes de aprovar.')
     if projeto.status.get("tipo") == "cortes":
         if projeto.tem_envios_youtube():
             versoes.validar_envios_existentes(projeto, versoes.descrever(projeto, canal))

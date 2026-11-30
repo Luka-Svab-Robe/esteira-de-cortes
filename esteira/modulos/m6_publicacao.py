@@ -373,6 +373,9 @@ def planejar(projeto: Projeto, canal: Canal, youtube=None) -> dict:
 
 def cancelar_agendamento(projeto: Projeto, canal: Canal) -> dict:
     """Persiste o pedido antes de tentar a trava, inclusive durante upload em curso."""
+    from .. import contas_publicacao as contas
+    if contas.configurado(projeto):
+        return contas.cancelar(projeto)
     if not projeto.ler("cancelamento.json"):
         tem_instagram = any(i.get("estado") not in ("cancelado", "publicado", "publicado_sem_link")
                            for i in projeto.ler("instagram_fila.json", []) or [])
@@ -466,7 +469,7 @@ def recuperar_canal(canal: Canal) -> None:
     import copy
 
     historico = Historico(canal.caminho_db)
-    for p in Projeto.listar(canal.id):
+    for p in projetos_do_canal(canal.id):
         status = p.status
         if p.ler("cancelamento.json"):
             continue  # somente o fluxo de cancelamento pode reconciliar esses IDs
@@ -680,7 +683,7 @@ def reagendar_cortes(canal: Canal, youtube=None) -> list[dict]:
     cfg = canal.publicacao
     agora = dt.datetime.now(dt.timezone.utc)
     fila = []
-    for projeto in Projeto.listar(canal.id):
+    for projeto in projetos_do_canal(canal.id):
         if projeto.ler("cancelamento.json") or projeto.estado in ("cancelamento_pendente", "publicacao_incerta"):
             continue
         for short in (projeto.status.get("youtube") or {}).get("shorts", []):
@@ -838,3 +841,8 @@ def publicar_cortes(projeto: Projeto, canal: Canal, simular: bool = False) -> di
     projeto.definir_estado("agendado", f"{len(status_yt['shorts'])} Shorts a partir de {primeiro.astimezone(fuso):%d/%m %H:%M}")
     log.ok(f"{len(status_yt['shorts'])} Short(s) agendado(s) no YouTube")
     return status_yt
+
+
+def projetos_do_canal(canal_id):
+    from ..contas_publicacao import projetos_do_canal as listar_destinos
+    return listar_destinos(canal_id, 'youtube')

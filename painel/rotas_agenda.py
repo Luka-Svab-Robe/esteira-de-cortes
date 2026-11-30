@@ -54,7 +54,11 @@ def _srv():
 def _origem(p: Projeto) -> dict:
     st = p.status
     live = st.get("live") or {}
-    return {"projeto": p.id, "live": live.get("titulo", ""), "dono": (st.get("fonte") or {}).get("nome") or live.get("canal", ""),
+    conta = getattr(p, "conta", None)
+    destino = ({"destino": conta["chave"], "plataforma": conta["plataforma"],
+                "conta_id": conta["conta_id"], "conta_nome": conta.get("nome") or conta.get("username", ""),
+                "canal_destino": conta["canal_id"], "canal_origem": p.origem.canal_id} if conta else {})
+    return {**destino, "projeto": p.id, "live": live.get("titulo", ""), "dono": (st.get("fonte") or {}).get("nome") or live.get("canal", ""),
             "trecho": st.get("trecho"), "rodada": st.get("rodada") or 1, "estado_projeto": p.estado}
 
 
@@ -81,6 +85,8 @@ def _motivo_da_espera(p: Projeto) -> str:
 
 def _shorts_do_projeto(p: Projeto, agora: dt.datetime) -> tuple[list[dict], list[dict]]:
     """(os que já foram ao YouTube, os prontos esperando envio) de um projeto."""
+    if getattr(p, "conta", {}).get("plataforma") == "instagram":
+        return [], []
     srv = _srv()
     meta = {int(s["indice"]): s for s in (p.ler("metadados.json", {}) or {}).get("shorts", [])}
     feitos = {int(s["indice"]): s for s in p.ler("shorts/shorts.json", []) or []}
@@ -98,7 +104,7 @@ def _shorts_do_projeto(p: Projeto, agora: dt.datetime) -> tuple[list[dict], list
                  "situacao": _situacao(s, agora), "antecipacao_pendente": bool(s.get("antecipacao_pendente")),
                  "motivo": s.get("restricao") or ("publicação imediata aguardando confirmação; confira no YouTube ou tente novamente"
                      if s.get("antecipacao_pendente") else "")} for n, s in sorted(no_yt.items())]
-    corrigiveis = [e for e in enviados if p.estado == "agendado" and not p.ler("cancelamento.json")
+    corrigiveis = [e for e in enviados if not getattr(p, "conta", None) and p.estado == "agendado" and not p.ler("cancelamento.json")
                    and e["situacao"] == "agendado" and not e["antecipacao_pendente"]
                    and "instagram" not in destinos(meta.get(e["indice"], {}))]
     if corrigiveis:  # textos editáveis no mesmo ID: o painel envia a prévia que mostrou
@@ -134,7 +140,8 @@ def ver_agenda(canal: str):
     c = _srv()._canal_cortes(canal)
     agora = dt.datetime.now(dt.timezone.utc)
     enviados, fila = [], []
-    projetos = sorted((p for p in Projeto.listar(c.id) if p.estado != "descartado"),
+    from esteira.contas_publicacao import projetos_do_canal
+    projetos = sorted((p for p in projetos_do_canal(c.id, "youtube") if p.estado != "descartado"),
                       key=lambda p: p.status.get("criado_em", ""))
     for p in projetos:
         e, f = _shorts_do_projeto(p, agora)
@@ -200,6 +207,9 @@ def retirar(canal: str, pasta: str, indice: int, dados: RetiradaAgenda | None = 
 
     srv = _srv()
     p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    from esteira.contas_publicacao import configurado
+    if configurado(p):
+        raise HTTPException(409, {"mensagem": "Escolha a conta de destino do envio para retirá-lo da agenda."})
     from esteira.trava_publicacao import ErroPublicacao, trava_publicacao
 
     try:
@@ -216,6 +226,9 @@ def publicar_agora(canal: str, pasta: str, indice: int):
 
     srv = _srv()
     p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    from esteira.contas_publicacao import configurado
+    if configurado(p):
+        raise HTTPException(409, {"mensagem": "Este projeto usa contas de publicação. Use a agenda e as ações da conta de destino."})
     try:
         return m6.publicar_short_agora(p, c, indice)
     except ErroPublicacao as exc:

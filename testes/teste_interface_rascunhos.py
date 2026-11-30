@@ -81,7 +81,7 @@ def testar():
             page.evaluate("""() => {p.estado='erro_publicacao'; p.detalhe='Falha sintética de envio';
               p.shorts[0].youtube={id:'falso-1'}; estado.abertos.set(p.id,'publicar'); ui.renderProjetos();}""")
             assert page.locator('[data-projeto="b/live"]').count() == 1, "falha de publicação sumiu do Painel"
-            assert page.get_by_role("button", name="Tirar da agenda", exact=True).is_visible()
+            page.get_by_role("button", name="Tirar da agenda", exact=True).wait_for(state="visible")
             assert page.get_by_role("button", name="Tentar agendar de novo", exact=True).is_visible()
             browser.close()
     finally:

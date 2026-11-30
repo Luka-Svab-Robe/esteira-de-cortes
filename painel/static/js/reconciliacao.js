@@ -25,13 +25,35 @@ export async function painelReconciliacao(p, aoMudar) {
   let pendentes;
   try { pendentes = await api(`${projetoUrl(p)}/reconciliacao`); }
   catch (e) { erro.textContent = e.message; erro.classList.remove("oculto"); return caixa; }
+  const mostrarAgendamento = (item) => {
+    const status = el("p", { class: "pequeno", role: "status" });
+    const botao = el("button", { class: "botao cta", type: "button", text: "Agendar este envio", disabled: !item.aprovado });
+    botao.addEventListener("click", () => comCarregando(botao, "Agendando…", async () => {
+      try {
+        await postar(`${projetoUrl(p)}/reconciliacao/agendar-envio`, { destino: item.destino, indice: item.indice });
+        botao.disabled = true;
+        status.textContent = "Envio agendado no mesmo vídeo, sem novo upload.";
+        aoMudar("publicar");
+      } catch (e) { falhar(e.message); }
+    }));
+    caixa.append(el("section", { class: "recuperacao-sem-data" },
+      el("h4", { text: `Short ${item.indice} · ${item.conta_nome || item.conta_id || item.destino}` }),
+      el("p", { text: item.aprovado
+        ? "Este vídeo está privado e sem data. Agende o mesmo envio no próximo horário da conta."
+        : "ID recuperado sem data. Aprove novamente a versão atual e reabra Publicar para agendar este mesmo vídeo." }),
+      botao, status));
+  };
+  for (const item of pendentes.filter(i => i.aguardando_agendamento)) mostrarAgendamento(item);
+  pendentes = pendentes.filter(i => !i.aguardando_agendamento);
   if (!pendentes.length) {
     caixa.append(el("p", { text: "Não há IDs desconhecidos registrados. Atualize o projeto para conferir a revisão ou concluir o cancelamento." }),
       el("button", { class: "botao", type: "button", text: "Atualizar projeto", onclick: () => aoMudar("publicar") }));
     return caixa;
   }
-  const envio = el("select", {}, pendentes.map((i) => el("option", { value: i.envio,
-    text: i.tipo === "video" ? "Vídeo principal" : i.indice ? `Short ${i.indice}` : "Envio antigo sem identificação" })));
+  const chave = i => i.destino ? `${i.destino}:${i.envio}` : i.envio;
+  const envio = el("select", {}, pendentes.map((i) => el("option", { value: chave(i),
+    text: [i.tipo === "video" ? "Vídeo principal" : i.indice ? `Short ${i.indice}` : "Envio antigo sem identificação",
+      i.destino ? i.conta_nome || i.conta_id || i.destino : ""].filter(Boolean).join(" · ") })));
   const campo = el("input", { type: "text", autocomplete: "off", spellcheck: "false", required: true });
   const consultar = el("button", { class: "botao", type: "submit", text: "Consultar vídeo encontrado" });
   const remoto = el("div", { class: "conferencia-remota", "aria-live": "polite" });
@@ -47,12 +69,14 @@ export async function painelReconciliacao(p, aoMudar) {
   formulario.addEventListener("submit", async (ev) => {
     ev.preventDefault(); erro.classList.add("oculto"); invalidar();
     const id = idDoVideo(campo.value), escolhido = envio.value, digitado = campo.value;
+    const alvo = pendentes.find(i => chave(i) === escolhido);
     if (!id) return falhar("Informe um link ou ID de vídeo válido do YouTube.");
     await comCarregando(consultar, "Consultando…", async () => {
       try {
-        const resposta = await postar(`${projetoUrl(p)}/reconciliacao`, { envio: escolhido, video_id: id });
+        const resposta = await postar(`${projetoUrl(p)}/reconciliacao`, { envio: alvo.envio, video_id: id,
+          ...(alvo.destino ? { destino: alvo.destino } : {}) });
         if (campo.value !== digitado || envio.value !== escolhido) return;
-        consulta = { ...resposta, video_id: id, envio: escolhido };
+        consulta = { ...resposta, video_id: id, envio: alvo.envio, destino: alvo.destino };
         const visto = consulta;
         const conferido = el("input", { type: "checkbox" });
         const associar = el("button", { class: "botao cta", type: "button", disabled: true, text: "Associar vídeo encontrado" });
@@ -71,9 +95,11 @@ export async function painelReconciliacao(p, aoMudar) {
           await comCarregando(associar, "Associando…", async () => {
             campo.disabled = envio.disabled = consultar.disabled = conferido.disabled = true;
             try {
-              await postar(`${projetoUrl(p)}/reconciliacao`, { envio: visto.envio, video_id: visto.video_id,
+              const resultado = await postar(`${projetoUrl(p)}/reconciliacao`, { envio: visto.envio, video_id: visto.video_id,
+                ...(visto.destino ? { destino: visto.destino } : {}),
                 confirmacao: visto.confirmacao, conteudo_conferido: true });
               invalidar(); status.textContent = "ID associado. Confira a revisão ou o cancelamento pendente do projeto.";
+              if (resultado.aguardando_agendamento) mostrarAgendamento({ ...alvo, ...resultado, aprovado: false });
               aoMudar("publicar");
             } catch (e) { invalidar(); falhar(e.message); }
             finally { campo.disabled = envio.disabled = consultar.disabled = conferido.disabled = false; }

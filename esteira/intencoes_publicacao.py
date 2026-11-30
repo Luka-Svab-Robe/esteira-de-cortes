@@ -29,7 +29,7 @@ def verificar(projeto):
 def verificar_canal(canal):
     from .projeto import Projeto
 
-    for projeto in Projeto.listar(canal.id):
+    for projeto in projetos_do_canal(canal.id):
         if any(i.get("estado") in PENDENTES for i in (projeto.ler(ARQUIVO, {}) or {}).values()):
             raise ResultadoIncerto(f"O canal tem um envio com resultado desconhecido em {projeto.id}. Resolva essa pendência antes de novos envios.")
 
@@ -50,6 +50,12 @@ def validar_canal(projeto, youtube):
 
 
 def enviar(projeto, youtube, arquivo, corpo, rotulo, chave, versao, enviar_video):
+    from .contas_publicacao import VisaoDestino, validar
+    if isinstance(projeto, VisaoDestino):
+        from .canal import Canal
+        validar(projeto, Canal.carregar(projeto.canal_id))
+        if canal_remoto(youtube) != projeto.conta['conta_id']:
+            raise ErroPublicacao('O YouTube conectado não corresponde à conta aprovada. Reconecte a conta original.')
     intencoes = projeto.ler(ARQUIVO, {}) or {}
     anterior = intencoes.get(chave, {})
     verificar(projeto)
@@ -95,3 +101,8 @@ def incorporar_ids(projeto, youtube_status):
                 "indice": i["indice"], "id": i["id"], "versao": i.get("versao"),
                 "publicar_em": i.get("publicar_em"), "url": f"https://youtube.com/shorts/{i['id']}"})
     return youtube_status
+
+
+def projetos_do_canal(canal_id):
+    from .contas_publicacao import projetos_do_canal as listar_destinos
+    return listar_destinos(canal_id, 'youtube')

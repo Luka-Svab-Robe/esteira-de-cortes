@@ -39,7 +39,13 @@ def agendar(projeto, canal, indice: int, youtube=None, agora: dt.datetime | None
         raise ErroPublicacao("Aprove a versão atual deste Short na Revisão antes de agendar o envio.")
     if short.get("versao") != aprovada:
         raise ErroPublicacao("O envio encontrado não corresponde à versão aprovada. Cancele-o antes de enviar outra.")
-    exigir_conferencias(projeto, atuais)
+    from .contas_publicacao import VisaoDestino
+    if isinstance(projeto, VisaoDestino):
+        from .canal import Canal
+        origem = projeto.origem
+        exigir_conferencias(origem, versoes.descrever(origem, Canal.carregar(origem.canal_id)))
+    else:
+        exigir_conferencias(projeto, atuais)
 
     youtube = youtube or m6.servico(canal)
     canal_id = intencoes.validar_canal(projeto, youtube) or intencoes.canal_remoto(youtube)

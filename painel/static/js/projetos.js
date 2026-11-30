@@ -2,7 +2,7 @@
    Textos → Revisão → Publicar), a barra de progresso real e o painel da etapa escolhida. Nada de log bruto na tela. */
 import { $, ROTULOS, api, avisar, comCarregando, confirmar, el, postar, projetoUrl } from "./base.js";
 import { abrirYoutube } from "./canal.js";
-import { abrirInstagram } from "./instagram.js";
+import { painelDestinos } from "./destinos.js";
 import { ESTADOS_TRABALHANDO, canal, estado, guardarPreferencia } from "./estado.js";
 import { seletorModelo } from "./lives.js";
 import { painelLegenda } from "./legenda.js";
@@ -81,7 +81,7 @@ export function renderProjetos() {
     let card = lista.querySelector(`[data-projeto="${CSS.escape(p.id)}"]`);
     const assinatura = JSON.stringify({ ...p, progresso: null, atualizado_em: null,
       shorts: p.shorts.map((s) => ({ ...s, refazendo: false })) });
-    const emUso = card && (card.contains(document.activeElement) || temRascunho(p) || card.querySelector(".momentos-painel[data-sujo], .legenda-painel[data-sujo], .editor[data-sujo], .conferencia-humana[data-sujo]"));
+    const emUso = card && (card.contains(document.activeElement) || temRascunho(p) || card.querySelector(".momentos-painel[data-sujo], .legenda-painel[data-sujo], .editor[data-sujo], .conferencia-humana[data-sujo], .destinos-publicacao[data-sujo]"));
     if (!card || (assinaturas.get(p.id) !== assinatura && !emUso)) {
       const novo = cardProjeto(p);
       if (card) card.replaceWith(novo); else lista.append(novo);
@@ -328,14 +328,6 @@ async function painelPublicar(p, aoMudar) {
     caixa.append(await painelReconciliacao(p, aoMudar), botaoCancelar(p, aoMudar));
     return caixa;
   }
-  const marcados = edicoes(p).filter((s) => s.selecionado).length;
-  // o canal dono desta live (não o escolhido no topo): os horários e o YouTube são dele
-  const c = (estado.dados ? estado.dados.canais : []).find((x) => x.id === p.canal) || canal() || {};
-  const selecionados = edicoes(p).filter(s => s.selecionado);
-  const usaYoutube = selecionados.some(s => (s.destinos || ["youtube"]).includes("youtube"));
-  const usaInstagram = selecionados.some(s => (s.destinos || ["youtube"]).includes("instagram"));
-  const semYoutube = usaYoutube && !(c.youtube && c.youtube.conectado);
-  const semInstagram = usaInstagram && !c.instagram?.conectado;
   if (!["agendado", "cancelamento_pendente"].includes(p.estado) && !p.cancelamento && p.shorts.some((s) => s.youtube?.id)) {
     caixa.append(el("p", { class: "aviso", text: "Parte dos Shorts já foi enviada. Você pode retomar os restantes ou cancelar os envios para editar a seleção e os textos." }),
       botaoCancelar(p, aoMudar));
@@ -361,42 +353,47 @@ async function painelPublicar(p, aoMudar) {
     caixa.append(el("p", { class: "pequeno", text: "A publicação libera quando os Shorts estiverem prontos para revisar." }));
     return caixa;
   }
-  caixa.append(el("p", { text: `${marcados} de ${p.shorts.length} Short(s) marcados para publicar.` }),
-    el("p", { class: "pequeno", text: `Horários do canal: ${(c.horarios || []).join(", ") || "padrão"}. Nada vai ao ar sem você tocar no botão abaixo.` }));
-  if (semYoutube) {
-    caixa.append(el("p", { class: "aviso", text: `O canal ${c.nome || ""} ainda não está conectado ao YouTube: conecte para poder agendar estes Shorts.` }),
-      el("div", { class: "acoes" }, el("button", { class: "botao cta", type: "button", text: "Conectar YouTube",
-        onclick: () => { estado.canalId = c.id; guardarPreferencia("canal", c.id); abrirYoutube(); } })));
-  }
-  if (semInstagram) caixa.append(el("p", { class: "aviso", text: "Conecte e confirme o Instagram deste canal antes de agendar os Reels." }),
-    el("div", { class: "acoes" }, el("button", { class: "botao", type: "button", text: "Conectar Instagram", onclick: () => abrirInstagram(c, recarregar) })));
-  if (usaInstagram) caixa.append(el("div", { class: "aviso" }, el("strong", { text: `Instagram @${c.instagram?.perfil?.username || "não conectado"}` }),
-    el("p", { text: `Agenda local: ${(c.instagram?.horarios || ["20:00"]).join(", ")}. Confira o texto final dos Reels antes de aprovar.` }),
-    p.shorts.filter(s => s.selecionado && (s.destinos || []).includes("instagram")).map(s =>
-      el("div", {}, el("strong", { text: `Reel ${s.indice}` }), el("p", { style: "white-space:pre-wrap;overflow-wrap:anywhere", text: s.instagram_legenda_final || "" })))));
-  const aprovar = el("button", { class: "botao cta", type: "button", disabled: semYoutube || semInstagram,
+  let destinos;
+  const aprovar = el("button", { class: "botao cta", type: "button", disabled: true,
     text: p.estado === "erro_publicacao" ? "Tentar agendar de novo" : p.estado === "aprovado" ? "Agendar" : "Aprovar e agendar" });
+  const atualizar = () => {
+    aprovar.disabled = !destinos?.podeAprovar();
+    const situacao = destinos?.estado || p.estado;
+    aprovar.textContent = situacao === "erro_publicacao" ? "Tentar agendar de novo" : situacao === "aprovado" ? "Agendar" : "Aprovar e agendar";
+  };
+  try {
+    destinos = await painelDestinos(p, {
+      quantidade: () => edicoes(p).filter(s => s.selecionado).length,
+      antesRevisar: async () => {
+        // Ler edicoes também recupera rascunhos desta sessão após reabrir a live.
+        edicoes(p);
+        if (!temRascunho(p)) return false;
+        const enviados = edicoes(p);
+        await salvarTextos(p);
+        for (const s of p.shorts) Object.assign(s, enviados.find(e => e.indice === s.indice) || {});
+        return true;
+      }, aoAlterar: atualizar, aoMudar: () => aoMudar("publicar"),
+    });
+    caixa.append(destinos.elemento);
+    if (destinos.recuperacaoPendente) caixa.append(await painelReconciliacao(p, aoMudar));
+    atualizar();
+  } catch (e) {
+    caixa.append(el("p", { class: "aviso erro", role: "alert", text: e.message }));
+  }
   aprovar.addEventListener("click", async () => {
-    if (!marcados) return avisar("Marque pelo menos um Short em “Textos”.", "erro");
-    if (usaInstagram && temRascunho(p)) {
-      try { await salvarTextos(p); avisar("Textos salvos. Confira a legenda final na Revisão antes de aprovar.", "ok"); aoMudar("revisao"); }
-      catch (e) { avisar(e.message, "erro"); }
-      return;
-    }
-    const destinos = [usaYoutube && "YouTube", usaInstagram && `Instagram @${c.instagram?.perfil?.username || ""}`].filter(Boolean).join(" e ");
-    if (!(await confirmar(`Agendar ${marcados} corte(s) em ${destinos}?`, { ok: "Agendar" }))) return;
-    await comCarregando(aprovar, "Enviando…", async () => {
-      try {
-        if (["aprovado", "erro_publicacao"].includes(p.estado) && !temRascunho(p)) { await postar(`${projetoUrl(p)}/publicar`); }
-        else {
-          const enviados = edicoes(p);
-          await postar(`${projetoUrl(p)}/aprovar`, { shorts: enviados, versao_previa: p.versao_previa });
-          limparTextosEnviados(p, enviados);
-        }
+    if (!destinos?.podeAprovar()) return;
+    aprovar.disabled = true;
+    try {
+      if (!(await destinos.conferirAtualizacao())) return;
+      if (!(await confirmar(`Agendar ${destinos.resumo()}?`, { ok: "Agendar" }))) return;
+      await comCarregando(aprovar, "Enviando…", async () => {
+        if (destinos.estado === "aprovado" || (destinos.estado === "erro_publicacao" && destinos.retomar)) await postar(`${projetoUrl(p)}/publicar`);
+        else await postar(`${projetoUrl(p)}/aprovar`, { versao_previa: destinos.versao });
         avisar("Preparando as publicações aprovadas…", "ok");
         aoMudar("publicar");
-      } catch (e) { avisar(e.message, "erro"); }
-    });
+      });
+    } catch (e) { avisar(e.message, "erro"); }
+    finally { atualizar(); }
   });
   caixa.append(el("div", { class: "acoes" }, aprovar));
   return caixa;

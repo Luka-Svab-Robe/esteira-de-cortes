@@ -35,6 +35,12 @@ def testar():
                 def api(route):
                     if responder_agente(route):
                         return
+                    if route.request.method == "GET" and route.request.url.endswith("/destinos"):
+                        return route.fulfill(content_type="application/json", body=json.dumps({
+                            "contas": [{"chave": "youtube-b", "plataforma": "youtube", "nome": "Canal B",
+                                "canal_id": "b", "conta_id": "yt-b", "disponivel": True}],
+                            "selecao": ["youtube-b"], "personalizada": False, "previas": [], "envios": [],
+                            "editavel": True, "versao_previa": relatorio["versao_previa"]}))
                     if route.request.method == "GET":
                         assert route.request.url.endswith("/b/live/revisao")
                         route.fulfill(content_type="application/json", body=json.dumps(relatorio))

@@ -130,7 +130,7 @@ def credenciais(canal):
 
 def _tem_fila(canal):
     from .projeto import Projeto
-    for projeto in Projeto.listar(canal.id):
+    for projeto in projetos_do_canal(canal.id):
         fila = projeto.ler("instagram_fila.json", []) or []
         if isinstance(fila, dict):
             fila = fila.get("itens", [])
@@ -438,3 +438,8 @@ def verificar(canal):
         dados["erro"] = "Não consegui conferir a conexão do Instagram. Autorize novamente pela Meta antes de publicar."
         _salvar(canal, dados)
         raise ErroInstagram(dados["erro"]) from None
+
+
+def projetos_do_canal(canal_id):
+    from .contas_publicacao import projetos_do_canal as listar_destinos
+    return listar_destinos(canal_id, 'instagram')

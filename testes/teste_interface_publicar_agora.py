@@ -86,6 +86,12 @@ def testar():
             secao_ig.get_by_text("Processando", exact=True).wait_for()
             assert len(chamadas) == 2
             assert pagina.locator("#agendados button").filter(has_text="Publicar agora").count() == 0
+            dados['agendados'] = [{**yt, 'destino': 'youtube-outra', 'conta_nome': 'Outra conta'}]
+            dados['instagram'] = [{**ig, 'estado': 'agendado', 'destino': 'instagram-outra', 'conta_nome': 'Outro perfil'}]
+            pagina.evaluate('() => agenda.renderAgendados(true)')
+            assert pagina.locator('#agendados button').filter(has_text='Publicar agora').count() == 0, 'Conta nova caiu na ação legada'
+            publicar_lote = pagina.get_by_role('button', name='Publicar todos agora', exact=True)
+            assert publicar_lote.count() == 0 or publicar_lote.is_disabled(), 'Lote legado inclui conta nova'
             assert not erros, erros
             browser.close()
     finally:

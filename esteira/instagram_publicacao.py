@@ -50,7 +50,10 @@ def legenda(short, canal, projeto=None):
                 texto = f"{texto}\n\n{credito}".strip()
         resultados = projeto.ler("shorts/shorts.json", []) or []
         trilha = next((r.get("trilha") for r in resultados if r.get("indice") == short.get("indice")), None)
-        creditos_musica = util.ler_json(canal.pasta_trilhas / "creditos.json", {}) or {}
+        from .canal import Canal
+        origem = getattr(projeto, 'origem', projeto)
+        canal_origem = Canal.carregar(origem.canal_id) if origem.canal_id != canal.id else canal
+        creditos_musica = util.ler_json(canal_origem.pasta_trilhas / "creditos.json", {}) or {}
         credito_musica = str(creditos_musica.get(trilha) or "").strip()
         if credito_musica and credito_musica.casefold() not in texto.casefold():
             texto = f"{texto}\n\n{credito_musica}".strip()
@@ -60,7 +63,7 @@ def legenda(short, canal, projeto=None):
 
 
 def _itens(canal):
-    return [(p, item) for p in Projeto.listar(canal.id) for item in ler_fila(p)]
+    return [(p, item) for p in projetos_do_canal(canal.id) for item in ler_fila(p)]
 
 
 def ler_fila(projeto):
@@ -349,5 +352,13 @@ def retomar(projeto, canal, indice, agora=None):
 
 def agenda(canal):
     return [{"projeto": p.id, "canal": canal.id, "perfil": i.get("username", ""),
+             **({'destino': p.conta['chave'], 'plataforma': 'instagram', 'conta_id': p.conta['conta_id'],
+                 'conta_nome': p.conta['nome'], 'canal_destino': p.canal_id, 'canal_origem': p.origem.canal_id}
+                if hasattr(p, 'conta') else {}),
              **{k: i.get(k) for k in ("indice", "estado", "publicar_em", "media_id", "url", "erro", "legenda")}}
             for p, i in _itens(canal)]
+
+
+def projetos_do_canal(canal_id):
+    from .contas_publicacao import projetos_do_canal as listar_destinos
+    return listar_destinos(canal_id, 'instagram')
