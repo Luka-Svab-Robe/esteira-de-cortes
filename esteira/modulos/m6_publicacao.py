@@ -329,6 +329,15 @@ def _enviar_legenda(youtube, video_id: str, arquivo: Path) -> str | None:
         return "Legenda não enviada: " + _mensagem_http(exc)
 
 
+def _usa_imagem_ia(projeto) -> bool:
+    """Imagem realista gerada por IA precisa ser declarada no YouTube. Cartões, ilustrações e vídeos reais não."""
+    return any(b.get("modo_visual") == "imagem_ia" for b in (projeto.ler("roteiro.json", {}) or {}).get("blocos", []))
+
+
+def _sintetico(projeto, cfg: dict) -> bool:
+    return bool(cfg.get("declarar_conteudo_sintetico", True)) and _usa_imagem_ia(projeto)
+
+
 def _corpo(titulo: str, descricao: str, tags: list[str], categoria, publicar_em: dt.datetime, cfg: dict) -> dict:
     status = {"privacyStatus": "private", "publishAt": _iso_utc(publicar_em),
               "selfDeclaredMadeForKids": bool(cfg.get("feito_para_criancas", False)),
@@ -535,7 +544,7 @@ def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool
         else:
             publicar_video = plano["video"]
             corpo = _corpo(meta["titulo"], meta["descricao_final"], meta.get("tags", []), meta.get("categoria", 27),
-                           publicar_video, cfg)
+                           publicar_video, {**cfg, "declarar_conteudo_sintetico": _sintetico(projeto, cfg)})
             envio = intencoes.enviar(projeto, youtube, projeto.video_final, corpo, "Vídeo principal", "video",
                                     util.hash_arquivo(projeto.video_final), _enviar_video)
             video_id = envio["id"]
@@ -573,7 +582,7 @@ def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool
                 continue
             descricao = short.get("descricao", "").replace("{link_video}", f"https://youtu.be/{video_id}")
             corpo = _corpo(short.get("titulo", meta["titulo"]), descricao, meta.get("tags", [])[:10],
-                           meta.get("categoria", 27), quando, cfg)
+                           meta.get("categoria", 27), quando, {**cfg, "declarar_conteudo_sintetico": _sintetico(projeto, cfg)})
             envio = intencoes.enviar(projeto, youtube, arquivo, corpo, f"Short {short['indice']}",
                                     f"short_{short['indice']}", util.hash_arquivo(arquivo), _enviar_video)
             sid = envio["id"]

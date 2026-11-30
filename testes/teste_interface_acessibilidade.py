@@ -11,6 +11,7 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright
 from teste_interface_erros_edicao import Handler
+from teste_interface_conferencia import responder_agente
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -67,6 +68,8 @@ REVISAO = {"nivel": "aviso", "criterios": CRITERIOS, "versao_previa": "v1", "edi
 
 
 def responder(route):
+    if responder_agente(route):
+        return
     url = route.request.url
     corpo = REVISAO if url.endswith("/revisao") else [] if url.endswith("/api/conexoes") else AGENDA
     route.fulfill(content_type="application/json", body=json.dumps(corpo))

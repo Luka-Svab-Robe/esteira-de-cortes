@@ -3,11 +3,11 @@
      painel responde (rede primeiro, cópia guardada só se o painel estiver desligado).
    - Nunca guarda dados das contas (/api), vídeos (/arquivos), músicas (/trilhas) nem fotos do canal.
    - Se o painel estiver desligado, mostra um aviso amigável no lugar da página de erro do navegador. */
-const VERSAO = "cortes-v20";
+const VERSAO = "cortes-v21";
 const CASCA = [
   "/static/estilo.css", "/static/js/app.js", "/static/js/base.js", "/static/js/estado.js", "/static/js/entrada.js",
   "/static/js/lives.js", "/static/js/fontes.js", "/static/js/publicacao.js", "/static/js/projetos.js", "/static/js/momentos.js", "/static/js/legenda.js",
-  "/static/js/textos.js", "/static/js/copiloto.js", "/static/js/progresso.js", "/static/js/canal.js", "/static/js/youtube.js", "/static/js/rascunhos.js", "/static/js/reconciliacao.js", "/static/js/revisao_humana.js",
+  "/static/js/textos.js", "/static/js/copiloto.js", "/static/js/progresso.js", "/static/js/canal.js", "/static/js/youtube.js", "/static/js/rascunhos.js", "/static/js/reconciliacao.js", "/static/js/revisao_humana.js", "/static/js/agente_revisao.js", "/static/js/equipe3d.js",
   "/static/js/servicos.js", "/static/js/conta.js", "/static/js/agendados.js", "/static/js/corrigir_textos.js", "/static/js/tempo_humano.js", "/static/js/apis.js", "/static/js/instagram.js", "/static/icones/app-192.png", "/static/icones/app-512.png",
 ];
 const PAGINA_DESLIGADO = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">

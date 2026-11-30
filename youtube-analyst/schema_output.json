@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "YouTubeAnalystOutput",
+  "type": "object",
+  "required": [
+    "channel_name",
+    "format",
+    "content_goal",
+    "hook_audit",
+    "ab_test_packages",
+    "seo_metadata",
+    "studio_checklist",
+    "community_posts",
+    "conformidade"
+  ],
+  "properties": {
+    "channel_name": { "type": "string" },
+    "format": { "type": "string", "enum": ["short", "long", "community_post"] },
+    "content_goal": { "type": "string", "enum": ["alcance", "inscritos", "receita"] },
+    "hook_audit": {
+      "type": "object",
+      "properties": {
+        "score_0_to_10": { "type": "integer" },
+        "diagnosis": { "type": "string" },
+        "improved_opening_spoken": { "type": "string" },
+        "on_screen_text_hook": { "type": "string" },
+        "pacing_and_loop_notes": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "ab_test_packages": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "variant": { "type": "string" },
+          "angle": { "type": "string" },
+          "title": { "type": "string" },
+          "thumbnail_concept": { "type": "string" },
+          "thumbnail_text_max_3_words": { "type": "string" }
+        }
+      }
+    },
+    "seo_metadata": {
+      "type": "object",
+      "properties": {
+        "description": { "type": "string" },
+        "hashtags": { "type": "array", "items": { "type": "string" } },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "pinned_comment": { "type": "string" },
+        "related_video_suggestion": { "type": "string" },
+        "chapters": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "studio_checklist": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "community_posts": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "properties": {
+          "post_type": { "type": "string", "enum": ["enquete", "quiz", "imagem", "texto_teaser"] },
+          "goal": { "type": "string" },
+          "copy": { "type": "string" },
+          "options": { "type": "array", "items": { "type": "string" } },
+          "visual_suggestion": { "type": "string" }
+        }
+      }
+    },
+    "conformidade": {
+      "type": "object",
+      "required": ["status", "declarar_conteudo_sintetico", "conteudo_pago", "itens"],
+      "properties": {
+        "status": { "type": "string", "enum": ["ok", "atencao", "bloqueio"] },
+        "declarar_conteudo_sintetico": { "type": "boolean" },
+        "conteudo_pago": { "type": "boolean" },
+        "itens": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["regra", "nivel", "detalhe", "acao"],
+            "properties": {
+              "regra": { "type": "string" },
+              "nivel": { "type": "string", "enum": ["ok", "atencao", "bloqueio"] },
+              "detalhe": { "type": "string" },
+              "acao": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

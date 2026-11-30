@@ -8,7 +8,7 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 from teste_interface_erros_edicao import Handler
 from teste_interface_rascunhos import preparar
-from teste_interface_revisao import CRITERIOS
+from teste_interface_conferencia import CRITERIOS, responder_agente
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,6 +33,8 @@ def testar():
                 pedidos, pendentes = [], []
 
                 def api(route):
+                    if responder_agente(route):
+                        return
                     if route.request.method == "GET":
                         assert route.request.url.endswith("/b/live/revisao")
                         route.fulfill(content_type="application/json", body=json.dumps(relatorio))

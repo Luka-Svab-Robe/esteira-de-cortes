@@ -227,7 +227,7 @@ def copiloto_limpa_resposta_da_ia():
 def checagem_automatica_aponta_problemas():
     from painel import rotas_etapas as r
 
-    bom = {"indice": 1, "video": "/v.mp4", "duracao": 40, "gancho": "Que *jogada*", "trilha": "a.mp3"}
+    bom = {"indice": 1, "video": "/v.mp4", "duracao": 40, "gancho": "Que *jogada*", "trilha": "synthwave_01.mp3"}
     texto_bom = {"titulo": "Jogada insana", "descricao": "Corte da live de Canal X", "tags": ["jogo"]}
     assert r._checar_short(bom, texto_bom, "Canal X", {"duracao_min": 20})["nivel"] == "aviso", "vídeo legado não tem verificação editorial"
     bom["editorial"] = {"pendencias": [], "legenda_aplicada": True}

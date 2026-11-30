@@ -160,12 +160,12 @@ não use trechos com música de terceiros tocando nem propaganda de patrocinador
 publicação a esteira repõe as que faltarem, mesmo em textos reescritos à mão. O mesmo vale para o **convite**
 (`cortes.convite_link` + `convite_texto`): uma frase com o link vai em todos os Shorts, antes das hashtags.
 
-**Equipe e ordem do trabalho (subagentes em `.claude/agents/`)** — você é o gerente: delegue e reporte.
+**Equipe e ordem do trabalho (subagentes em `.claude/agents/`)** — o gerente é o subagente `youtube-analyst` (`/otimizar-youtube`): decide o que falta, delega com a ferramenta Agent e confere a conformidade com as regras do YouTube (`youtube-analyst/politicas_youtube.md`). Cada etapa roda uma vez; o revisor lê o registro do editor em vez de repetir a análise.
 1. `olheiro-de-lives` — lista as lives do canal e inicia o corte (`--modo-agente` quando você estiver junto).
 2. `analista-de-momentos` — escolhe os momentos e escreve gancho/título/descrição/tags em PT (código 4 → `cortes importar`).
 3. `editor-de-cortes` — confere cada Short (modelo, legenda, áudio) e refaz um Short só com `cortes reeditar`.
 4. `redator-seo` — lapida títulos, descrições e tags em `metadados.json → shorts` (marca `editado: true`).
-5. `revisor-de-qualidade` — checklist final e veredito por Short. **Ninguém aprova nem agenda: só o usuário.**
+5. `revisor-de-qualidade` — checagem de textos e de layout, checklist final e veredito por Short. **Ninguém aprova nem agenda: só o usuário, no painel.**
 
 | Pedido | O que fazer |
 |---|---|
@@ -323,6 +323,15 @@ projetos/<canal>/<data>_cortes-<live>/   uma live (canal de cortes):
   analise/         candidatos.json, sinais.json, cortes.json (momentos escolhidos), pedido_cortes.md
   cortes/          transcrição palavra por palavra de cada corte (corte_N_palavras.json) e trechos em HD (hd_*.mp4)
   shorts/          corte_N.mp4 prontos + shorts.json; textos de cada Short em metadados.json → shorts
+```
+
+Equipe e regras (para o gerente e os subagentes):
+
+```
+.claude/agents/                 gerente (youtube-analyst) e a equipe de cortes
+.claude/skills/otimizar-youtube/  comando /otimizar-youtube (chama o gerente)
+youtube-analyst/                contratos (schema_input e schema_output), script ponte e politicas_youtube.md
+esteira/cortes/youtube_seo.py   monta a entrada do agente com os fatos do projeto (fonte, autorização, música)
 ```
 
 ## Solução de problemas
