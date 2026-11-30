@@ -14,8 +14,13 @@ def versao_previa(projeto):
         arquivos.append([p.name, st.st_size, st.st_mtime_ns])
     meta = projeto.ler("metadados.json", {}) or {}
     extras = {}
+    from . import contas_publicacao as contas
+    if isinstance(projeto, contas.VisaoDestino):
+        return util.hash_dados({'origem': versao_previa(projeto.origem), 'destino': projeto.conta['chave']})
+    if contas.configurado(projeto):
+        extras['contas'] = contas.assinatura(projeto)
     from .destinos_publicacao import destinos
-    if any(s.get("selecionado") and "instagram" in destinos(s) for s in meta.get("shorts", [])):
+    if not contas.configurado(projeto) and any(s.get("selecionado") and "instagram" in destinos(s) for s in meta.get("shorts", [])):
         from .canal import Canal
         from .instagram_conexao import perfil_conectado
         from .instagram_publicacao import legenda, momento
@@ -32,6 +37,9 @@ def versao_previa(projeto):
 
 
 def descrever(projeto, canal, meta=None) -> dict:
+    from . import contas_publicacao as contas
+    if isinstance(projeto, contas.VisaoDestino):
+        return contas.descrever(projeto, canal)
     meta = meta if meta is not None else (projeto.ler("metadados.json", {}) or {})
     resultados = {int(r["indice"]): r for r in (projeto.ler("shorts/shorts.json", []) or [])}
     saida = {}
@@ -42,7 +50,7 @@ def descrever(projeto, canal, meta=None) -> dict:
             short.get("titulo", ""), short.get("descricao", ""), short.get("tags", []), canal.cfg.get("cortes", {}))
         from .destinos_publicacao import destinos
         extras = {}
-        redes = destinos(short)
+        redes = ['youtube'] if contas.configurado(projeto) else destinos(short)
         if redes != ["youtube"]:
             extras["destinos"] = redes
         if "instagram" in redes:
@@ -62,9 +70,10 @@ def descrever(projeto, canal, meta=None) -> dict:
 
 
 def sincronizar(projeto, canal, *, aprovar=False) -> dict:
+    from . import contas_publicacao as contas
     if aprovar:
         from .destinos_publicacao import destinos
-        if any(s.get("selecionado") and "instagram" in destinos(s)
+        if not contas.configurado(projeto) and any(s.get("selecionado") and "instagram" in destinos(s)
                for s in (projeto.ler("metadados.json", {}) or {}).get("shorts", [])):
             from .instagram_conexao import credenciais
             credenciais(canal)
@@ -90,6 +99,8 @@ def sincronizar(projeto, canal, *, aprovar=False) -> dict:
                     (anteriores.get(n, {}).get("aprovada") if anteriores.get(n, {}).get("editada") == versao else None)}
                  for n, versao in atuais.items()}
     projeto.atualizar_status(versoes_shorts=registros)
+    if aprovar and contas.configurado(projeto):
+        contas.aprovar(projeto, canal)
     if not aprovar and registros != anteriores and projeto.estado in ("aprovado", "erro_publicacao"):
         projeto.definir_estado("pendente_revisao", "Os Shorts mudaram e precisam de nova aprovação.")
     return registros
@@ -124,6 +135,9 @@ def validar_envios_existentes(projeto, atuais):
 
 
 def validar(projeto, canal) -> dict:
+    from . import contas_publicacao as contas
+    if isinstance(projeto, contas.VisaoDestino):
+        return contas.validar(projeto, canal)
     if projeto.estado not in ("aprovado", "erro_publicacao", "publicando", "agendado"):
         raise ErroPublicacao("Os Shorts precisam de aprovação no painel antes do envio.")
     atuais = descrever(projeto, canal)

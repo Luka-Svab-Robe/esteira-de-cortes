@@ -25,17 +25,18 @@ def pendencias(projeto):
 
 
 def _sem_outro_vinculo(projeto, chave, video_id):
-    for outro in Projeto.listar():
+    from .contas_publicacao import projetos_do_canal
+    for outro in projetos_do_canal():
         registros = outro.ler(intencoes.ARQUIVO, {}) or {}
-        if any(r.get("id") == video_id and (outro.id != projeto.id or c != chave)
+        if any(r.get("id") == video_id and ((outro.id, getattr(outro, "conta", {}).get("chave")) != (projeto.id, getattr(projeto, "conta", {}).get("chave")) or c != chave)
                for c, r in registros.items()):
             raise ErroPublicacao("Este ID já está associado a outro envio. Confira o vídeo e o projeto.")
         youtube = outro.status.get("youtube") or {}
         for envio, registro in [("video", youtube.get("video") or {}),
                                *[(f"short_{s.get('indice')}", s) for s in youtube.get("shorts", [])]]:
-            if outro.id == projeto.id and envio == chave and registro.get("id") and registro["id"] != video_id:
+            if (outro.id, getattr(outro, "conta", {}).get("chave")) == (projeto.id, getattr(projeto, "conta", {}).get("chave")) and envio == chave and registro.get("id") and registro["id"] != video_id:
                 raise ErroPublicacao("Este envio já tem outro ID associado. Confira o histórico antes de reconciliar.")
-            if registro.get("id") == video_id and (outro.id != projeto.id or envio != chave):
+            if registro.get("id") == video_id and ((outro.id, getattr(outro, "conta", {}).get("chave")) != (projeto.id, getattr(projeto, "conta", {}).get("chave")) or envio != chave):
                 raise ErroPublicacao("Este ID já está associado a outro envio. Confira o vídeo e o projeto.")
         # IDs cancelados não podem voltar como se fossem resultado de uma tentativa nova.
         for cancelado in [outro.status.get("youtube_cancelado") or {},

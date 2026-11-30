@@ -283,7 +283,8 @@ def _ja_enviados_da_live(projeto: Projeto) -> list[dict]:
     if not id_live:
         return []
     trechos = []
-    for outro in Projeto.listar(projeto.canal_id):
+    from ..contas_publicacao import projetos_do_canal
+    for outro in projetos_do_canal(projeto.canal_id):
         status = outro.status
         if outro.id == projeto.id or (status.get("live") or {}).get("id") != id_live:
             continue

@@ -46,7 +46,7 @@ def _a_conferir(canal: Canal) -> list[tuple[Projeto, dict]]:
     saida = []
     from ..intencoes_publicacao import incorporar_ids
 
-    for projeto in Projeto.listar(canal.id):
+    for projeto in projetos_do_canal(canal.id):
         for short in incorporar_ids(projeto, projeto.status.get("youtube") or {}).get("shorts", []):
             if short.get("id") and not short.get("restricao"):
                 saida.append((projeto, short))
@@ -155,3 +155,8 @@ def proximo_a_publicar(canal: Canal) -> dt.datetime | None:
         if quando.tzinfo is not None and quando > agora:
             datas.append(quando)
     return min(datas) if datas else None
+
+
+def projetos_do_canal(canal_id):
+    from ..contas_publicacao import projetos_do_canal as listar_destinos
+    return listar_destinos(canal_id, 'youtube')

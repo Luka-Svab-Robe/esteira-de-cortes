@@ -10,11 +10,17 @@ def destinos(short):
 
 
 def multiplataforma(projeto):
+    from .contas_publicacao import configurado
+    if configurado(projeto):
+        return True
     return any(s.get("selecionado") and destinos(s) != ["youtube"]
                for s in (projeto.ler("metadados.json", {}) or {}).get("shorts", []))
 
 
 def publicar(projeto, canal, simular=False):
+    from . import contas_publicacao as contas
+    if contas.configurado(projeto):
+        return contas.publicar(projeto, canal, simular)
     from . import instagram_publicacao as instagram
     from .modulos import m6_publicacao as youtube
 

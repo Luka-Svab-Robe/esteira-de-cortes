@@ -65,6 +65,9 @@ def salvar_agenda(canal: str, corpo: dict = Body(...)):
 def cancelar(canal: str, pasta: str, indice: int):
     srv = _srv()
     p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    from esteira.contas_publicacao import configurado
+    if configurado(p):
+        raise HTTPException(409, {"mensagem": "Escolha a conta de destino do Reel para cancelar este envio."})
     try:
         return instagram.cancelar(p, c, indice)
     except ErroPublicacao as exc:
@@ -75,6 +78,9 @@ def cancelar(canal: str, pasta: str, indice: int):
 def retomar(canal: str, pasta: str, indice: int):
     srv = _srv()
     p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    from esteira.contas_publicacao import configurado
+    if configurado(p):
+        raise HTTPException(409, {"mensagem": "Escolha a conta de destino do Reel para retomar este envio."})
     try:
         return instagram.retomar(p, c, indice)
     except ErroPublicacao as exc:

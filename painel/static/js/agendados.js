@@ -20,6 +20,27 @@ function origem(s) {
     s.rodada > 1 ? `rodada ${s.rodada}` : "", `Short ${s.indice}`].filter(Boolean).join(" · ");
 }
 
+function conta(s) {
+  return s.destino ? `${s.plataforma === "instagram" ? "Instagram" : "YouTube"} · ${s.conta_nome || s.conta_id || "Conta"} · canal ${s.canal_destino || ""}` : "";
+}
+
+function acaoConta(s, acao) {
+  const texto = acao === "retomar" ? "Retomar nesta conta" : "Cancelar nesta conta";
+  const botao = el("button", { class: "botao pequeno", type: "button", text: texto });
+  botao.addEventListener("click", async () => {
+    if (!(await confirmar(`${texto}: Short ${s.indice} em ${conta(s)}?`, { ok: texto,
+      detalhe: acao === "cancelar" ? "No YouTube, o envio fica privado. No Instagram, somente as tarefas futuras são canceladas." : "Somente esta conta será retomada; resultados incertos precisam de conferência." }))) return;
+    await comCarregando(botao, "Solicitando…", async () => {
+      try {
+        const projeto = s.projeto.split("/").map(encodeURIComponent).join("/");
+        await postar(`/api/projetos/${projeto}/destinos/${encodeURIComponent(s.destino)}/${s.indice}/${acao}`);
+        avisar("Solicitação registrada para esta conta.", "ok"); renderAgendados(true);
+      } catch (e) { avisar(e.message, "erro"); }
+    });
+  });
+  return botao;
+}
+
 function linha(s, { data, pill, acoes = [] }) {
   return el("li", { class: "item-agenda" },
     s.video ? el("video", { class: "mini", src: s.video, preload: "metadata", muted: true, playsinline: true,
@@ -29,6 +50,7 @@ function linha(s, { data, pill, acoes = [] }) {
       el("span", { class: "data", text: data }),
       el("strong", { class: "titulo", text: s.titulo || "Short" }),
       el("span", { class: "pequeno", text: origem(s) }),
+      s.destino ? el("span", { class: "pequeno", text: conta(s) }) : null,
       s.motivo ? el("span", { class: "pequeno motivo", text: `Motivo: ${s.motivo}` }) : null),
     el("div", { class: "lado" }, pill, ...acoes));
 }
@@ -38,6 +60,7 @@ function botaoYoutube(s) {
 }
 
 function botaoRetirar(s) {
+  if (s.destino) return acaoConta(s, "cancelar");
   const botao = el("button", { class: "botao pequeno perigo", type: "button", text: "Tirar da agenda" });
   botao.addEventListener("click", async () => {
     const ok = await confirmar(`Tirar “${s.titulo}” da agenda?`, { ok: "Tirar da agenda", perigo: true,
@@ -83,7 +106,8 @@ export async function renderAgendados(forcar = false) {
       const rotulos = { agendado: "Agendado na Esteira", enviando: "Enviando", processando: "Processando", publicando: "Publicando", publicado: "Publicado", publicado_sem_link: "Publicado; confira o perfil", cancelado: "Cancelado", incerto: "Confira no Instagram", bloqueado: "Precisa de atenção", erro: "Precisa de atenção" };
       const acoes = [];
       if (s.url) acoes.push(el("a", { class: "botao pequeno", href: s.url, target: "_blank", rel: "noopener noreferrer", text: "Ver no Instagram" }));
-      if (s.estado === "bloqueado") {
+      if (s.destino && ["bloqueado", "erro", "aguardando", "pendente"].includes(s.estado)) acoes.push(acaoConta(s, "retomar"));
+      if (s.estado === "bloqueado" && !s.destino) {
         const retomar = el("button", { class: "botao pequeno", type: "button", text: "Retomar Reel" });
         retomar.addEventListener("click", () => comCarregando(retomar, "Conferindo…", async () => {
           try { await postar(`/api/projetos/${s.projeto.split("/").map(encodeURIComponent).join("/")}/instagram/${s.indice}/retomar`); renderAgendados(true); }
@@ -92,6 +116,8 @@ export async function renderAgendados(forcar = false) {
         acoes.push(retomar);
       }
       if (["agendado", "enviando", "processando", "bloqueado", "erro"].includes(s.estado)) {
+        if (s.destino) acoes.push(acaoConta(s, "cancelar"));
+        else {
         const retirar = el("button", { class: "botao pequeno perigo", type: "button", text: "Cancelar Reel" });
         retirar.addEventListener("click", () => comCarregando(retirar, "Cancelando…", async () => {
           if (!(await confirmar("Cancelar o agendamento deste Reel?", { ok: "Cancelar Reel", detalhe: "O vídeo sai da fila local. Publicações já feitas não são apagadas." }))) return;
@@ -99,6 +125,7 @@ export async function renderAgendados(forcar = false) {
           catch (e) { avisar(e.message, "erro"); }
         }));
         acoes.push(retirar);
+        }
       }
       return linha({ ...s, titulo: `Reel ${s.indice} · @${s.perfil || ""}`, motivo: s.erro, live: "Instagram" },
         { data: quando(s.publicar_em), pill: el("span", { class: "pill", text: rotulos[s.estado] || s.estado }), acoes });

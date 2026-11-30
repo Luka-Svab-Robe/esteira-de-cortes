@@ -19,6 +19,7 @@ def pendencias(canal: str, pasta: str):
 
 
 class Conferencia(BaseModel):
+    destino: str | None = Field(default=None, max_length=100)
     envio: str = Field(pattern=r"^(video|short_[1-9][0-9]*)$", max_length=40)
     video_id: str = Field(pattern=r"^[A-Za-z0-9_-]+$", min_length=1, max_length=128)
     confirmacao: str | None = Field(default=None, pattern=r"^[0-9a-f]{16}$")
@@ -30,6 +31,16 @@ def conferir(canal: str, pasta: str, corpo: Conferencia):
     srv = _srv()
     projeto = srv._projeto(canal, pasta)
     c = srv._canal_cortes(canal)
+    if corpo.destino:
+        from esteira.contas_publicacao import visoes, _validar_identidade
+        projeto = next((v for v in visoes(projeto) if v.conta['chave'] == corpo.destino), None)
+        if projeto is None:
+            raise HTTPException(404, {'mensagem': 'Conta de publicação não encontrada.'})
+        c = srv._canal_cortes(projeto.canal_id)
+        try:
+            _validar_identidade(projeto, c)
+        except ErroPublicacao as exc:
+            raise HTTPException(409, {'mensagem': str(exc)}) from None
     if corpo.confirmacao is not None and not corpo.conteudo_conferido:
         raise HTTPException(400, {"mensagem": "Confira o conteúdo e a versão do vídeo antes de associar o ID."})
     try:
