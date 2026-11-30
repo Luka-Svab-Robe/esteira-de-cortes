@@ -85,8 +85,10 @@ def testar(original=False):
             # O projeto continua oferecendo a recuperação após associar e após reaprovar.
             page.reload()
             preparar(page)
+            page.locator('[data-etapa="publicar"]').click()
             for estado in ('pendente_revisao', 'aprovado', 'erro_publicacao'):
                 page.evaluate('''estadoAtual => {
+                  document.activeElement.blur();
                   p.estado = estadoAtual; p.atualizado_em = estadoAtual;
                   estado.abertos.set(p.id, 'publicar'); ui.renderProjetos();
                 }''', estado)
