@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps
 import math
+from pathlib import Path
 import re
 import time
 from uuid import uuid4
@@ -83,6 +84,78 @@ def registrar_uso(**contagens):
             uso[chave] = uso.get(chave, 0) + valor
 
 
+_METODOS_REDE = ("contado", "tamanho_arquivo", "sem_medicao")
+
+
+def registrar_rede(projeto=None, *, baixados: int = 0, enviados: int = 0, metodo: str = "contado",
+                   origem: str = "") -> None:
+    """Soma bytes de rede à medição em curso (ou grava um registro próprio quando há projeto).
+
+    `contado`: bytes recebidos das respostas; `tamanho_arquivo`: tamanho do arquivo baixado/enviado inteiro
+    (aproximação sem os cabeçalhos do protocolo); `sem_medicao`: houve tráfego que não foi possível contar.
+    Nunca guarda endereço, nome de arquivo ou conteúdo.
+    """
+    if metodo not in _METODOS_REDE:
+        raise ValueError("Método de medição de rede desconhecido.")
+    if any(type(v) is not int or v < 0 for v in (baixados, enviados)):
+        return
+    origem = re.sub(r"[^a-z0-9_]", "", str(origem).lower())[:40] or "desconhecida"
+
+    def somar(registro):
+        rede = registro.setdefault("rede", {"baixados_bytes": 0, "enviados_bytes": 0, "metodos": {}})
+        rede["baixados_bytes"] += baixados
+        rede["enviados_bytes"] += enviados
+        rede["metodos"][f"{origem}:{metodo}"] = rede["metodos"].get(f"{origem}:{metodo}", 0) + 1
+
+    atual = _atual.get()
+    if atual is not None:
+        somar(atual)
+        return
+    if projeto is None:
+        projeto = _projeto.get()
+    if projeto is None:
+        return
+    registro = {"versao": 1, "id": uuid4().hex, "etapa": origem, "tipo": "rede", "estado": "concluida",
+                "inicio_em": util.agora_iso()}
+    somar(registro)
+    try:
+        util.salvar_json(projeto.p("metricas", registro["id"] + ".json"), registro)
+    except OSError:
+        log.aviso("Não consegui guardar a medição de rede; o relatório fica parcial.")
+
+
+def registrar_arquivo(projeto, arquivo, *, enviado: bool, origem: str) -> None:
+    """Bytes de um arquivo transferido inteiro (aproximação); arquivo ausente vira lacuna, não erro."""
+    try:
+        tamanho = Path(arquivo).stat().st_size
+    except (OSError, TypeError):
+        registrar_rede(projeto, metodo="sem_medicao", origem=origem)
+        return
+    registrar_rede(projeto, **({"enviados": tamanho} if enviado else {"baixados": tamanho}),
+                   metodo="tamanho_arquivo", origem=origem)
+
+
+def resumir_rede(registros) -> dict | None:
+    """Total de bytes de rede; `aproximado` quando parte veio do tamanho do arquivo, `sem_medicao` conta lacunas."""
+    total = {"baixados_bytes": 0, "enviados_bytes": 0, "aproximado": False, "sem_medicao": 0}
+    achou = False
+    for r in registros:
+        rede = r.get("rede") if isinstance(r, dict) else None
+        if not isinstance(rede, dict):
+            continue
+        achou = True
+        for chave in ("baixados_bytes", "enviados_bytes"):
+            valor = rede.get(chave)
+            if type(valor) is int and valor >= 0:
+                total[chave] += valor
+        for rotulo, vezes in (rede.get("metodos") or {}).items():
+            if str(rotulo).endswith(":tamanho_arquivo"):
+                total["aproximado"] = True
+            elif str(rotulo).endswith(":sem_medicao") and type(vezes) is int:
+                total["sem_medicao"] += vezes
+    return total if achou else None
+
+
 def ler_registros(projeto):
     registros, avisos = [], []
     for caminho in sorted(projeto.p("metricas").glob("*.json")):
@@ -117,10 +190,15 @@ def resumir(projeto):
             cortes["falhas"] += r.get("estado") == "falhou"
     if not registros:
         avisos.append("Este projeto ainda não possui medições; trabalhos antigos não são estimados retroativamente.")
+    rede = resumir_rede(registros)
+    if registros and rede is None:
+        avisos.append("Bytes de rede sem medição neste projeto (trabalhos anteriores à medição de rede).")
+    elif rede and rede["sem_medicao"]:
+        avisos.append(f"{rede['sem_medicao']} transferência(s) sem contagem de bytes: o total de rede é parcial.")
     if any(g["incompletas"] for g in etapas.values()):
         avisos.append("Há tentativa sem conclusão; a duração total ainda é desconhecida.")
     return {"projeto": projeto.id, "etapas": etapas, "cortes": cortes, "registros": len(registros),
-            "minutos_humanos": _minutos_humanos(projeto), "rede_bytes": None, "avisos": avisos}
+            "minutos_humanos": _minutos_humanos(projeto), "rede_bytes": rede, "avisos": avisos}
 
 
 def _minutos_humanos(projeto):

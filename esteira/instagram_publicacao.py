@@ -218,7 +218,11 @@ def _processar(projeto, canal, fila, item, meta, agora):
         item.update(container_id=resposta["id"], upload_uri=resposta["uri"], estado="enviando", container_em=agora.isoformat())
         _salvar(projeto, fila)
     if item["estado"] == "enviando":
-        meta.enviar_arquivo(item["container_id"], item["upload_uri"], projeto.p("shorts", f"corte_{item['indice']}.mp4"))
+        arquivo = projeto.p("shorts", f"corte_{item['indice']}.mp4")
+        meta.enviar_arquivo(item["container_id"], item["upload_uri"], arquivo)
+        from . import metricas
+
+        metricas.registrar_arquivo(projeto, arquivo, enviado=True, origem="envio_instagram")
         item.update(estado="processando", erro="")
         _salvar(projeto, fila)
     status = meta.status_container(item["container_id"])

@@ -123,6 +123,12 @@ def baixar_video(url: str, pasta: Path, ao_vivo: bool = False, limite_seg: int |
                       key=lambda a: a.stat().st_size, reverse=True)
     if not arquivos:
         raise ErroIngestao("O download terminou sem gerar o arquivo de vídeo.")
+    from .. import metricas
+
+    if secao:  # o trecho passa pelo FFmpeg e é recodificado: o arquivo final não diz quanto veio pela rede
+        metricas.registrar_rede(metodo="sem_medicao", origem="download_trecho")
+    else:  # vídeo e áudio inteiros, só juntados: o arquivo final tem o tamanho do que veio pela rede
+        metricas.registrar_arquivo(None, arquivos[0], enviado=False, origem="download_video")
     return arquivos[0]
 
 
@@ -149,7 +155,15 @@ def baixar_chat(url: str, pasta: Path) -> Path | None:
     except ErroIngestao as exc:
         log.debug(f"Chat indisponível: {exc}")
     achados = list(pasta.glob("chat*.json"))
+    _medir_arquivo(achados[0] if achados else None, "download_chat")
     return achados[0] if achados else None
+
+
+def _medir_arquivo(arquivo: Path | None, origem: str) -> None:
+    from .. import metricas
+
+    if arquivo is not None:
+        metricas.registrar_arquivo(None, arquivo, enviado=False, origem=origem)
 
 
 def baixar_legendas(url: str, pasta: Path, idioma: str) -> Path | None:
@@ -160,6 +174,8 @@ def baixar_legendas(url: str, pasta: Path, idioma: str) -> Path | None:
     except ErroIngestao as exc:
         log.debug(f"Legendas indisponíveis: {exc}")
     achados = sorted(pasta.glob("legenda*.vtt"), key=lambda p: ("orig" not in p.name, len(p.name)))
+    for achado in achados:
+        _medir_arquivo(achado, "download_legenda")
     return achados[0] if achados else None
 
 

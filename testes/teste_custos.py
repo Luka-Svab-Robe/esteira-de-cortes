@@ -33,7 +33,8 @@ class Custos(unittest.TestCase):
         self.registrar(tipo="llm", provedor="openai", modelo="ficticio",
                        uso={"entrada_tokens": 1000000, "saida_tokens": 500000})
         r = self.calcular(aprovados=2, minutos_humanos=30)
-        self.assertEqual(r["custos"], {"processamento": 4, "humano": 15, "ia": 2})
+        self.assertEqual(r["custos"], {"processamento": 4, "humano": 15, "ia": 2, "rede": None})
+        self.assertTrue(any("Bytes de rede sem medição" in p for p in r["pendencias"]))
         self.assertEqual(r["subtotal_conhecido"], 21)
         self.assertEqual(r["por_aprovado_subtotal"], 10.5)
         self.assertEqual(r["aprovados_informados"], 2)

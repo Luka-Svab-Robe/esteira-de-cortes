@@ -85,6 +85,9 @@ def enviar(projeto, youtube, arquivo, corpo, rotulo, chave, versao, enviar_video
         raise ResultadoIncerto("Resultado de envio desconhecido; conferir o YouTube antes de tentar novamente.") from exc
     registro.update(estado="concluido", id=video_id, concluido_em=util.agora_iso())
     projeto.salvar(ARQUIVO, intencoes)
+    from . import metricas
+
+    metricas.registrar_arquivo(projeto, arquivo, enviado=True, origem="envio_youtube")
     return registro
 
 

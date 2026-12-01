@@ -4,7 +4,7 @@ from __future__ import annotations
 from decimal import Decimal
 import re
 
-from .metricas import ler_registros
+from .metricas import ler_registros, resumir_rede
 
 _TARIFAS_USO = {"entrada_tokens": "entrada_milhao", "saida_tokens": "saida_milhao",
                 "cache_leitura_tokens": "cache_leitura_milhao", "cache_criacao_tokens": "cache_criacao_milhao"}
@@ -39,7 +39,8 @@ def calcular(projetos, precos: dict, aprovados: int, minutos_humanos: float | No
             medidos = sum(v for v in por_projeto.values() if v is not None)
             minutos = Decimal(str(medidos))
             sem = [pid for pid, v in por_projeto.items() if v is None]
-    pendencias = ["Subtotal parcial: rede, armazenamento e caminhos ainda não instrumentados não estão incluídos."]
+    tarifa_rede = _numero(precos["rede_gb"], "rede_gb") if "rede_gb" in precos else None
+    pendencias = ["Subtotal parcial: armazenamento e caminhos ainda não instrumentados não estão incluídos."]
     if medidos is not None:
         pendencias.append("Tempo humano medido no painel: trabalho fora dele (YouTube, agente, arquivos) não entra.")
         pendencias.extend(f"{pid}: sem tempo humano medido no painel." for pid in sem)
@@ -93,6 +94,16 @@ def calcular(projetos, precos: dict, aprovados: int, minutos_humanos: float | No
             if ({"entrada_tokens", "saida_tokens"}.issubset(uso)
                     and all(type(uso[k]) is int and uso[k] == 0 for k in _TARIFAS_USO if k in uso)):
                 ia_conhecida = True
+    rede = resumir_rede(registros)
+    if rede is None:
+        pendencias.append("Bytes de rede sem medição nestes projetos; custo de rede desconhecido.")
+    else:
+        if rede["sem_medicao"]:
+            pendencias.append(f"{rede['sem_medicao']} transferência(s) de rede sem contagem: custo de rede parcial.")
+        if rede["aproximado"]:
+            pendencias.append("Parte dos bytes de rede vem do tamanho dos arquivos (sem cabeçalhos do protocolo).")
+        if tarifa_rede is None:
+            pendencias.append("Falta a tarifa rede_gb (use 0 se a internet não cobra por volume).")
     if hora_maquina is None:
         pendencias.append("Falta a tarifa processamento_hora.")
     if not tem_etapa:
@@ -103,7 +114,9 @@ def calcular(projetos, precos: dict, aprovados: int, minutos_humanos: float | No
         pendencias.append("Lote sem aprovados informados: custo por aprovado não calculável.")
     custos = {"processamento": segundos / 3600 * hora_maquina if hora_maquina is not None and duracao_conhecida else None,
               "humano": minutos / 60 * hora_humana if minutos is not None and hora_humana is not None else None,
-              "ia": ia if ia_conhecida or not tem_llm and duracao_conhecida else None}
+              "ia": ia if ia_conhecida or not tem_llm and duracao_conhecida else None,
+              "rede": (Decimal(rede["baixados_bytes"] + rede["enviados_bytes"]) / Decimal(10 ** 9) * tarifa_rede
+                       if rede is not None and tarifa_rede is not None else None)}
     conhecidos = [v for v in custos.values() if v is not None]
     subtotal = sum(conhecidos, Decimal(0)) if conhecidos else None
     return {"moeda": precos["moeda"], "projetos": [p.id for p in unicos.values()],
@@ -111,9 +124,10 @@ def calcular(projetos, precos: dict, aprovados: int, minutos_humanos: float | No
             "subtotal_conhecido": float(subtotal) if subtotal is not None else None, "aprovados_informados": aprovados,
             "por_aprovado_subtotal": float(subtotal / aprovados) if aprovados and subtotal is not None else None,
             "minutos_humanos_informados": minutos_humanos, "minutos_humanos_medidos": medidos,
-            "segundos_etapas_medidos": float(segundos),
+            "segundos_etapas_medidos": float(segundos), "rede_bytes_medidos": rede,
             "precos_informados": precos, "parcial": True, "pendencias": list(dict.fromkeys(pendencias)),
             "formula": "(segundos das etapas / 3600 × processamento_hora) + "
                        "(minutos humanos ativos / 60 × humano_hora) + "
-                       "Σ(tokens retornados / 1.000.000 × tarifa do modelo). "
+                       "Σ(tokens retornados / 1.000.000 × tarifa do modelo) + "
+                       "(bytes de rede baixados e enviados / 10^9 × rede_gb). "
                        "Subtotal por aprovado = subtotal conhecido / aprovados informados. Falhas e descartes permanecem na soma."}

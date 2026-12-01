@@ -109,6 +109,7 @@ def baixar(formatos: list[dict], pasta: Path, inicio: float, fim: float, altura:
         raise ErroHLS("a live não tem vídeo em HLS")
     sessao = _sessao(formato.get("http_headers") or {})
     texto, base = _media_playlist(sessao, formato["url"])
+    recebidos = len(texto.encode("utf-8"))
     init, pedacos = ler_playlist(texto, base)
     escolhidos = selecionar(pedacos, inicio, fim)
     if not escolhidos:
@@ -121,9 +122,12 @@ def baixar(formatos: list[dict], pasta: Path, inicio: float, fim: float, altura:
     try:
         with open(juntado, "wb") as arquivo, ThreadPoolExecutor(PARALELOS) as fila:
             if init:
-                arquivo.write(_baixar_pedaco(sessao, init))
+                conteudo = _baixar_pedaco(sessao, init)
+                recebidos += len(conteudo)
+                arquivo.write(conteudo)
             proximo_aviso = AVISAR_A_CADA
             for n, conteudo in enumerate(fila.map(lambda p: _baixar_pedaco(sessao, p.url), escolhidos), 1):
+                recebidos += len(conteudo)
                 arquivo.write(conteudo)  # map devolve na ordem: o arquivo sai na sequência certa
                 feito = 100 * n / len(escolhidos)
                 if feito >= proximo_aviso:
@@ -135,4 +139,7 @@ def baixar(formatos: list[dict], pasta: Path, inicio: float, fim: float, altura:
                      descricao="Corte do trecho baixado")
     finally:
         juntado.unlink(missing_ok=True)
+        from .. import metricas  # bytes recebidos, inclusive de uma tentativa que falhou no meio
+
+        metricas.registrar_rede(baixados=recebidos, metodo="contado", origem="download_hls")
     return saida

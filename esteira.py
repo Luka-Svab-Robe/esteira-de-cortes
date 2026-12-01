@@ -401,7 +401,15 @@ def cmd_metricas(args) -> int:
         print(f"  {nome}: {g['tentativas']} tentativa(s), {g['falhas']} falha(s), "
               f"{g['incompletas']} incompleta(s), {g['segundos']:.2f}s medidos")
     print(f"  Cortes reaproveitados: {dados['cortes']['reaproveitados']}")
-    print("Tempo humano ativo e bytes de rede ainda não foram medidos.")
+    minutos = dados.get("minutos_humanos")
+    print(f"  Tempo humano ativo no painel: {minutos:.1f} min" if minutos is not None
+          else "  Tempo humano ativo: sem medição no painel")
+    rede = dados.get("rede_bytes")
+    if rede:
+        print(f"  Rede: {rede['baixados_bytes'] / 1e6:.1f} MB baixados, {rede['enviados_bytes'] / 1e6:.1f} MB enviados"
+              + (" (aproximado pelo tamanho dos arquivos)" if rede["aproximado"] else ""))
+    else:
+        print("  Rede: sem medição")
     for aviso in dados["avisos"]:
         print(f"  ⚠ {aviso}")
     return 0
@@ -424,6 +432,9 @@ def cmd_custos(args) -> int:
         print(f"Aprovados informados pelo operador: {dados['aprovados_informados']}")
         if dados["minutos_humanos_medidos"] is not None:
             print(f"Tempo humano ativo medido no painel: {dados['minutos_humanos_medidos']:.1f} min")
+        rede = dados.get("rede_bytes_medidos")
+        if rede:
+            print(f"Rede medida: {rede['baixados_bytes'] / 1e9:.2f} GB baixados, {rede['enviados_bytes'] / 1e9:.2f} GB enviados")
         if dados["por_aprovado_subtotal"] is not None:
             print(f"Subtotal por aprovado: {dados['moeda']} {dados['por_aprovado_subtotal']:.6f}")
         print(dados["formula"])
