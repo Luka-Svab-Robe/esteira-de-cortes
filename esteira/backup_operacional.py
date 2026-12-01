@@ -5,7 +5,8 @@ usa `backup.criar_copia` (manifesto SHA-256, SQLite pela API de backup). Durante
 publicação de todos os canais e recusa quando há produção em andamento: aprovações, envios, cancelamentos e edições
 protegidas esperam. A restauração sempre vai para uma pasta nova; nada da instalação ativa é sobrescrito.
 
-Fica de fora: vídeos e mídias (refeitos a partir da live), `.env`, `credenciais/`, tokens dos canais e
+Entram também o logo, a foto e as músicas do canal (`assets/` e `trilhas/`, até 50 MB por arquivo).
+Fica de fora: vídeos e mídias dos projetos (refeitos a partir da live), `.env`, `credenciais/`, tokens dos canais e
 `dados/.chave_plataforma`. Sem a chave original, as conexões cifradas do banco de contas não abrem: o administrador
 guarda a chave separadamente, em local privado.
 """
@@ -22,6 +23,9 @@ from .trava_publicacao import CanalOcupado, ErroPublicacao, trava_publicacao
 
 REGISTROS_CANAL = ("identidade.yaml", "fontes.yaml", "fila.txt", "fila_processados.txt", "shorts_publicados.json",
                    "vigia_agendamento.json", "vigilancia.json", "historico.db")
+# Logo, foto e músicas do canal: poucos MB, fazem parte da identidade e não são baixados de novo com a live.
+PASTAS_CANAL = ("assets", "trilhas")
+LIMITE_ARQUIVO_CANAL = 50 * 1024 * 1024
 REGISTROS_PROJETO = ("status.json", "metadados.json", "seo.json", "roteiro.json", "fontes.json", "revisao_humana.json",
                      "cancelamento.json", "instagram_fila.json", "publicacao/intencoes.json", "analise/cortes.json",
                      "analise/candidatos.json", "analise/candidatos_excluidos.json", "shorts/shorts.json")
@@ -34,6 +38,28 @@ def _canais(raiz: Path) -> list[Path]:
     return sorted(p for p in pasta.iterdir() if p.is_dir() and not p.is_symlink() and (p / "identidade.yaml").is_file())
 
 
+def _arquivos_do_canal(canal: Path) -> list[tuple[str, Path]]:
+    """Arquivos comuns de assets/ e trilhas/; links, vínculos físicos, nomes inválidos e grandes ficam de fora."""
+    escolhidos = []
+    for sub in PASTAS_CANAL:
+        base = canal / sub
+        if not base.is_dir() or base.is_symlink():
+            continue
+        for arquivo in sorted(base.rglob("*")):
+            nome = arquivo.relative_to(canal).as_posix()
+            try:
+                info = arquivo.lstat()
+                if (not arquivo.is_file() or arquivo.is_symlink() or info.st_nlink > 1
+                        or info.st_size > LIMITE_ARQUIVO_CANAL
+                        or any(p.is_symlink() for p in arquivo.parents if base in (p, *p.parents))):
+                    continue
+                backup._nome(nome)
+            except (OSError, ValueError):
+                continue
+            escolhidos.append((nome, arquivo))
+    return escolhidos
+
+
 def selecionar(raiz: Path, pasta_dados: Path | None = None) -> dict[str, Path]:
     """Registros que entram na cópia, com o caminho relativo que terão dentro dela."""
     raiz = Path(raiz)
@@ -42,6 +68,8 @@ def selecionar(raiz: Path, pasta_dados: Path | None = None) -> dict[str, Path]:
         for nome in REGISTROS_CANAL:
             if (canal / nome).is_file():
                 arquivos[f"canais/{canal.name}/{nome}"] = canal / nome
+        for nome, arquivo in _arquivos_do_canal(canal):
+            arquivos[f"canais/{canal.name}/{nome}"] = arquivo
         pasta_projetos = raiz / "projetos" / canal.name
         if not pasta_projetos.is_dir():
             continue

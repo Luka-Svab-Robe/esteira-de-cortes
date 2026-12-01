@@ -1,6 +1,7 @@
 """B10 — backup operacional dos registros, com uma instalação inteiramente sintética."""
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -8,6 +9,7 @@ import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -65,6 +67,27 @@ class BackupOperacional(unittest.TestCase):
         conteudo = b"".join(p.read_bytes() for p in (self.base / "copia").rglob("*") if p.is_file())
         self.assertNotIn(b"segredo", conteudo)
         self.assertNotIn(b"chave-secreta", conteudo)
+
+    def test_logo_e_musicas_do_canal_entram_sem_links_nem_grandes(self):
+        canal = self.raiz / "canais" / "canal"
+        (canal / "assets" / "previas").mkdir(parents=True)
+        (canal / "assets" / "avatar.jpg").write_bytes(b"jpg")
+        (canal / "assets" / "previas" / "centro.png").write_bytes(b"png")
+        (canal / "trilhas").mkdir()
+        (canal / "trilhas" / "synthwave noturna.mp3").write_bytes(b"mp3")
+        (canal / "trilhas" / "LEIA-ME.txt").write_text("leia", encoding="utf-8")
+        (canal / "trilhas" / "clipe.mp4").write_bytes(b"video")  # vídeo não é identidade do canal
+        (canal / "trilhas" / "grande.mp3").write_bytes(b"x" * 11)
+        os.link(canal / "assets" / "avatar.jpg", canal / "assets" / "vinculo.jpg")  # vínculo físico: pulado
+        with patch.object(bo, "LIMITE_ARQUIVO_CANAL", 10):
+            self.criar()
+        nomes = {a["caminho"] for a in json.loads((self.base / "copia" / "manifesto.json").read_text("utf-8"))["arquivos"]}
+        extras = {n for n in nomes if "/assets/" in n or "/trilhas/" in n}
+        self.assertEqual(extras, {"canais/canal/trilhas/synthwave noturna.mp3", "canais/canal/trilhas/LEIA-ME.txt",
+                                  "canais/canal/assets/previas/centro.png"})
+        destino = self.base / "restaurado"
+        bo.restaurar(self.base / "copia", destino)
+        self.assertEqual((destino / "canais/canal/trilhas/synthwave noturna.mp3").read_bytes(), b"mp3")
 
     def test_conferir_e_restaurar_em_pasta_nova(self):
         self.criar()

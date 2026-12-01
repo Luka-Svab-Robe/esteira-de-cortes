@@ -20,7 +20,9 @@ import time
 _SEGREDOS = {".env", ".chave_plataforma", "credenciais"}
 _RESERVADOS = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
                *(f"lpt{i}" for i in range(1, 10))}
-_EXTENSOES = {".json", ".yaml", ".yml", ".txt", ".db"}
+_EXTENSOES = {".json", ".yaml", ".yml", ".txt", ".db",
+              # identidade visual e músicas do canal (assets/ e trilhas/): pequenas e não se refazem a partir da live
+              ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ttf", ".otf", ".mp3", ".wav", ".ogg", ".m4a", ".flac"}
 
 
 def _nome(nome: str) -> str:
