@@ -125,7 +125,12 @@ def garantir_ffmpeg() -> None:
         return
     if SISTEMA == "Windows" and shutil.which("winget"):
         rodar(["winget", "install", "--id", "Gyan.FFmpeg", "-e", "--accept-source-agreements", "--accept-package-agreements"])
-        aviso("Feche e reabra o terminal para o FFmpeg entrar no PATH.")
+        # O winget só atualiza o PATH dos terminais novos: usa o atalho dele já nesta instalação (e no diagnóstico).
+        links = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links"
+        if (links / "ffmpeg.exe").is_file():
+            os.environ["PATH"] = f"{links}{os.pathsep}{os.environ.get('PATH', '')}"
+        else:
+            aviso("Feche e reabra o terminal para o FFmpeg entrar no PATH.")
     elif SISTEMA == "Darwin" and shutil.which("brew"):
         rodar(["brew", "install", "ffmpeg"])
     else:

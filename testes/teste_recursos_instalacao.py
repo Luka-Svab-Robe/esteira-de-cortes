@@ -226,5 +226,38 @@ class Instalacao(unittest.TestCase):
         self.assertIn("CreateShortcut", executar("0"))
 
 
+
+class FFmpegDoWinget(unittest.TestCase):
+    """Logo depois do winget, o PATH do terminal ainda não tem o FFmpeg: o atalho dele precisa ser achado."""
+
+    def test_acha_o_atalho_do_winget_fora_do_path(self):
+        from esteira import config, ffmpeg
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(config, "RAIZ", Path(tmp) / "esteira"):
+            links = Path(tmp) / "Microsoft" / "WinGet" / "Links"
+            links.mkdir(parents=True)
+            (links / "ffmpeg.exe").write_bytes(b"")
+            with patch.object(ffmpeg.platform, "system", return_value="Windows"),                  patch.dict("os.environ", {"LOCALAPPDATA": tmp}):
+                self.assertEqual(ffmpeg._portatil("ffmpeg"), str(links / "ffmpeg.exe"))
+                self.assertIsNone(ffmpeg._portatil("ffprobe"))
+            with patch.object(ffmpeg.platform, "system", return_value="Linux"),                  patch.dict("os.environ", {"LOCALAPPDATA": tmp}):
+                self.assertIsNone(ffmpeg._portatil("ffmpeg"))
+
+    def test_instalador_poe_o_atalho_no_path_do_diagnostico(self):
+        import os
+        import instalar
+
+        with tempfile.TemporaryDirectory() as tmp:
+            links = Path(tmp) / "Microsoft" / "WinGet" / "Links"
+            links.mkdir(parents=True)
+            (links / "ffmpeg.exe").write_bytes(b"")
+            chamadas = []
+            with patch.object(instalar, "SISTEMA", "Windows"),                  patch.object(instalar.shutil, "which", side_effect=lambda n: "winget" if n == "winget" else None),                  patch.object(instalar, "rodar", side_effect=lambda c, **k: chamadas.append(c) or 0),                  patch.dict("os.environ", {"LOCALAPPDATA": tmp, "PATH": "C:\antigo"}),                  redirect_stdout(io.StringIO()) as saida:
+                instalar.garantir_ffmpeg()
+                self.assertTrue(os.environ["PATH"].startswith(str(links)))
+            self.assertEqual(chamadas[0][:4], ["winget", "install", "--id", "Gyan.FFmpeg"])
+            self.assertNotIn("Feche e reabra", saida.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

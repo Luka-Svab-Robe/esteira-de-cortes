@@ -19,11 +19,21 @@ class ErroFFmpeg(RuntimeError):
 
 
 def _portatil(nome: str) -> str | None:
-    """FFmpeg portátil que o instalador do Windows deixa em ferramentas/ffmpeg/bin (fora do PATH)."""
+    """FFmpeg fora do PATH: o portátil do instalador (ferramentas/ffmpeg/bin) ou o atalho do winget.
+
+    O winget põe o atalho em %LOCALAPPDATA%\Microsoft\WinGet\Links, que só entra no PATH dos terminais
+    abertos depois da instalação; sem isto, a primeira execução logo após instalar não acharia o FFmpeg.
+    """
+    import os
+
     from .config import RAIZ
 
-    alvo = RAIZ / "ferramentas" / "ffmpeg" / "bin" / (nome + (".exe" if platform.system() == "Windows" else ""))
-    return str(alvo) if alvo.exists() else None
+    windows = platform.system() == "Windows"
+    arquivo = nome + (".exe" if windows else "")
+    pastas = [RAIZ / "ferramentas" / "ffmpeg" / "bin"]
+    if windows and os.environ.get("LOCALAPPDATA"):
+        pastas.append(Path(os.environ["LOCALAPPDATA"]) / "Microsoft" / "WinGet" / "Links")
+    return next((str(p / arquivo) for p in pastas if (p / arquivo).is_file()), None)
 
 
 @lru_cache(maxsize=1)
