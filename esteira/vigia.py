@@ -1,8 +1,10 @@
 """Vigia dos agendados no painel ou no agendador, independente de produzir lives."""
 from contextlib import contextmanager
+import os
 import re
 import shlex
 import threading
+from pathlib import Path
 
 from . import automacao, log, util
 from .canal import Canal
@@ -22,8 +24,10 @@ def ciclo(canal_id=None):
             if canal.editorial.get("tipo_canal") == "cortes" and restricoes_youtube.proximo_a_publicar(canal):
                 retirados = restricoes_youtube.conferir(canal)
                 resultados.append({"canal": canal_id, "estado": "ok", "retirados": retirados})
+                ligar_se_preciso(canal)  # agendados de antes da vigia automática também ficam cobertos
             else:
                 resultados.append({"canal": canal_id, "estado": "sem_agendados"})
+                _desligar_sem_agendados(canal)
         except CanalOcupado:
             resultados.append({"canal": canal_id, "estado": "ocupado"})
             log.aviso(f"Vigia de {canal_id}: canal ocupado, consulta adiada.")
@@ -56,7 +60,66 @@ def _script(canal, sistema):
     return caminho
 
 
-def ativar(canal_id):
+def _agendamento(canal) -> dict:
+    dados = util.ler_json(canal.pasta / "vigia_agendamento.json", {}) or {}
+    return dados if isinstance(dados, dict) else {}
+
+
+def _canal_desta_instalacao(canal) -> bool:
+    """A tarefa do sistema roda `esteira.py` nesta pasta: só vale para canais guardados aqui."""
+    try:
+        return Path(canal.pasta).resolve().parent == (Path(automacao.RAIZ) / "canais").resolve()
+    except OSError:
+        return False
+
+
+def _automatica_permitida(canal) -> bool:
+    """`ESTEIRA_VIGIA_AUTOMATICA=0` (ensaios, cópias) ou `vigia.automatica: false` no canal desligam o automático."""
+    if os.environ.get("ESTEIRA_VIGIA_AUTOMATICA", "1") == "0":
+        return False
+    return (canal.cfg.get("vigia") or {}).get("automatica") is not False
+
+
+def ligar_se_preciso(canal) -> dict | None:
+    """Liga a vigia com o painel fechado quando o canal passa a ter Shorts agendados.
+
+    Não liga se a pessoa a desligou, se o canal desativou (`vigia.automatica: false`) ou se o
+    canal não é desta instalação. Nunca interrompe a publicação: falha vira só um aviso.
+    """
+    try:
+        if not _automatica_permitida(canal):
+            return None
+        if canal.editorial.get("tipo_canal") != "cortes" or not _canal_desta_instalacao(canal):
+            return None
+        dados = _agendamento(canal)
+        if dados.get("ativo") or dados.get("desligada_pela_pessoa"):
+            return None
+        if not restricoes_youtube.proximo_a_publicar(canal):
+            return None
+        resultado = ativar(canal.id, origem="automatica")
+        log.ok("Vigia dos agendados ligada: confere o YouTube a cada 10 min, mesmo com o painel fechado "
+               "(para desligar: aba Agendados).")
+        return resultado
+    except Exception as exc:
+        log.aviso(f"Não consegui ligar a vigia dos agendados sozinho ({type(exc).__name__}); "
+                  "ligue na aba Agendados.")
+        return None
+
+
+def _desligar_sem_agendados(canal) -> None:
+    """A vigia ligada sozinha se desliga quando não há mais Shorts agendados."""
+    try:
+        if not _automatica_permitida(canal) or not _canal_desta_instalacao(canal):
+            return
+        dados = _agendamento(canal)
+        if dados.get("ativo") and dados.get("origem") == "automatica":
+            pausar(canal.id, origem="automatica")
+            log.ok(f"Vigia de {canal.id} desligada: não há mais Shorts agendados.")
+    except Exception as exc:
+        log.aviso(f"Vigia de {canal.id}: não consegui desligar a tarefa sem agendados ({type(exc).__name__}).")
+
+
+def ativar(canal_id, origem="pessoa"):
     canal = Canal.carregar(canal_id)
     if not re.fullmatch(r"[A-Za-z0-9_-]+", canal.id) or canal.editorial.get("tipo_canal") != "cortes":
         raise ValueError("A vigia independente é para um canal de cortes cadastrado.")
@@ -78,13 +141,13 @@ def ativar(canal_id):
         else:
             metodo = automacao._ativar_linux(nome, 0, 0, script, 10)
         dados = {"ativo": True, "metodo": metodo, "script": str(script), "intervalo_minutos": 10,
-                 "nome_agendamento": nome,
-                 "atualizado_em": util.agora_iso()}
+                 "nome_agendamento": nome, "origem": "automatica" if origem == "automatica" else "pessoa",
+                 "desligada_pela_pessoa": False, "atualizado_em": util.agora_iso()}
         util.salvar_json(canal.pasta / "vigia_agendamento.json", dados)
         return dados
 
 
-def pausar(canal_id):
+def pausar(canal_id, origem="pessoa"):
     canal = Canal.carregar(canal_id)
     with trava_publicacao(canal):
         dados = util.ler_json(canal.pasta / "vigia_agendamento.json", {}) or {}
@@ -109,7 +172,8 @@ def pausar(canal_id):
             automacao._plist(nome).unlink(missing_ok=True)
         elif dados.get("ativo"):
             raise ValueError("Não foi possível identificar o agendamento da vigia; confira o sistema antes de pausar.")
-        dados.update(ativo=False, atualizado_em=util.agora_iso())
+        # Desligada pela pessoa, não volta a ligar sozinha; desligada por falta de agendados, volta no próximo lote.
+        dados.update(ativo=False, desligada_pela_pessoa=origem != "automatica", atualizado_em=util.agora_iso())
         util.salvar_json(canal.pasta / "vigia_agendamento.json", dados)
         return dados
 

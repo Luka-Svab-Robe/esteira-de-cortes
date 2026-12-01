@@ -500,6 +500,15 @@ def recuperar_canal(canal: Canal) -> None:
             p.definir_estado("pendente_revisao", "ID recuperado após interrupção. Revise antes de retomar.")
 
 
+def _com_vigia(resultado, canal: Canal, simular: bool):
+    """Depois de agendar, liga a vigia com o painel fechado (B04); nunca altera o resultado do envio."""
+    if not simular:
+        from .. import vigia
+
+        vigia.ligar_se_preciso(canal)
+    return resultado
+
+
 @exclusiva_por_canal
 def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool = False) -> dict:
     if projeto.status.get("tipo") == "cortes":
@@ -507,7 +516,7 @@ def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool
         if destinos_publicacao.multiplataforma(projeto):
             if not simular and (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
                 return cancelado
-            return destinos_publicacao.publicar(projeto, canal, simular)
+            return _com_vigia(destinos_publicacao.publicar(projeto, canal, simular), canal, simular)
     log.etapa(f"Módulo 6 — Publicação no YouTube ({'simulação' if simular else 'envio real'})")
     if not simular and (cancelado := _cancelar_se_pedido(projeto, canal)) is not None:
         return cancelado
@@ -518,7 +527,7 @@ def publicar(projeto: Projeto, canal: Canal, simular: bool = False, forcar: bool
     if not simular and not forcar and projeto.estado not in ("aprovado", "erro_publicacao", "publicando"):
         raise ErroPublicacao(f"O projeto está '{projeto.estado}'. Só projetos aprovados no painel são publicados.")
     if projeto.status.get("tipo") == "cortes":
-        return publicar_cortes(projeto, canal, simular)
+        return _com_vigia(publicar_cortes(projeto, canal, simular), canal, simular)
     if not projeto.video_final.exists():
         raise ErroPublicacao("Vídeo final não encontrado.")
     meta = metadados.atualizar(projeto, canal)

@@ -152,7 +152,10 @@ ao YouTube e o desmarca com um alerta.
 **Nenhum Short com restrição vai ao ar** (para não arriscar o canal): `youtube restricoes --canal C` confere
 no YouTube cada Short enviado; recusado, bloqueado em algum país (Content ID), liberado só em alguns países,
 com restrição de idade ou sumido → fica privado, sai da agenda e da seleção, com alerta. Roda sozinho antes de cada
-envio e no worker; enquanto houver Shorts agendados, rode-o de tempos em tempos (a cada ~10 min). Na escolha,
+envio e no worker; enquanto houver Shorts agendados, rode-o de tempos em tempos (a cada ~10 min). A **vigia com o
+painel fechado** liga sozinha quando o canal passa a ter Shorts agendados e se desliga quando a agenda esvazia; se a
+pessoa a desligar (aba Agendados), ela não volta sozinha. Em cópias e ensaios, rode com `ESTEIRA_VIGIA_AUTOMATICA=0`
+(a tarefa do agendador vale para o computador inteiro). Na escolha,
 não use trechos com música de terceiros tocando nem propaganda de patrocinador.
 
 **Hashtags iguais em todos os Shorts** (úteis quando o canal é de um assunto só; vazias por padrão): `cortes.hashtags_fixas` (linha da descrição; as
@@ -251,6 +254,7 @@ avisar o usuário.
 | "Faça backup" / "copie meus dados" | painel → aba Conta → Backup dos registros (administrador), ou `python esteira.py backup criar` (registros, sem vídeos nem segredos; em `backups/`), depois `backup conferir --copia <pasta>`. Lembre o usuário de guardar `dados/.chave_plataforma` à parte (nunca a exiba nem copie). Restaurar só com pedido explícito e sempre em pasta nova: `backup restaurar --copia <pasta> --destino <nova>` |
 | "Atualize as dependências" / "voltou a dar erro depois de atualizar" | `python esteira.py versoes conferir` mostra o que difere do conjunto validado. Atualizar só com pedido explícito, painel e worker parados: `versoes atualizar --confirmar` (se os testes falharem, as versões anteriores voltam sozinhas). Voltar ao validado: `versoes reverter`. Depois de uma atualização boa: `versoes registrar`. Instalação nova com as mesmas versões: `python instalar.py --versoes-validadas` |
 | "Como está a qualidade dos cortes?" / relatório do piloto | `python esteira.py qualidade --canal C` (só lê): conferidos, correções e rejeições por critério, motivos, pendências de tradução/legenda e tempo humano. Avise quando as conferências vierem do "Validar tudo" |
+| "Quanto custou essa live?" / "quanto de internet gastou?" | `python esteira.py metricas --projeto P` (etapas, tempo humano e MB baixados/enviados) e `custos --projeto P --precos <arquivo.json> --aprovados N` (tarifas que o usuário informar; `rede_gb` é opcional, 0 se a internet não cobra por volume). Diga quando a rede vier "aproximada" (tamanho dos arquivos) ou com transferências sem contagem |
 | "Teste se está tudo funcionando" | `python testes/teste_fumaca.py` (ou `--offline`) |
 
 ---

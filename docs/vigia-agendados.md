@@ -13,6 +13,14 @@ Windows usa uma tarefa `EsteiraCanalDark\vigia@C` com execução oculta; Linux u
 
 Um registro antigo ativo sem o identificador de agendamento permanece pendente de conferência do sistema: ativar ou pausar não substitui nem remove uma tarefa ambígua. Nenhuma configuração antiga real foi migrada nesta entrega.
 
-Pausar novas produções não pausa a vigia independente. Esta entrega não instala tarefas automaticamente ao publicar e não alterou agendamentos reais durante seu desenvolvimento. Os testes substituem o agendador em todos os sistemas; apenas Windows foi o ambiente de execução local. A verificação em Linux/macOS reais permanece pendente.
+Pausar novas produções não pausa a vigia independente.
+
+## Ligada sozinha ao agendar (01/12/2026)
+
+Decisão do responsável: a vigia liga sozinha e avisa. Depois de uma publicação que deixa Shorts agendados (`publicar`, "Agendar este envio") e no ciclo periódico do painel, quando o canal tem agendados e a vigia está desligada, a esteira chama `vigia.ativar` com `origem: automatica` e registra no log "Vigia dos agendados ligada…". A aba Agendados mostra "ligada sozinha ao agendar" e que ela se desliga quando a agenda esvaziar. Quando o ciclo não encontra mais agendados, a vigia que foi ligada sozinha é pausada; uma ligada pela pessoa continua.
+
+Regras: (1) desligar na aba Agendados (ou `vigia pausar`) grava `desligada_pela_pessoa` e ela não volta sozinha até a pessoa ligar de novo; (2) `vigia: {automatica: false}` no `identidade.yaml` desliga o automático daquele canal; (3) `ESTEIRA_VIGIA_AUTOMATICA=0` desliga o automático (ligar e desligar) no processo — use em cópias e ensaios, porque a tarefa do agendador vale para o computador inteiro; (4) só canais guardados na pasta desta instalação (`<raiz>/canais`) recebem tarefa; (5) falha do agendador nunca derruba a publicação: vira aviso para ligar na aba Agendados. Simulações não ligam nada.
+
+Verificação: doze testes com agendador substituído (`testes/teste_vigia_automatica.py`), inclusive a trava de publicação intacta, e o roteiro Chromium da aba Agendados com os dois textos novos. Nenhuma tarefa real foi criada durante os testes (conferido no Agendador de Tarefas antes e depois da suíte). Os testes substituem o agendador em todos os sistemas. Em 01/12/2026 o caminho do cron foi ensaiado num Linux real (container): a tarefa foi criada, executada pelo cron no horário e removida ao pausar. O timer do systemd de usuário e o LaunchAgent do macOS continuam sem ensaio real.
 
 A API permite consultar recusa de envio, bloqueio regional, restrição de idade e presença do vídeo. Uma consulta sem esses problemas não garante ausência universal de Content ID ou autorização de direitos. Nenhuma consulta periódica garante a retirada antes da publicação se o computador estiver desligado, sem rede ou se a restrição só aparecer depois da consulta.

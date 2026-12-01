@@ -168,8 +168,12 @@ def _vigia_independente(c) -> dict:
     from esteira import util
 
     dados = util.ler_json(c.pasta / "vigia_agendamento.json", {}) or {}
-    return {"ativa": bool(dados.get("ativo")) if isinstance(dados, dict) else False,
-            "intervalo_minutos": dados.get("intervalo_minutos", 10) if isinstance(dados, dict) else 10}
+    if not isinstance(dados, dict):
+        dados = {}
+    ativa = bool(dados.get("ativo"))
+    return {"ativa": ativa, "intervalo_minutos": dados.get("intervalo_minutos", 10),
+            "automatica": ativa and dados.get("origem") == "automatica",
+            "desligada_pela_pessoa": not ativa and bool(dados.get("desligada_pela_pessoa"))}
 
 
 class AlternarVigia(BaseModel):

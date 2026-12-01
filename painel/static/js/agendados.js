@@ -344,8 +344,10 @@ function blocoVigia(c, d) {
     });
   });
   const texto = vigia.ativa
-    ? `Vigia com o painel fechado ligada: os agendados são conferidos a cada ${vigia.intervalo_minutos || 10} minutos, mesmo sem o painel aberto (o computador precisa estar ligado).`
-    : "Com o painel fechado, ninguém confere se o YouTube restringiu um Short agendado. Ative a vigia para o computador conferir a cada 10 minutos.";
+    ? `Vigia com o painel fechado ligada${vigia.automatica ? " sozinha ao agendar" : ""}: os agendados são conferidos a cada ${vigia.intervalo_minutos || 10} minutos, mesmo sem o painel aberto (o computador precisa estar ligado).${vigia.automatica ? " Ela se desliga quando não houver mais Shorts agendados." : ""}`
+    : vigia.desligada_pela_pessoa
+      ? "Você desligou a vigia com o painel fechado; ela não liga sozinha de novo. Com o painel fechado, ninguém confere se o YouTube restringiu um Short agendado."
+      : "Com o painel fechado, ninguém confere se o YouTube restringiu um Short agendado. Ative a vigia para o computador conferir a cada 10 minutos.";
   return el("div", { class: `aviso vigia-independente ${vigia.ativa ? "ok" : ""}`, role: "status" },
     el("p", { class: "pequeno", text: texto }), el("div", { class: "acoes" }, botao));
 }

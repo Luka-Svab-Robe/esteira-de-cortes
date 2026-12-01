@@ -90,4 +90,7 @@ def agendar(projeto, canal, indice: int, youtube=None, agora: dt.datetime | None
                    if int(s["indice"]) == indice), "")
     historico.registrar_agendamento(projeto.id, "short", short["id"], titulo, m6._iso_utc(quando))
     projeto.evento(f"Envio do Short {indice} agendado para {quando.isoformat()} (mesmo vídeo, sem reenvio)")
+    from . import vigia
+
+    vigia.ligar_se_preciso(canal)
     return {"ok": True, "publicar_em": quando.isoformat(), "id": short["id"]}

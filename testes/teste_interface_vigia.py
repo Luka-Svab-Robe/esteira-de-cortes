@@ -35,7 +35,8 @@ def testar():
                 chamadas.append((route.request.url, route.request.post_data_json))
                 status, corpo = respostas.pop(0)
                 if status == 200:
-                    dados["vigia_independente"]["ativa"] = route.request.post_data_json["ativa"]
+                    ativa = route.request.post_data_json["ativa"]
+                    dados["vigia_independente"].update(ativa=ativa, automatica=False, desligada_pela_pessoa=not ativa)
                 route.fulfill(status=status, content_type="application/json", body=json.dumps(corpo))
 
             pagina.route("**/api/**", api)
@@ -64,6 +65,12 @@ def testar():
             pagina.get_by_role("dialog").get_by_role("button", name="Desligar", exact=True).click()
             pagina.get_by_role("button", name="Ativar vigia com o painel fechado").wait_for()
             assert chamadas[-1][1] == {"ativa": False}
+            assert "não liga sozinha de novo" in pagina.locator(".vigia-independente").inner_text()
+            dados["vigia_independente"].update(ativa=True, automatica=True, desligada_pela_pessoa=False)
+            pagina.evaluate("() => agenda.renderAgendados(true)")
+            pagina.get_by_text("ligada sozinha ao agendar").wait_for()
+            assert "se desliga quando não houver mais Shorts agendados" in pagina.locator(".vigia-independente").inner_text()
+            dados["vigia_independente"].update(ativa=False, automatica=False)
             dados["agendados"] = []
             pagina.evaluate("() => agenda.renderAgendados(true)")
             pagina.wait_for_function("() => !document.querySelector('.vigia-independente')")
@@ -79,4 +86,5 @@ def testar():
 
 if __name__ == "__main__":
     testar()
-    print("OK: aviso só com agendados, falha mantém o estado, ativar, confirmar antes de desligar e sumir sem agenda.")
+    print("OK: aviso só com agendados, falha mantém o estado, ativar, confirmar antes de desligar, ligada sozinha, "
+          "desligada pela pessoa e sumir sem agenda.")
