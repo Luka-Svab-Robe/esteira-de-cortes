@@ -25,4 +25,15 @@ o que viu de errado, sem repetir a análise dele.
    link da live e a MESMA linha de `cortes.hashtags_fixas` em todos os Shorts, tags coerentes, nada inventado
    (compare com `cortes/corte_N_palavras*.json`).
 Termine com um veredito curto por Short — "pronto para aprovação" ou "precisa de ajuste: …" dizendo quem
-resolve (`editor-de-cortes` para vídeo/áudio, `redator-seo` para textos).
+resolve (`editor-de-cortes` para vídeo/áudio, `redator-seo` para textos). Se a conversa principal colou as `PASSAGEM`
+do editor e do redator, use-as em vez de refazer o que elas dizem.
+
+Você não chama outros agentes; quem coordena é a conversa principal (`/otimizar-youtube`). Termine com:
+```
+PASSAGEM
+PROJETO=<id>
+ETAPA=revisao
+FEITO=<veredito por Short>
+PENDENCIAS=<uma por linha: Short N | responsavel | ajuste> ou nenhuma
+PROXIMO=youtube-analyst
+```

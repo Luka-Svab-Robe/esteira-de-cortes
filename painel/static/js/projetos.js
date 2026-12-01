@@ -200,6 +200,49 @@ async function abrirEtapa(painel, p, etapa) {
   else conteudo = await painelPublicar(p, aoMudar);
   if (painel.pedido !== pedido) return;
   painel.replaceChildren(conteudo);
+  const reiniciar = botaoReiniciar(p, etapa, aoMudar);
+  if (reiniciar) painel.append(reiniciar);
+}
+
+/* ------------------------------------------------------------ reiniciar a etapa */
+const REINICIAR = {
+  baixar: { pronta: () => true, pergunta: "Baixar a live de novo?",
+    detalhe: "A live é baixada outra vez do zero e tudo é refeito (momentos, Shorts, legendas e textos). Esta versão é descartada e a nova aparece na lista." },
+  momentos: { pronta: (p) => p.etapa >= 1, pergunta: "Escolher os momentos de novo?",
+    detalhe: "O analista refaz a escolha do zero. Momentos que você ajustou à mão são substituídos; depois é só mandar editar." },
+  editar: { pronta: (p) => p.etapa >= 2, pergunta: "Refazer todos os Shorts do zero?",
+    detalhe: "Todos os vídeos são editados de novo, sem reaproveitar nada. Os textos que você escreveu continuam." },
+  legenda: { pronta: (p) => p.shorts.length > 0, pergunta: "Voltar todas as legendas para a automática?",
+    detalhe: "As correções de legenda de todos os Shorts são apagadas e os vídeos com legenda ajustada são refeitos." },
+  textos: { pronta: (p) => p.shorts.length > 0, pergunta: "Voltar os textos para os da equipe?",
+    detalhe: "Título, descrição, tags e legenda do Instagram de cada Short voltam ao que a equipe escreveu. A seleção e os destinos continuam." },
+};
+
+function botaoReiniciar(p, etapa, aoMudar) {
+  const regra = REINICIAR[etapa];
+  if (!regra || !regra.pronta(p)) return null;
+  const travada = p.tem_envios || p.cancelamento || p.shorts.some((s) => s.youtube?.id);
+  // "em produção" também vale: se travou, recomeça; se a equipe está nela, o trabalho atual é interrompido
+  const pode = !travada && !p.publicando && [...EDITAVEIS, "em_producao", "aguardando_roteiro"].includes(p.estado);
+  const andamento = p.trabalhando || ["em_producao", "aguardando_roteiro"].includes(p.estado);
+  const botao = el("button", { class: "botao pequeno perigo", type: "button", text: "↺ Reiniciar etapa",
+    title: pode ? regra.detalhe : "Só dá para reiniciar antes de aprovar e quando nada foi enviado.",
+    "aria-label": `Reiniciar a etapa ${ETAPAS.find((e) => e.id === etapa)?.nome || etapa}` });
+  botao.disabled = !pode;
+  botao.addEventListener("click", async () => {
+    const detalhe = andamento ? `${regra.detalhe} Se a equipe ainda estiver trabalhando nesta live, o trabalho atual é interrompido.` : regra.detalhe;
+    if (!(await confirmar(regra.pergunta, { ok: "Reiniciar", perigo: true, detalhe }))) return;
+    await comCarregando(botao, "Reiniciando…", async () => {
+      try {
+        const r = await postar(`${projetoUrl(p)}/etapas/${etapa}/reiniciar`);
+        if (etapa === "textos") limparRascunho(p);
+        avisar(r.novo_projeto ? "Baixando a live de novo. Acompanhe na lista." : r.envio
+          ? "Etapa reiniciada. Acompanhe a barra de progresso." : "Textos reiniciados.", "ok");
+        if (r.novo_projeto) recarregar(true); else aoMudar(etapa);
+      } catch (e) { avisar(e.message, "erro"); }
+    });
+  });
+  return el("div", { class: "acoes reiniciar-etapa" }, botao);
 }
 
 /* ------------------------------------------------------------ etapas simples */

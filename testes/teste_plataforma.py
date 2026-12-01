@@ -367,6 +367,75 @@ def legenda_editada_a_mao_e_refeita():
 
 
 @teste
+def reiniciar_cada_etapa_da_criacao():
+    from esteira.projeto import Projeto
+    from painel import rotas_etapas as r, servidor
+
+    with _ServidorIsolado() as raiz:
+        pasta = _projeto_falso(raiz, "pendente_revisao")
+        for sub in ("shorts", "cortes", "fonte"):
+            (pasta / sub).mkdir()
+        (pasta / "fonte" / "fonte.mp4").write_bytes(b"video")
+        (pasta / "analise" / "cortes.json").write_text(json.dumps([{"indice": 1, "inicio": 100.0, "fim": 130.0, "gancho": "g",
+            "titulo": "Título da equipe", "legenda_editada": True}]), encoding="utf-8")
+        (pasta / "cortes" / "corte_1_legenda_editada.json").write_text("{}", encoding="utf-8")
+        (pasta / "cortes" / "cache_edicao.json").write_text("{}", encoding="utf-8")
+        (pasta / "shorts" / "shorts.json").write_text(json.dumps([{"indice": 1, "inicio": 100.0, "titulo": "Título da equipe",
+            "gancho": "g", "arquivo": "shorts/corte_1.mp4", "duracao": 30.0}]), encoding="utf-8")
+        (pasta / "metadados.json").write_text(json.dumps({"shorts": [{"indice": 1, "inicio": 100.0, "selecionado": False,
+            "titulo": "Meu título", "descricao": "minha", "tags": ["x"], "editado": True, "instagram_legenda": "ig",
+            "destinos": ["youtube"]}]}), encoding="utf-8")
+        disparos = []
+        antigo = servidor._iniciar_processo
+        servidor._iniciar_processo = lambda canal, args, url, **extra: disparos.append((args, extra)) or {"id": "x"}
+        try:
+            _espera_http(r.reiniciar_etapa, 404, "canal_teste", pasta.name, "publicar")
+            r.reiniciar_etapa("canal_teste", pasta.name, "legenda")
+            assert not (pasta / "cortes" / "corte_1_legenda_editada.json").exists()
+            assert Projeto(pasta).ler("analise/cortes.json")[0]["legenda_editada"] is False
+            assert disparos[-1][0][:5] == ["cortes", "continuar", "--projeto", Projeto(pasta).id, "--a-partir-de"]
+            assert "automáticas" in _espera_http(r.reiniciar_etapa, 409, "canal_teste", pasta.name, "legenda")["mensagem"]
+            r.reiniciar_etapa("canal_teste", pasta.name, "editar")
+            assert not (pasta / "cortes" / "cache_edicao.json").exists() and "edicao" in disparos[-1][0]
+            r.reiniciar_etapa("canal_teste", pasta.name, "momentos")
+            assert disparos[-1][0][-4:] == ["analise", "--ate", "analise", "--sem-painel"]
+            n = len(disparos)
+            assert r.reiniciar_etapa("canal_teste", pasta.name, "textos")["envio"] is None and len(disparos) == n
+            short = Projeto(pasta).ler("metadados.json")["shorts"][0]
+            assert short["titulo"].startswith("Título da equipe") and "editado" not in short and "instagram_legenda" not in short
+            assert short["selecionado"] is False and short["destinos"] == ["youtube"]
+            r.reiniciar_etapa("canal_teste", pasta.name, "baixar")
+            assert disparos[-1][0][:2] == ["cortes", "processar"] and "projeto" not in disparos[-1][1]
+            assert Projeto(pasta).estado == "descartado"
+            _espera_http(r.reiniciar_etapa, 409, "canal_teste", pasta.name, "momentos")
+            # download travado ("em produção" sem ninguém trabalhando): ativo há pouco recusa; parado há muito recomeça
+            Projeto(pasta).definir_estado("em_producao", "baixando")
+            assert "fora do painel" in _espera_http(r.reiniciar_etapa, 409, "canal_teste", pasta.name, "baixar")["mensagem"]
+            antes = r._ultima_atividade
+            r._ultima_atividade = lambda p: 0.0
+            try:
+                r.reiniciar_etapa("canal_teste", pasta.name, "baixar")
+            finally:
+                r._ultima_atividade = antes
+            assert disparos[-1][0][:2] == ["cortes", "processar"]
+            # trabalho do painel em andamento: é interrompido antes de recomeçar
+            Projeto(pasta).definir_estado("em_producao", "editando")
+            interrompidos = []
+            proc = SimpleNamespace(poll=lambda: None, pid=1)
+            servidor._envios["teste"] = {"proc": proc, "projeto": Projeto(pasta).id}
+            antes = r._interromper
+            r._interromper = interrompidos.append
+            try:
+                r.reiniciar_etapa("canal_teste", pasta.name, "editar")
+            finally:
+                r._interromper = antes
+                servidor._envios.pop("teste", None)
+            assert interrompidos == [proc] and "edicao" in disparos[-1][0]
+        finally:
+            servidor._iniciar_processo = antigo
+
+
+@teste
 def cadastrar_canal_e_agenda_de_publicacao():
     from esteira.canal import Canal
     from painel import contas, rotas_agenda, rotas_conta, sessao

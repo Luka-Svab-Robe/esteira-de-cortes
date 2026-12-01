@@ -72,3 +72,47 @@ Conferido em 29/11/2026 nas páginas oficiais de suporte do YouTube (links em ca
 ## 14. O que este arquivo não cobre
 - Temas sensíveis (saúde, finanças, eleições, conflitos, notícias), privacidade de terceiros e de menores. Quando o conteúdo tocar nesses temas, o gerente marca `atencao` e pede revisão humana.
 - Não verificado nesta conferência: strikes de direitos autorais e a regra de cada publisher de jogo.
+
+## 15. Conteúdo: adulto, violência, ódio, assédio, perigo e palavrão
+Conferido em 30/11/2026. As páginas 15.1 a 15.7 são Diretrizes da Comunidade (remoção, strike ou restrição de idade). A 15.8 trata só de anúncios. Em todas, a exceção educativa, documental, científica ou artística (EDSA) só vale se o contexto estiver **na imagem ou na fala**; título ou descrição não bastam.
+
+### 15.1 Nudez e conteúdo sexual
+- Fonte: https://support.google.com/youtube/answer/2802002?hl=en (regra oficial).
+- Proibido: conteúdo explícito feito para gratificação sexual e trechos tirados de conteúdo não pornográfico **para isolar o conteúdo sexual**. Vale também para jogos, animação e música.
+- Nudez ou conteúdo sexual que não chega a isso pode receber restrição de idade; linguagem "gráfica ou obscena" pesa.
+
+### 15.2 Violência e conteúdo gráfico
+- Fonte: https://support.google.com/youtube/answer/2802008?hl=en (regra oficial).
+- Proibido: violência ou gore para chocar, como brigas de rua, acidentes e agressões reais.
+- **Jogos:** o YouTube separa violência encenada por pessoas reais de animação e videogame; violência de jogo, com contexto de ficção, não é removida. Short cujo foco é só o gore pode receber restrição de idade.
+
+### 15.3 Discurso de ódio
+- Fonte: https://support.google.com/youtube/answer/2801939?hl=en (regra oficial).
+- Proibido: promover violência ou ódio contra pessoas por atributo protegido (raça, religião, orientação sexual, idade etc.), inclusive em jogo modificado para isso.
+
+### 15.4 Assédio
+- Fonte: https://support.google.com/youtube/answer/2802268?hl=en (regra oficial).
+- Proibido: insultos prolongados contra alguém identificável, ameaças, exposição de dados pessoais, zombar da morte ou de ferimento grave de alguém identificável.
+- **Lives:** "raid" ou ataque a pessoas identificáveis pelo chat de voz ou mensagens durante a stream; mandar o público ofender nos comentários de outro criador.
+
+### 15.5 Atos perigosos
+- Fonte: https://support.google.com/youtube/answer/2801964?hl=en (regra oficial).
+- Proibido: incentivar atos perigosos ou ilegais com risco de ferimento grave ou morte, incluindo direção extremamente perigosa; menores bebendo ou usando arma sem supervisão.
+- "Não tente fazer isso em casa" não é contexto suficiente.
+
+### 15.6 Palavrão
+- Fonte: https://support.google.com/youtube/answer/10072685?hl=en (regra oficial).
+- Não é proibição: leva a restrição de idade, e casos explícitos podem levar a remoção ou strike.
+- Pesa: palavrão excessivo, palavrão pesado ou termo sexual no título, miniatura ou metadados. Exemplo oficial de risco: **clipe tirado de contexto focado em palavrões** ou compilação deles.
+
+### 15.7 Restrição de idade
+- Fonte: https://support.google.com/youtube/answer/2802167?hl=en (regra oficial).
+- Vale para conteúdo que não viola as Diretrizes, mas não é adequado a menores. Exemplos oficiais: vídeo focado só na parte mais violenta de um jogo; palavrão pesado no título ou na miniatura.
+- Efeito: some para menores e para quem não está logado, não roda na maioria dos sites de terceiros e pode ter anúncio limitado ou nenhum.
+
+### 15.8 Anúncios (diretrizes para anunciantes)
+- Fonte: https://support.google.com/youtube/answer/6162278?hl=en (regra oficial; só monetização).
+- Valem para vídeo, Short, live, miniatura, título, descrição e tags.
+- Palavrão no começo ou na maior parte do vídeo pode tirar os anúncios. No título ou na miniatura: abreviado ou leve ("droga") pode; moderado limita; pesado tira os anúncios.
+- Jogos: violência em gameplay sem edição é aceitável; montagem focada em violência gratuita não é. Violência gráfica **nos primeiros 7 segundos ou na miniatura** tira ou limita os anúncios.
+- Não lido nesta conferência: a parte final da página (cerca de metade do texto).

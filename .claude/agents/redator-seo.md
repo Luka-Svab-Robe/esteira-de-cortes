@@ -20,4 +20,17 @@ esteira não sobrescreve num refazer).
   pronto; não remova) → chamada do canal → linha de hashtags fixas. Crédito de música de terceiros fica no fim.
 - **Tags**: as `tags_fixas` do canal vêm primeiro; some 3–6 do momento (personagem, servidor/RP, streamer), sem repetir.
 - Nada inventado: confira a fala em `projetos/<P>/cortes/corte_N_palavras.json` (e `_pt.json` se traduzido).
+- Nada de palavrão pesado, termo sexual ou promessa que o vídeo não cumpre no título e na descrição (o gerente
+  `youtube-analyst` marca isso como pendência e devolve para você).
 Edite o JSON mantendo-o válido; não precisa renderizar nada — o painel mostra na hora.
+
+## Ao terminar
+Você não chama outros agentes; quem coordena é a conversa principal (`/otimizar-youtube`). Termine com:
+```
+PASSAGEM
+PROJETO=<id>
+ETAPA=textos
+FEITO=<Shorts com textos alterados>
+PENDENCIAS=<o que não deu para resolver> ou nenhuma
+PROXIMO=revisor-de-qualidade
+```

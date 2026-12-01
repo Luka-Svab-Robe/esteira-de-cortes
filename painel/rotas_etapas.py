@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import FileResponse
@@ -20,7 +21,7 @@ router = APIRouter()
 MODELOS = ("padrao", "direita", "centro")
 LAYOUTS = ("auto", "dividido", "moldura", "vertical")
 PREVIAS = MODELOS + ("dividido",)  # miniaturas que o painel mostra (modelos da moldura + tela dividida)
-EDITAVEIS = {"aguardando_etapa", "pendente_revisao", "reprovado", "erro"}
+EDITAVEIS = ("aguardando_etapa", "pendente_revisao", "reprovado", "erro")
 ETAPAS_EXECUTAVEIS = ("analise", "edicao")
 DURACAO_MIN_SEG, DURACAO_MAX_SEG = 8.0, 180.0
 MAX_CORTES = 10
@@ -231,6 +232,154 @@ def rodar_etapa(canal: str, pasta: str, etapa: str, corpo: dict = Body(default={
     envio = srv._iniciar_processo(canal, args, live.get("url", ""), titulo=live.get("titulo", ""),
                                   dono=(p.status.get("fonte") or {}).get("nome", ""), projeto=p.id, etapa=etapa)
     return {"ok": True, "envio": envio["id"]}
+
+
+# ------------------------------------------------------------------ reiniciar uma etapa
+ETAPAS_REINICIAVEIS = ("baixar", "momentos", "editar", "legenda", "textos")
+
+
+@router.post("/api/projetos/{canal}/{pasta}/etapas/{etapa}/reiniciar")
+def reiniciar_etapa(canal: str, pasta: str, etapa: str):
+    """Recomeça do zero uma etapa de criação dos cortes (Baixar, Momentos, Editar, Legenda ou Textos)."""
+    srv = _srv()
+    if etapa not in ETAPAS_REINICIAVEIS:
+        _erro(404, "Esta etapa não pode ser reiniciada.")
+    p = srv._projeto(canal, pasta)
+    c = srv._canal_cortes(canal)
+    try:
+        with trava_publicacao(c):
+            exigir_sem_publicacao(p)
+            rodando = _processos_da_live(srv, p)
+            if p.estado not in EDITAVEIS + EM_ANDAMENTO:
+                _erro(409, "Esta live não pode ser reiniciada agora (já foi aprovada ou enviada).")
+            if not rodando and p.estado in EM_ANDAMENTO:
+                parado_ha = time.time() - _ultima_atividade(p)
+                if parado_ha < INATIVO_SEG:  # trabalho iniciado fora do painel (ex.: modo automático) ainda ativo
+                    _erro(409, "A equipe está trabalhando nesta live fora do painel (modo automático?). "
+                               f"Se travou, tente de novo daqui a {max(1, round((INATIVO_SEG - parado_ha) / 60))} min.")
+            for envio in rodando:  # trabalho em andamento pelo painel: interrompe antes de recomeçar
+                _interromper(envio["proc"])
+            return _reiniciar(srv, p, c, canal, etapa)
+    except ErroPublicacao as exc:
+        _erro(409, str(exc))
+
+
+EM_ANDAMENTO = ("em_producao", "aguardando_roteiro")
+INATIVO_SEG = 600  # sem nenhum arquivo da live mudar por 10 min, o trabalho é considerado travado
+
+
+def _processos_da_live(srv, p) -> list[dict]:
+    """Processos do painel ainda rodando para esta live (inclusive o download que criou o projeto)."""
+    vivos = []
+    for envio in list(srv._envios.values()):
+        if envio["proc"].poll() is not None:
+            continue
+        projeto = envio.get("projeto") or srv._estado_envio(envio).get("projeto")
+        if projeto == p.id:
+            vivos.append(envio)
+    return vivos
+
+
+def _ultima_atividade(p) -> float:
+    datas = [p.pasta.stat().st_mtime]
+    for arquivo in p.pasta.rglob("*"):
+        try:
+            datas.append(arquivo.stat().st_mtime)
+        except OSError:
+            continue
+    return max(datas)
+
+
+def _interromper(proc) -> None:
+    """Para o processo e os filhos dele (yt-dlp, ffmpeg)."""
+    import os
+    import signal
+    import subprocess
+
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=30)
+        else:
+            os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        proc.kill()
+
+
+def _rodar(srv, p, canal: str, args: list[str], etapa: str) -> dict:
+    live = p.status.get("live", {}) or {}
+    envio = srv._iniciar_processo(canal, args, live.get("url", ""), titulo=live.get("titulo", ""),
+                                  dono=(p.status.get("fonte") or {}).get("nome", ""), projeto=p.id, etapa=etapa)
+    return {"ok": True, "envio": envio["id"], "etapa": etapa}
+
+
+def _reiniciar(srv, p, c, canal: str, etapa: str) -> dict:
+    from esteira.cortes import orquestrador as orq
+
+    live = p.status.get("live", {}) or {}
+    if etapa == "baixar":
+        if p.status.get("rodada_de") or (p.status.get("etapas", {}).get("ingestao") or {}).get("rodada_de"):
+            _erro(409, "Esta é uma rodada extra da mesma live: reinicie o download na live original.")
+        if not live.get("url"):
+            _erro(409, "Não achei o link desta live para baixar de novo.")
+        p.definir_estado("descartado", "download reiniciado no painel")
+        from esteira.historico import Historico
+
+        Historico(c.caminho_db).atualizar(p.id, estado="descartado")
+        args = ["cortes", "processar", "--canal", canal, "--url", live["url"], "--sem-painel", "--forcar"]
+        if p.status.get("trecho"):
+            args += ["--trecho", p.status["trecho"]]
+        if p.status.get("opcoes"):
+            args += ["--opcoes", json.dumps(p.status["opcoes"], ensure_ascii=False)]
+        envio = srv._iniciar_processo(canal, args, live["url"], titulo=live.get("titulo", ""),
+                                      dono=(p.status.get("fonte") or {}).get("nome", ""))
+        return {"ok": True, "envio": envio["id"], "etapa": etapa, "novo_projeto": True}
+
+    if _video_da_live(p) is None:
+        _erro(409, "A live ainda não foi baixada: reinicie a etapa Baixar.")
+    if etapa == "momentos":
+        return _rodar(srv, p, canal, ["cortes", "continuar", "--projeto", p.id, "--a-partir-de", "analise",
+                                      "--ate", "analise", "--sem-painel"], "analise")
+
+    cortes = p.ler("analise/cortes.json", []) or []
+    if not cortes:
+        _erro(409, "Escolha os momentos antes de reiniciar esta etapa.")
+    if etapa == "editar":
+        p.p("cortes", "cache_edicao.json").unlink(missing_ok=True)  # refaz todos os vídeos do zero
+        return _rodar(srv, p, canal, ["cortes", "continuar", "--projeto", p.id, "--a-partir-de", "edicao",
+                                      "--sem-painel"], "edicao")
+    if etapa == "legenda":
+        editadas = [k for k in cortes if k.get("legenda_editada")
+                    or p.p("cortes", f"corte_{int(k['indice'])}_legenda_editada.json").exists()]
+        if not editadas:
+            _erro(409, "Todas as legendas já são as automáticas: não há o que reiniciar.")
+        for k in cortes:
+            k["legenda_editada"] = False
+            p.p("cortes", f"corte_{int(k['indice'])}_legenda_editada.json").unlink(missing_ok=True)
+        p.salvar("analise/cortes.json", cortes)
+        return _rodar(srv, p, canal, ["cortes", "continuar", "--projeto", p.id, "--a-partir-de", "edicao",
+                                      "--sem-painel"], "edicao")
+
+    # textos: volta título, descrição e tags de cada Short ao que a equipe escreveu (sem refazer os vídeos)
+    shorts = p.ler("shorts/shorts.json", []) or []
+    meta = p.ler("metadados.json", {}) or {}
+    if not shorts or not meta.get("shorts"):
+        _erro(409, "Os Shorts ainda não foram editados: não há textos para reiniciar.")
+    fonte = orq.fontes.Fonte(**{"nome": "", "url": "", "plataforma": "", **(p.status.get("fonte") or {})})
+    por_indice = {int(r["indice"]): r for r in shorts}
+    novos = []
+    for velho in meta["shorts"]:
+        r = por_indice.get(int(velho["indice"]))
+        if not r:
+            novos.append(velho)
+            continue
+        novo = orq._meta_short(r, {k: velho[k] for k in ("destinos",) if k in velho}, fonte.texto_credito, live, c, p.status)
+        novo["selecionado"] = velho.get("selecionado", True)
+        novos.append({**{k: v for k, v in velho.items() if k not in ("editado", "instagram_legenda")}, **novo})
+    meta["shorts"] = novos
+    p.salvar("metadados.json", meta)
+    p.evento("Textos dos Shorts reiniciados no painel")
+    return {"ok": True, "etapa": etapa, "envio": None}
 
 
 # ------------------------------------------------------------------ copiloto

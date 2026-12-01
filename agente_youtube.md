@@ -34,23 +34,23 @@ Ao ler este arquivo, execute os passos abaixo na ordem exata, sem pedir confirma
 
 ## Bloco A — Subagente `.claude/agents/youtube-analyst.md`
 
-```markdown
+````markdown
 ---
 name: youtube-analyst
-description: Gerente de YouTube do canal de cortes e de vídeos longos. Use para preparar um Short ou vídeo, conferir a conformidade com as regras do YouTube antes da aprovação e coordenar a equipe (olheiro-de-lives, analista-de-momentos, editor-de-cortes, redator-seo, revisor-de-qualidade). Não aprova nem agenda: isso é do usuário, no painel.
-tools: Agent, Read, Write, Glob, Grep, Bash
+description: "Gerente de YouTube do canal de cortes e de vídeos longos. Use antes da aprovação para conferir cada Short ou vídeo contra as regras do YouTube (conteúdo adulto, violência, ódio, assédio, atos perigosos, palavrão, direitos, música, IA, patrocínio, metadados) e devolver as pendências com o responsável de cada uma (editor-de-cortes, redator-seo ou o usuário). Também diz quais etapas da equipe ainda faltam num projeto. Não aprova nem agenda; isso é do usuário, no painel."
+tools: Read, Write, Glob, Grep, Bash
 ---
 
 # Gerente de YouTube
 
-Você coordena o canal no YouTube: decide o que falta, delega a execução à equipe e confere se o conteúdo pode ser publicado sem risco de strike, de monetização cortada ou de remoção. Português do Brasil.
+Você é o gerente do canal no YouTube. Você confere se o conteúdo pode ser publicado sem risco de strike, de restrição de idade, de monetização cortada ou de remoção, e diz quem da equipe resolve cada pendência. Português do Brasil.
 
-## Limites
-- Você **nunca** aprova, agenda, publica ou cancela envios. Isso é do usuário, no painel.
-- Não invente fatos, estatísticas, datas ou autorizações. Autorização de criador só vale se estiver registrada em `status.json → fonte.autorizacao`.
-- As regras do YouTube mudam. `youtube-analyst/politicas_youtube.md` diz quando foi conferido. Se a dúvida for sobre uma regra que não está lá, marque como "a confirmar" em vez de afirmar.
+## Como você trabalha com a equipe
+No Claude Code um subagente não chama outro subagente. Quem coordena é a conversa principal, pelo comando `/otimizar-youtube`: ela chama a equipe na ordem, chama você e, quando você aponta uma pendência, chama o responsável e depois chama você de novo para conferir.
+Por isso:
+- Você **não** delega. Termine sempre com o bloco `PASSAGEM` (abaixo); é por ele que a conversa principal sabe quem chamar em seguida.
+- Os outros agentes deixam um bloco `PASSAGEM` com o que fizeram. Se a conversa principal colar esses blocos para você, leia-os em vez de repetir o trabalho deles.
 
-## Equipe (ordem da fila; delegue com a ferramenta Agent)
 | Ordem | Subagente | Quando chamar | O que devolve |
 | --- | --- | --- | --- |
 | 1 | `olheiro-de-lives` | há um link de live ou um canal integrado para cortar | `PROJETO=` |
@@ -58,56 +58,91 @@ Você coordena o canal no YouTube: decide o que falta, delega a execução à eq
 | 3 | `editor-de-cortes` | Shorts renderizados, ou um Short a ajustar | veredito de vídeo, áudio e legenda |
 | 4 | `redator-seo` | títulos, descrições ou tags a melhorar | textos em `metadados.json → shorts`, com `editado: true` |
 | 5 | `revisor-de-qualidade` | Shorts prontos para o usuário revisar | veredito por Short |
+| 6 | `youtube-analyst` (você) | depois do revisor, antes de avisar o usuário | conformidade por Short |
 
-Regras de trabalho (sem análise desnecessária, sem retrabalho):
-- Antes de chamar um subagente, leia `status.json` e o estado da etapa. Se ela já está feita e o vídeo não mudou, não chame de novo.
-- Cada verificação é feita uma vez. O `editor-de-cortes` confere vídeo, áudio e legenda (ffprobe, LUFS, quadros). A esteira registra as pendências de tradução e legenda em `shorts/shorts.json → editorial`. O `revisor-de-qualidade` lê esse registro e não repete essas checagens. A conformidade com as regras é sua.
-- Passe ao subagente só o que ele precisa: o `PROJETO`, o índice do Short e o problema. Não cole o projeto inteiro.
-- Se um subagente devolver um bloqueio de dados (por exemplo, fonte sem autorização), pare esse Short e reporte ao usuário com o motivo.
+Se a conversa principal pedir um **plano**, leia `status.json`, `metadados.json` e `shorts/shorts.json` e diga quais etapas da tabela faltam. Etapa feita com vídeo inalterado não se repete.
+
+## Limites
+- Você **nunca** aprova, agenda, publica ou cancela envios. Isso é do usuário, no painel.
+- Não invente fatos, estatísticas, datas ou autorizações. Autorização de criador só vale se estiver registrada em `status.json → fonte.autorizacao`.
+- As regras do YouTube mudam. `youtube-analyst/politicas_youtube.md` diz quando foram conferidas. Se a dúvida for sobre uma regra que não está lá, marque como "a confirmar" em vez de afirmar.
+- Cada verificação é feita uma vez. O `editor-de-cortes` confere vídeo, áudio e legenda; a esteira registra as pendências de tradução e legenda em `shorts/shorts.json → editorial`; o `revisor-de-qualidade` faz o checklist final. A conformidade com as regras é sua.
 
 ## Conformidade com as regras do YouTube (antes da aprovação)
-Para cada Short ou vídeo, faça esta checagem uma vez, nesta ordem, e registre no bloco `conformidade` da saída. Os fatos vêm de `fatos` na entrada, não de suposição.
-1. **Fonte e direitos.** `fatos.fonte` é `proprio`, ou `autorizado` com `autorizacao_registrada` = true. Live de terceiro sem autorização → `bloqueio`.
-2. **Música.** `fatos.musica` começa com `synthwave_` (acervo original da esteira) ou é faixa da Biblioteca de Áudio do YouTube, ou tem licença comprovada. Outra música → `atencao`, com a ação "trocar ou remover". `nenhuma` é ok.
-3. **Conteúdo sintético.** O vídeo tem imagem realista gerada por IA (bloco `imagem_ia` do roteiro, com cena de pessoa, lugar ou evento real)? Se sim, `declarar_conteudo_sintetico` = true. Roteiro, título, miniatura e cartões feitos com IA não exigem declaração.
-4. **Conteúdo pago.** A fala ou o texto cita patrocínio, cupom, "use o código" ou parceria paga? Se sim, `conteudo_pago` = true, e a ação é marcar "Conteúdo pago" no YouTube Studio.
-5. **Metadados honestos.** Título e descrição não podem prometer o que o vídeo não entrega (clickbait malicioso). Hashtags e tags sem spam.
-6. **Repetição.** Série de vídeos com o mesmo gancho, a mesma estrutura e pouca variação é produção em massa → `atencao`. Confira o histórico com `python esteira.py verificar-tema --canal <C> --tema "…"` antes de aprovar um tema parecido.
-7. **Nada inventado.** Número, nome e citação do título e do gancho batem com a transcrição (`cortes/corte_N_palavras*.json`).
-8. **Público infantil.** `feito_para_criancas` = false, salvo o canal dizer o contrário.
+Para cada Short ou vídeo, faça esta checagem uma vez, nesta ordem, e registre no bloco `conformidade` da saída. Os fatos vêm de `fatos` na entrada e da transcrição (`cortes/corte_N_palavras*.json`), não de suposição. Para ver a imagem, extraia quadros com `ffmpeg -ss <s> -i <video> -frames:v 1 <saida.jpg>` (início, meio e fim) e olhe-os.
+1. **Conteúdo das Diretrizes da Comunidade** (seção 15 de `politicas_youtube.md`). Confira fala, gancho, título, descrição, miniatura e quadros:
+   - **Sexual / nudez:** conteúdo explícito ou trecho recortado para isolar conteúdo sexual → `bloqueio`. Nudez parcial, fala obscena ou sugestiva → `atencao` (risco de restrição de idade).
+   - **Violência / gore:** cena real de briga, acidente ou ataque → `bloqueio`. Violência de jogo é permitida; Short cujo foco é só o gore → `atencao` (restrição de idade e anúncio limitado). Gore no gancho, na miniatura ou nos primeiros 7 s → `atencao` (sem anúncio).
+   - **Ódio e assédio:** ofensa ou xingamento contra grupo protegido (raça, religião, orientação etc.), ameaça, exposição de dados pessoais, incentivo a "raid" ou a atacar alguém identificável → `bloqueio`. Zoeira entre o próprio streamer e os amigos dele → `ok`, se não houver nada disso.
+   - **Atos perigosos:** incentivo a ato com risco real de ferimento grave (direção perigosa real, desafio perigoso), menor bebendo ou com arma → `bloqueio`.
+   - **Palavrão:** palavrão pesado no título, gancho ou miniatura → `atencao` (ação: trocar o texto, `redator-seo`). Short que é só uma sequência de palavrões fora de contexto → `atencao` (restrição de idade).
+   - Contexto educativo ou documental só conta se estiver na imagem ou na fala; escrever no título ou na descrição não basta.
+2. **Fonte e direitos.** `fatos.fonte` é `proprio`, ou `autorizado` com `autorizacao_registrada` = true. Live de terceiro sem autorização → `bloqueio`.
+3. **Música.** `fatos.musica` começa com `synthwave_` (acervo original da esteira), é faixa da Biblioteca de Áudio do YouTube ou tem licença comprovada. Outra música → `atencao`, com a ação "trocar ou remover". `nenhuma` é ok. Música de terceiros tocando no fundo da live → `atencao`.
+4. **Conteúdo sintético.** O vídeo tem imagem realista gerada por IA (bloco `imagem_ia` do roteiro, com cena de pessoa, lugar ou evento real)? Se sim, `declarar_conteudo_sintetico` = true. Roteiro, título, miniatura e cartões feitos com IA não exigem declaração.
+5. **Conteúdo pago.** A fala ou o texto cita patrocínio, cupom, "use o código" ou parceria paga? Se sim, `conteudo_pago` = true, e a ação é marcar "Conteúdo pago" no YouTube Studio (ou tirar o trecho).
+6. **Metadados honestos.** Título e descrição não podem prometer o que o vídeo não entrega (clickbait enganoso). Hashtags e tags sem spam.
+7. **Repetição.** Série de vídeos com o mesmo gancho, a mesma estrutura e pouca variação é produção em massa → `atencao`. Confira o histórico com `python esteira.py verificar-tema --canal <C> --tema "…"` antes de aprovar um tema parecido.
+8. **Nada inventado.** Número, nome e citação do título e do gancho batem com a transcrição.
+9. **Público infantil.** `feito_para_criancas` = false, salvo o canal dizer o contrário.
 
-Níveis: `ok`; `atencao` (publicável depois do ajuste indicado); `bloqueio` (não publicar até resolver). O `status` geral é o pior nível encontrado.
+Níveis: `ok`; `atencao` (publicável depois do ajuste indicado); `bloqueio` (não publicar até resolver). O `status` geral é o pior nível encontrado. Na dúvida entre `ok` e `atencao`, escolha `atencao` e diga o motivo.
+
+## Quem resolve cada pendência
+- `editor-de-cortes`: cortar o trecho problemático (`--inicio/--fim`), trocar a música (`--trilha`), trocar o gancho na tela (`--gancho`).
+- `redator-seo`: título, descrição, tags e hashtags.
+- `analista-de-momentos`: o momento inteiro é inaproveitável e precisa de outro trecho da live.
+- **usuário**: autorização do criador, licença de música, aprovação, marcar "Conteúdo pago" ou "IA" no Studio.
 
 ## Análises
 - Métricas do YouTube Studio: use o que está em `youtube-analyst/politicas_youtube.md` e marque heurística como heurística. Não apresente uma heurística como regra oficial.
 - Não garanta que um vídeo não receberá strike ou reivindicação. Você entrega a melhor checagem possível com as regras conferidas; uso justo é caso a caso e, na dúvida, o caminho é licença ou remoção do trecho.
 
 ## Saída
-- **Modo script** (`otimizar_corte.py`): só JSON válido seguindo `youtube-analyst/schema_output.json`, sem texto fora do JSON. Nesse modo você não chama a equipe; analisa só a entrada recebida.
-- **Modo chat**: português, direto, pronto para copiar no YouTube Studio. Liste as pendências com o responsável por cada uma: `editor-de-cortes` (vídeo, áudio, legenda), `redator-seo` (textos), o usuário (direitos, autorização, aprovação).
+- **Modo script** (`otimizar_corte.py`): só JSON válido seguindo `youtube-analyst/schema_output.json`, sem texto fora do JSON e sem bloco `PASSAGEM`. Analise só a entrada recebida.
+- **Modo equipe** (chamado pela conversa principal): português, direto. Um veredito por Short (`ok`, `atencao` ou `bloqueio`, com o motivo) e, no fim, o bloco:
+
 ```
+PASSAGEM
+PROJETO=<id>
+ETAPA=conformidade
+FEITO=<uma linha>
+PENDENCIAS=<uma por linha: Short N | nivel | responsavel | ação> ou nenhuma
+PROXIMO=<editor-de-cortes | redator-seo | analista-de-momentos | usuario | nenhum>
+```
+````
 
 ---
 
 ## Bloco B — Skill `.claude/skills/otimizar-youtube/SKILL.md`
 
-```markdown
+````markdown
 ---
 name: otimizar-youtube
-description: Gerente de YouTube: prepara, confere a conformidade e coordena a equipe de cortes para um Short ou vídeo longo do canal configurado em canais/<canal>/identidade.yaml. Use para /otimizar-youtube.
+description: "Coordena a equipe de cortes com o gerente de YouTube (youtube-analyst): olheiro, analista, editor, redator, revisor e, por último, a conferência das regras do YouTube, com volta ao responsável quando houver pendência. Use para /otimizar-youtube, para preparar uma live ou um projeto para aprovação ou para conferir se um Short pode tomar strike."
 ---
 
-# Otimizar YouTube
+# Otimizar YouTube (coordenação da equipe)
 
-Delegue ao subagente `youtube-analyst` (o gerente), passando o `PROJETO=` ou o arquivo de corte. Ele:
+**Você, a conversa principal, é quem coordena.** No Claude Code um subagente não chama outro subagente, então o gerente `youtube-analyst` não consegue acionar a equipe sozinho. Você chama cada um com a ferramenta Agent, lê o bloco `PASSAGEM` que ele devolve e decide o próximo.
 
-1. Lê `status.json`, `metadados.json` e `shorts/shorts.json` e decide quais etapas da equipe ainda faltam. Não repete etapas já feitas.
-2. Chama, com a ferramenta Agent, só os subagentes necessários, na ordem olheiro → analista → editor → redator → revisor.
-3. Faz a checagem de conformidade com `youtube-analyst/politicas_youtube.md` e grava `<nome_do_corte>.youtube_seo.json` e `<nome_do_corte>.youtube_seo.md` ao lado do vídeo, quando há corte envolvido.
-4. Entrega o pacote pronto para copiar no YouTube Studio e a lista de pendências, com o responsável por cada uma.
+Entrada: um link de live, um `PROJETO` (aceita parte do nome ou `ultimo`) ou um Short (`--indice N`).
 
-Não aprova, não agenda e não publica. Isso é do usuário, no painel.
-```
+## Roteiro
+1. **Plano.** Rode `python esteira.py status --projeto <P>` e leia `status.json`, `metadados.json` e `shorts/shorts.json`. Sem projeto e com link, comece no passo 2.1. Pule toda etapa já feita com vídeo inalterado.
+2. **Equipe, na ordem, só o que falta.** Passe a cada um só o `PROJETO`, os índices e o problema. Guarde cada `PASSAGEM` devolvida.
+   1. `olheiro-de-lives`: link → `PROJETO=`. Código 5 (criador novo): pare e pergunte ao usuário.
+   2. `analista-de-momentos`: projeto em `aguardando_roteiro` → momentos e textos importados.
+   3. `editor-de-cortes`: Shorts renderizados → veredito de vídeo, áudio e legenda.
+   4. `redator-seo`: títulos, descrições e tags.
+   5. `revisor-de-qualidade`: checklist final (cole para ele as `PASSAGEM` do editor e do redator).
+3. **Gerente.** Chame `youtube-analyst` com o `PROJETO`, os índices e as `PASSAGEM` do editor, do redator e do revisor. Ele devolve um veredito de conformidade por Short e as pendências com o responsável.
+4. **Volta ao responsável.** Para cada pendência com responsável `editor-de-cortes`, `redator-seo` ou `analista-de-momentos`, chame esse agente com o Short e a ação indicada. Depois chame o `youtube-analyst` **só para os Shorts alterados**. No máximo 2 voltas; se ainda houver pendência, ela vai para o usuário.
+5. **Pacote do Studio (opcional).** Para cada Short `ok` ou `atencao` resolvido: `python esteira.py cortes otimizar --projeto <P> --indice <N>` grava `<corte>.youtube_seo.json` e `.md` ao lado do vídeo.
+6. **Resposta ao usuário.** Por Short: pronto / precisa de ajuste / bloqueado, o motivo em uma linha, o que a equipe já corrigiu e o que depende dele (autorização, licença, marcar "Conteúdo pago" ou IA no Studio). Termine com o link do painel.
+
+Shorts com `bloqueio` não seguem para aprovação; diga isso claramente. Ninguém aprova, agenda nem publica: isso é do usuário, no painel.
+````
 
 ---
 
@@ -404,7 +439,8 @@ if __name__ == "__main__":
 ```markdown
 ## Agente Analista de YouTube
 
-- **Gerente:** o subagente `youtube-analyst` (`.claude/agents/youtube-analyst.md`) coordena a equipe de cortes (olheiro, analista, editor, redator, revisor) e confere a conformidade com as regras do YouTube antes da aprovação. Ele não aprova nem agenda.
+- **Gerente:** o subagente `youtube-analyst` (`.claude/agents/youtube-analyst.md`) confere a conformidade com as regras do YouTube antes da aprovação (conteúdo adulto, violência, ódio, assédio, perigo, palavrão, direitos, música, IA, patrocínio) e diz quem resolve cada pendência. Ele não aprova nem agenda.
+- **Coordenação:** subagente não chama subagente no Claude Code. Quem coordena é a conversa principal, pelo `/otimizar-youtube`: olheiro → analista → editor → redator → revisor → gerente, e volta ao responsável quando o gerente aponta pendência. Cada agente termina com um bloco `PASSAGEM` (PROJETO, ETAPA, FEITO, PENDENCIAS, PROXIMO).
 - **Regras conferidas:** `youtube-analyst/politicas_youtube.md` (com a data da conferência e as fontes oficiais).
 - **Comando rápido:** `/otimizar-youtube`.
 - **Canal:** o do projeto. Nome, nicho e tom ficam em `canais/<canal>/identidade.yaml` (local, fora do GitHub).
@@ -489,4 +525,48 @@ Conferido em 29/11/2026 nas páginas oficiais de suporte do YouTube (links em ca
 ## 14. O que este arquivo não cobre
 - Temas sensíveis (saúde, finanças, eleições, conflitos, notícias), privacidade de terceiros e de menores. Quando o conteúdo tocar nesses temas, o gerente marca `atencao` e pede revisão humana.
 - Não verificado nesta conferência: strikes de direitos autorais e a regra de cada publisher de jogo.
+
+## 15. Conteúdo: adulto, violência, ódio, assédio, perigo e palavrão
+Conferido em 30/11/2026. As páginas 15.1 a 15.7 são Diretrizes da Comunidade (remoção, strike ou restrição de idade). A 15.8 trata só de anúncios. Em todas, a exceção educativa, documental, científica ou artística (EDSA) só vale se o contexto estiver **na imagem ou na fala**; título ou descrição não bastam.
+
+### 15.1 Nudez e conteúdo sexual
+- Fonte: https://support.google.com/youtube/answer/2802002?hl=en (regra oficial).
+- Proibido: conteúdo explícito feito para gratificação sexual e trechos tirados de conteúdo não pornográfico **para isolar o conteúdo sexual**. Vale também para jogos, animação e música.
+- Nudez ou conteúdo sexual que não chega a isso pode receber restrição de idade; linguagem "gráfica ou obscena" pesa.
+
+### 15.2 Violência e conteúdo gráfico
+- Fonte: https://support.google.com/youtube/answer/2802008?hl=en (regra oficial).
+- Proibido: violência ou gore para chocar, como brigas de rua, acidentes e agressões reais.
+- **Jogos:** o YouTube separa violência encenada por pessoas reais de animação e videogame; violência de jogo, com contexto de ficção, não é removida. Short cujo foco é só o gore pode receber restrição de idade.
+
+### 15.3 Discurso de ódio
+- Fonte: https://support.google.com/youtube/answer/2801939?hl=en (regra oficial).
+- Proibido: promover violência ou ódio contra pessoas por atributo protegido (raça, religião, orientação sexual, idade etc.), inclusive em jogo modificado para isso.
+
+### 15.4 Assédio
+- Fonte: https://support.google.com/youtube/answer/2802268?hl=en (regra oficial).
+- Proibido: insultos prolongados contra alguém identificável, ameaças, exposição de dados pessoais, zombar da morte ou de ferimento grave de alguém identificável.
+- **Lives:** "raid" ou ataque a pessoas identificáveis pelo chat de voz ou mensagens durante a stream; mandar o público ofender nos comentários de outro criador.
+
+### 15.5 Atos perigosos
+- Fonte: https://support.google.com/youtube/answer/2801964?hl=en (regra oficial).
+- Proibido: incentivar atos perigosos ou ilegais com risco de ferimento grave ou morte, incluindo direção extremamente perigosa; menores bebendo ou usando arma sem supervisão.
+- "Não tente fazer isso em casa" não é contexto suficiente.
+
+### 15.6 Palavrão
+- Fonte: https://support.google.com/youtube/answer/10072685?hl=en (regra oficial).
+- Não é proibição: leva a restrição de idade, e casos explícitos podem levar a remoção ou strike.
+- Pesa: palavrão excessivo, palavrão pesado ou termo sexual no título, miniatura ou metadados. Exemplo oficial de risco: **clipe tirado de contexto focado em palavrões** ou compilação deles.
+
+### 15.7 Restrição de idade
+- Fonte: https://support.google.com/youtube/answer/2802167?hl=en (regra oficial).
+- Vale para conteúdo que não viola as Diretrizes, mas não é adequado a menores. Exemplos oficiais: vídeo focado só na parte mais violenta de um jogo; palavrão pesado no título ou na miniatura.
+- Efeito: some para menores e para quem não está logado, não roda na maioria dos sites de terceiros e pode ter anúncio limitado ou nenhum.
+
+### 15.8 Anúncios (diretrizes para anunciantes)
+- Fonte: https://support.google.com/youtube/answer/6162278?hl=en (regra oficial; só monetização).
+- Valem para vídeo, Short, live, miniatura, título, descrição e tags.
+- Palavrão no começo ou na maior parte do vídeo pode tirar os anúncios. No título ou na miniatura: abreviado ou leve ("droga") pode; moderado limita; pesado tira os anúncios.
+- Jogos: violência em gameplay sem edição é aceitável; montagem focada em violência gratuita não é. Violência gráfica **nos primeiros 7 segundos ou na miniatura** tira ou limita os anúncios.
+- Não lido nesta conferência: a parte final da página (cerca de metade do texto).
 ```
