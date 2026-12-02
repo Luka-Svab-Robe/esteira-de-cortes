@@ -12,6 +12,7 @@ import { formularioConferencia, painelAprovar, painelValidarTodos } from "./revi
 import { secaoAgente, secaoAnalise } from "./agente_revisao.js";
 import { atualizarBarra, barraProgresso } from "./progresso.js";
 import { ligarTempoHumano } from "./tempo_humano.js";
+import { faixaLiberar, liberarParaRefazer, podeLiberar, precisaLiberar } from "./refazer.js";
 import { atualizarPrevia, edicoes, limparRascunho, limparTextosEnviados, painelTextos, salvarTextos, sobreposicaoRefazendo, temRascunho } from "./textos.js";
 
 export const ETAPAS = [
@@ -200,6 +201,10 @@ async function abrirEtapa(painel, p, etapa) {
   else conteudo = await painelPublicar(p, aoMudar);
   if (painel.pedido !== pedido) return;
   painel.replaceChildren(conteudo);
+  if (["momentos", "legenda", "textos"].includes(etapa)) {  // travadas por envio: a mesma tela de alertas libera
+    const faixa = faixaLiberar(p, aoMudar, etapa);
+    if (faixa) painel.prepend(faixa);
+  }
   const reiniciar = botaoReiniciar(p, etapa, aoMudar);
   if (reiniciar) painel.append(reiniciar);
 }
@@ -223,7 +228,8 @@ function botaoReiniciar(p, etapa, aoMudar) {
   if (!regra || !regra.pronta(p)) return null;
   const travada = p.tem_envios || p.cancelamento || p.shorts.some((s) => s.youtube?.id);
   // "em produção" também vale: se travou, recomeça; se a equipe está nela, o trabalho atual é interrompido
-  const pode = !travada && !p.publicando && [...EDITAVEIS, "em_producao", "aguardando_roteiro"].includes(p.estado);
+  // com envios, o botão continua disponível: a tela de alertas cancela os agendamentos só na esteira antes
+  const pode = (!travada && !p.publicando && [...EDITAVEIS, "em_producao", "aguardando_roteiro"].includes(p.estado)) || podeLiberar(p);
   const andamento = p.trabalhando || ["em_producao", "aguardando_roteiro"].includes(p.estado);
   const botao = el("button", { class: "botao pequeno perigo", type: "button", text: "↺ Reiniciar etapa",
     title: pode ? regra.detalhe : "Só dá para reiniciar antes de aprovar e quando nada foi enviado.",
@@ -231,7 +237,9 @@ function botaoReiniciar(p, etapa, aoMudar) {
   botao.disabled = !pode;
   botao.addEventListener("click", async () => {
     const detalhe = andamento ? `${regra.detalhe} Se a equipe ainda estiver trabalhando nesta live, o trabalho atual é interrompido.` : regra.detalhe;
-    if (!(await confirmar(regra.pergunta, { ok: "Reiniciar", perigo: true, detalhe }))) return;
+    if (precisaLiberar(p)) {  // uma tela só: alertas + o que a etapa faz, com o OK para seguir
+      if (!(await liberarParaRefazer(p, `${regra.pergunta} ${detalhe}`))) return;
+    } else if (!(await confirmar(regra.pergunta, { ok: "Reiniciar", perigo: true, detalhe }))) return;
     await comCarregando(botao, "Reiniciando…", async () => {
       try {
         const r = await postar(`${projetoUrl(p)}/etapas/${etapa}/reiniciar`);
@@ -284,8 +292,9 @@ function painelEditar(p, editavel, aoMudar) {
   if (p.estado === "erro") preencherFalhaEdicao(falha, p);
   let modelo = (p.opcoes && p.opcoes.modelo) || c.modelo || "padrao";
   const botao = el("button", { class: "botao cta", type: "button", text: p.shorts.length ? "↻ Refazer todos os Shorts" : "🎬 Editar os Shorts agora" });
-  botao.disabled = !editavel || p.etapa < 2;
+  botao.disabled = !(editavel || podeLiberar(p)) || p.etapa < 2;
   botao.addEventListener("click", () => comCarregando(botao, "Enviando ao editor…", async () => {
+    if (!(await liberarParaRefazer(p, "Refazer todos os Shorts: os vídeos são editados de novo; os textos que você escreveu continuam."))) return;
     try {
       await postar(`${projetoUrl(p)}/etapas/edicao`, { opcoes: { modelo } });
       avisar("O editor começou. Acompanhe a barra de progresso.", "ok");

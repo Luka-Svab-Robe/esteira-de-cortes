@@ -158,6 +158,14 @@ def canais():
     return resultado
 
 
+def _publicacao_ativa(p) -> bool:
+    from esteira.guarda_edicao import tem_publicacao_ativa
+    try:
+        return tem_publicacao_ativa(p)
+    except Exception:
+        return True
+
+
 def _instagram_info(canal):
     from esteira.instagram_conexao import situacao
     try:
@@ -390,6 +398,7 @@ def _resumo_cortes(p: Projeto) -> dict:
                      key=lambda e: e["inicio"])
     return {"id": p.id, "canal": p.canal_id, "estado": p.estado, "estado_texto": ESTADOS.get(p.estado, p.estado),
             "versao_previa": versao_previa(p), "tem_envios": p.tem_envios_youtube(),
+            "publicacao_ativa": _publicacao_ativa(p),
             "instagram_perfil": _instagram_info(canal_do_projeto).get("perfil", {}) if canal_do_projeto else {},
             "detalhe": progresso.mensagem_de_erro(st.get("detalhe_estado")) if p.estado == "erro"
                         else st.get("detalhe_estado", ""), "criado_em": st.get("criado_em", ""),

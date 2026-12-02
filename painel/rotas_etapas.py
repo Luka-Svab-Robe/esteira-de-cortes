@@ -234,6 +234,44 @@ def rodar_etapa(canal: str, pasta: str, etapa: str, corpo: dict = Body(default={
     return {"ok": True, "envio": envio["id"]}
 
 
+# ------------------------------------------------------------------ liberar uma live já publicada para refazer
+@router.post("/api/projetos/{canal}/{pasta}/refazer/preparar")
+def preparar_refazer(canal: str, pasta: str):
+    """Alertas antes de refazer uma live com envios: lê o YouTube (só leitura) e sincroniza o registro local."""
+    from esteira import cancelamento_local
+    from esteira.trava_publicacao import CanalOcupado
+
+    srv = _srv()
+    p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    if _ocupado(p.id):
+        _erro(409, "Aguarde o trabalho em andamento nesta live terminar.")
+    try:
+        return cancelamento_local.preparar(p, c)
+    except CanalOcupado:
+        _erro(409, "O canal está ocupado com outra operação. Tente de novo em instantes.")
+    except ErroPublicacao as exc:
+        _erro(409, str(exc))
+
+
+@router.post("/api/projetos/{canal}/{pasta}/refazer/cancelar-local")
+def cancelar_local_para_refazer(canal: str, pasta: str, corpo: dict = Body(...)):
+    """Cancela os agendamentos só na esteira (sem tocar no YouTube nem no Instagram) para liberar o refazer."""
+    from esteira import cancelamento_local
+    from esteira.trava_publicacao import CanalOcupado
+
+    srv = _srv()
+    p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    if _ocupado(p.id):
+        _erro(409, "Aguarde o trabalho em andamento nesta live terminar.")
+    try:
+        return cancelamento_local.cancelar(p, c, str(corpo.get("codigo") or ""),
+                                           revisor=(sessao.USUARIO.get() or {}).get("id"))
+    except CanalOcupado:
+        _erro(409, "O canal está ocupado com outra operação. Tente de novo em instantes.")
+    except ErroPublicacao as exc:
+        _erro(409, str(exc))
+
+
 # ------------------------------------------------------------------ reiniciar uma etapa
 ETAPAS_REINICIAVEIS = ("baixar", "momentos", "editar", "legenda", "textos")
 
