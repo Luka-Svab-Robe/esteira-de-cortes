@@ -106,7 +106,7 @@ def _ativar_linux(canal_id: str, h: int, m: int, script: Path, intervalo: int | 
         pasta.mkdir(parents=True, exist_ok=True)
         nome = f"esteira-{canal_id}"
         (pasta / f"{nome}.service").write_text(
-            f"[Unit]\nDescription=Esteira Canal Dark - worker {canal_id}\n\n[Service]\nType=oneshot\n"
+            f"[Unit]\nDescription=Esteira Canal Dark - {_descricao(canal_id)}\n\n[Service]\nType=oneshot\n"
             f'ExecStart="{script}"\n', encoding="utf-8")  # aspas: a pasta "Esteira de Cortes" tem espaços
         (pasta / f"{nome}.timer").write_text(
             f"[Unit]\nDescription=Esteira Canal Dark - agenda {canal_id}\n\n[Timer]\n"
@@ -133,6 +133,11 @@ def _calendario_cron(h: int, m: int, intervalo: int | None) -> str:
     if not intervalo:
         return f"{m} {h} * * *"
     return f"*/{intervalo} * * * *" if intervalo < 60 else f"0 */{max(1, intervalo // 60)} * * *"
+
+
+def _descricao(nome: str) -> str:
+    """Rótulo legível da unidade: vigia dos agendados (`vigia@C`) ou worker de produção do canal."""
+    return f"vigia dos agendados {nome.split('@', 1)[1]}" if nome.startswith("vigia@") else f"worker {nome}"
 
 
 def _systemd_usuario_disponivel() -> bool:
