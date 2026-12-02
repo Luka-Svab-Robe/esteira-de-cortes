@@ -35,7 +35,7 @@ jobs:
     env:
       PYTHONIOENCODING: utf-8
       PYTHONUTF8: "1"
-      ESTEIRA_VIGIA_AUTOMATICA: "0"  # nunca cria tarefa no agendador do sistema
+      # Sem ESTEIRA_VIGIA_AUTOMATICA=0: os testes da vigia substituem o agendador do sistema e precisam dela ligada.
     steps:
       - uses: actions/checkout@v4
 
