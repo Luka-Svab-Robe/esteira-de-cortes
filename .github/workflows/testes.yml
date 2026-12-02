@@ -1,0 +1,88 @@
+# Roda os testes offline da esteira a cada envio para a main e em pull requests.
+# Nada aqui publica, usa contas reais ou chama API paga: os testes usam dados temporários e fornecedores falsos.
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: Testes (${{ matrix.nome }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: Windows
+            os: windows-latest
+            python: "3.13"
+            dependencias: instalador/versoes-validadas.txt  # conjunto validado (gerado no Windows)
+          - nome: Linux
+            os: ubuntu-latest
+            python: "3.12"
+            dependencias: requirements.txt
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: "1"
+      ESTEIRA_VIGIA_AUTOMATICA: "0"  # nunca cria tarefa no agendador do sistema
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: ${{ matrix.dependencias }}
+
+      - name: FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+
+      - name: Dependências Python
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r ${{ matrix.dependencias }}
+
+      - name: Chromium do Playwright (Linux)
+        if: runner.os == 'Linux'
+        run: python -m playwright install --with-deps chromium
+
+      - name: Chromium do Playwright (Windows)
+        if: runner.os == 'Windows'
+        run: python -m playwright install chromium
+
+      - name: Suíte unittest
+        run: python -X utf8 -m unittest discover -s testes -p "teste_*.py"
+
+      - name: Suítes de cortes e plataforma
+        shell: bash
+        run: |
+          python -X utf8 testes/teste_cortes.py
+          python -X utf8 testes/teste_plataforma.py
+
+      - name: Roteiros de navegador
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          falhou=0
+          for roteiro in testes/teste_interface_*.py; do
+            echo "::group::$roteiro"
+            python -X utf8 "$roteiro" || { echo "::error file=$roteiro::roteiro falhou"; falhou=1; }
+            echo "::endgroup::"
+          done
+          exit $falhou
