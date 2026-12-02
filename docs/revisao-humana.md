@@ -17,3 +17,14 @@ O formulário recebe o player, título, descrição e identificação do conteú
 O rascunho da conferência é separado por conta/projeto/Short, nesta aba do navegador. Trocar etapa conserva os valores. Um rascunho de outra versão fica separado e precisa ser descartado antes de preencher a nova conferência. Resposta de salvamento não apaga anotação escrita depois do envio. Durante uma edição ou publicação ativa, o formulário fica indisponível; é preciso aguardar a edição ou concluir o cancelamento antes de alterar o veredito.
 
 Esta entrega não substitui revisão bilíngue quando necessária, não comprova direitos pela API e não conclui o piloto audiovisual do B08. O piloto continua dependendo de trechos autorizados e avaliação humana real.
+
+## Conferência posterior (piloto B08, 02/12/2026)
+
+A conferência acima fica bloqueada quando o projeto já tem envios no YouTube, porque ela libera a aprovação. Para o piloto de qualidade conferir Shorts que já foram ao YouTube (agendados, publicados ou retirados, inclusive os que passaram pelo "Validar tudo"), a aba **Agendados** tem, em cada Short, **"Conferir este Short (piloto)"**: player, os mesmos seis critérios e o motivo obrigatório para correção ou rejeição.
+
+- Fica em `revisao_posterior.json`, ligada ao ID do YouTube e à versão enviada. Se o envio mudar (outro ID), a conferência aparece como "Conferir de novo".
+- Não muda aprovação, estado do projeto, agenda nem vídeo. Problema num Short que ainda está no YouTube mostra a sugestão de usar "Tirar da agenda", que continua sendo uma ação da pessoa.
+- Rota `PUT /api/agenda/{canal}/{pasta}/{indice}/conferencia-posterior`, com a mesma guarda de canal das outras ações da agenda.
+- O relatório `qualidade --canal C` usa a conferência posterior quando ela é a mais recente: o Short deixa de contar como "Validar tudo" e passa a contar como conferido Short a Short (`conferencias_posteriores`). O tempo gasto nela entra no tempo humano da live.
+
+Verificação: seis testes unittest (sem mudar aprovação/estado/agenda, sugestão só para Short ainda no YouTube, validações, conferência desatualizada quando o ID muda, relatório trocando o lote pela posterior, rota com 400/409) e o roteiro Chromium `teste_interface_conferencia_posterior.py` (publicado e retirado, rascunho preservado na atualização periódica, erro com foco, sugestão de retirar, PUT com o cabeçalho do painel, auditoria de acessibilidade em 360/1280 px).

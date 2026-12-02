@@ -1,6 +1,7 @@
 """Relatório do piloto de qualidade (B08): o que a revisão humana encontrou nos Shorts de um canal.
 
-Lê só registros locais: a última conferência de cada Short (revisao_humana.json), pendências editoriais da
+Lê só registros locais: a última conferência de cada Short (revisao_humana.json, ou a posterior em
+revisao_posterior.json quando for mais recente), pendências editoriais da
 edição, aprovação, envio e o tempo humano ativo medido no painel. Inclui rejeitados, correções e lives
 descartadas — o objetivo é escolher a próxima melhoria a partir dos erros reais, não mostrar só o que deu certo.
 Nada é aprovado, enviado ou alterado.
@@ -32,6 +33,8 @@ def gerar(canal_id: str, projetos: list[Projeto] | None = None) -> dict:
         estado = p.estado
         revisoes = p.ler("revisao_humana.json", {}) or {}
         revisoes = revisoes if isinstance(revisoes, dict) else {}
+        posteriores = p.ler("revisao_posterior.json", {}) or {}
+        posteriores = posteriores if isinstance(posteriores, dict) else {}
         resultados = {int(r["indice"]): r for r in (p.ler("shorts/shorts.json", []) or [])
                       if isinstance(r, dict) and "indice" in r}
         aprovados = p.status.get("versoes_shorts") or {}
@@ -49,6 +52,11 @@ def gerar(canal_id: str, projetos: list[Projeto] | None = None) -> dict:
             resumo["aprovados"] += bool((aprovados.get(str(indice)) or {}).get("aprovacao_humana"))
             resumo["enviados"] += indice in enviados
             ultima = _ultima(revisoes.get(str(indice)))
+            posterior = _ultima(posteriores.get(str(indice)))
+            # A conferência posterior (Short a Short, já no YouTube) vale quando é a mais recente.
+            if posterior and (not ultima or str(posterior.get("conferido_em", "")) >= str(ultima.get("conferido_em", ""))):
+                ultima = {**posterior, "origem": "posterior"}
+                resumo["conferencias_posteriores"] += 1
             itens = (ultima or {}).get("itens") or {}
             if not ultima:
                 situacao = "sem_conferencia"
@@ -91,9 +99,12 @@ def gerar(canal_id: str, projetos: list[Projeto] | None = None) -> dict:
     if resumo["conferidos_em_lote"]:
         avisos.append(f"{resumo['conferidos_em_lote']} conferência(s) feitas com 'Validar tudo': todos os critérios marcados "
                       "de uma vez; para o piloto, confira Short a Short.")
+    if resumo["conferencias_posteriores"]:
+        avisos.append(f"{resumo['conferencias_posteriores']} Short(s) conferidos depois de ir ao YouTube (conferência "
+                      "posterior, Short a Short); ela não muda aprovação nem agenda.")
     avisos.append("A checagem técnica não inspeciona imagem nem som: problemas visuais só aparecem pela conferência humana.")
     return {"canal": canal_id, "lives": lives, "totais": {k: resumo[k] for k in (
-                "shorts", "conferidos", "conferidos_em_lote", "lote_provavel", "conferencias_herdadas", "corrigir", "rejeitados", "sem_conferencia", "aprovados", "enviados", "descartados")},
+                "shorts", "conferidos", "conferidos_em_lote", "lote_provavel", "conferencias_herdadas", "conferencias_posteriores", "corrigir", "rejeitados", "sem_conferencia", "aprovados", "enviados", "descartados")},
             "taxas": {"aceitos": round(resumo["conferidos"] / decididos, 3) if decididos else None,
                       "rejeitados": round(resumo["rejeitados"] / decididos, 3) if decididos else None},
             "criterios": {c: {"rotulo": CRITERIOS[c], **{k: criterios[c][k] for k in ("ok", "corrigir", "rejeitar", "pendente")}}

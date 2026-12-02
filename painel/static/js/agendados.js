@@ -3,6 +3,8 @@
 import { $, api, avisar, comCarregando, confirmar, el, postar } from "./base.js";
 import { canal, estado } from "./estado.js";
 import { corrigirNoYouTube } from "./corrigir_textos.js";
+import { conferenciaPosterior } from "./conferencia_posterior.js";
+import { ligarTempoHumano } from "./tempo_humano.js";
 
 const ATUALIZAR_MS = 60000;
 let ultimo = 0;
@@ -366,7 +368,9 @@ export async function renderAgendados(forcar = false) {
   }
   if (!c) { raiz.replaceChildren(el("div", { class: "vazio" }, el("strong", { text: "Nenhum canal ainda" }))); return; }
   if (!forcar && Date.now() - ultimo < ATUALIZAR_MS) return;
-  if (!forcar && raiz.querySelector(".corrigir-youtube[data-sujo], .corrigir-youtube[open]")) return;  // não apaga edição
+  if (!forcar && raiz.querySelector(".corrigir-youtube[data-sujo], .corrigir-youtube[open], "
+      + ".conferencia-posterior[data-sujo], .conferencia-posterior[open]")) return;  // não apaga edição
+  ligarTempoHumano(raiz);  // a conferência posterior também conta como tempo humano da live
   ultimo = Date.now();
   let d;
   try {
@@ -380,6 +384,7 @@ export async function renderAgendados(forcar = false) {
   const nova = JSON.stringify(d);
   if (nova === assinatura && !forcar) return;
   assinatura = nova;
+  const conferir = (s) => conferenciaPosterior(s, d.criterios, () => renderAgendados(true));
   const horario = (d.horarios || []).join(", ");
   raiz.replaceChildren(...[
     painelLote(c, d),
@@ -432,7 +437,7 @@ export async function renderAgendados(forcar = false) {
       (s) => linha(s, { data: s.antecipacao_pendente ? "Publicação aguardando confirmação" : quando(s.quando),
         pill: el("span", { class: "pill agendado", text: s.antecipacao_pendente ? "Confira no YouTube" : "Agendado" }),
         acoes: [botaoPublicarAgora(s, "YouTube"), botaoYoutube(s), botaoRetirar(s)],
-        extra: s.corrigivel ? corrigirNoYouTube(s, c.id, () => renderAgendados(true)) : null })),
+        extra: [s.corrigivel ? corrigirNoYouTube(s, c.id, () => renderAgendados(true)) : null, conferir(s)] })),
     secao("Na fila de envio", d.fila,
       "Nenhum Short esperando. Para retomar um envio que falhou, abra a live no Painel.",
       (s) => linha(s, { data: s.previsto ? `previsto ${quando(s.previsto)}` : "na fila",
@@ -440,9 +445,10 @@ export async function renderAgendados(forcar = false) {
         acoes: s.espera ? [el("span", { class: "pequeno espera", text: s.espera })] : [] })),
     secao("Já publicados", d.publicados, "Nenhum publicado ainda.",
       (s) => linha(s, { data: quando(s.quando), pill: el("span", { class: "pill publicado", text: "No ar" }),
-        acoes: [botaoYoutube(s), botaoRetirar(s)] })),
+        acoes: [botaoYoutube(s), botaoRetirar(s)], extra: conferir(s) })),
     secao("Fora da agenda", d.retirados, "Nenhum Short retirado.",
-      (s) => linha(s, { data: quando(s.quando), pill: el("span", { class: "pill erro", text: "Privado" }), acoes: [botaoYoutube(s)] })),
+      (s) => linha(s, { data: quando(s.quando), pill: el("span", { class: "pill erro", text: "Privado" }), acoes: [botaoYoutube(s)],
+        extra: conferir(s) })),
   ].filter(Boolean));
   bloquearAcoes();
 }

@@ -344,6 +344,8 @@ def cmd_qualidade(args) -> int:
           f" · sem conferência: {t['sem_conferencia']}")
     if t["conferidos_em_lote"]:
         print(f"  Dos conferidos, {t['conferidos_em_lote']} foram marcados com 'Validar tudo' (não Short a Short).")
+    if t.get("conferencias_posteriores"):
+        print(f"  Conferidos depois de ir ao YouTube (Short a Short): {t['conferencias_posteriores']}")
     print(f"  Aprovados: {t['aprovados']} · enviados: {t['enviados']} · de lives descartadas: {t['descartados']}")
     if r["taxas"]["aceitos"] is not None:
         print(f"  Aceitos: {r['taxas']['aceitos']:.0%} · rejeitados: {r['taxas']['rejeitados']:.0%} (entre os conferidos)")

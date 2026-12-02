@@ -104,6 +104,10 @@ def _shorts_do_projeto(p: Projeto, agora: dt.datetime) -> tuple[list[dict], list
                  "situacao": _situacao(s, agora), "antecipacao_pendente": bool(s.get("antecipacao_pendente")),
                  "motivo": s.get("restricao") or ("publicação imediata aguardando confirmação; confira no YouTube ou tente novamente"
                      if s.get("antecipacao_pendente") else "")} for n, s in sorted(no_yt.items())]
+    if not getattr(p, "conta", None):  # conferência posterior do piloto (B08): não mexe em aprovação nem agenda
+        from esteira import revisao_posterior
+        for e in enviados:
+            e["conferencia_posterior"] = revisao_posterior.situacao(p, e["indice"]) or {"estado": "nao_registrada"}
     corrigiveis = [e for e in enviados if not getattr(p, "conta", None) and p.estado == "agendado" and not p.ler("cancelamento.json")
                    and e["situacao"] == "agendado" and not e["antecipacao_pendente"]
                    and "instagram" not in destinos(meta.get(e["indice"], {}))]
@@ -161,7 +165,12 @@ def ver_agenda(canal: str):
             "publicados": [s for s in enviados if s["situacao"] == "publicado"][::-1],
             "retirados": [s for s in enviados if s["situacao"] == "retirado"], "fila": fila,
             "horarios": c.publicacao.get("horarios_shorts", []), "vigilancia": situacao(c), "instagram": agenda_instagram(c),
-            "vigia_independente": _vigia_independente(c)}
+            "vigia_independente": _vigia_independente(c), "criterios": _criterios()}
+
+
+def _criterios() -> dict:
+    from esteira.revisao_humana import CRITERIOS
+    return CRITERIOS
 
 
 def _vigia_independente(c) -> dict:
@@ -263,6 +272,27 @@ def corrigir_textos(canal: str, pasta: str, indice: int, corpo: dict = Body(...)
     except Exception:
         raise HTTPException(502, {"mensagem": "O YouTube não confirmou a correção. Nada mudou aqui; confira o Short "
                                               "no YouTube Studio e tente de novo."}) from None
+
+
+@router.put("/api/agenda/{canal}/{pasta}/{indice}/conferencia-posterior")
+def conferencia_posterior(canal: str, pasta: str, indice: int, corpo: dict = Body(...)):
+    """Conferência Short a Short de um vídeo que já foi ao YouTube (piloto de qualidade). Não aprova, não agenda
+    e não muda o vídeo; problema num Short agendado só gera a sugestão de tirá-lo da agenda."""
+    from esteira import revisao_posterior
+    from esteira.trava_publicacao import CanalOcupado, ErroPublicacao
+    from painel import sessao
+
+    srv = _srv()
+    p, c = srv._projeto(canal, pasta), srv._canal_cortes(canal)
+    try:
+        return revisao_posterior.registrar(p, c, indice, corpo.get("itens"), corpo.get("motivo", ""),
+                                           revisor=(sessao.USUARIO.get() or {}).get("id"))
+    except CanalOcupado:
+        raise HTTPException(409, {"mensagem": "O canal está ocupado com outra operação. Tente de novo em instantes."}) from None
+    except ValueError as exc:
+        raise HTTPException(400, {"mensagem": str(exc)}) from None
+    except ErroPublicacao as exc:
+        raise HTTPException(409, {"mensagem": str(exc)}) from None
 
 
 @router.post("/api/agenda/{canal}/{pasta}/{indice}/agendar-envio")
