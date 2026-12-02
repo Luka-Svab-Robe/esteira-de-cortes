@@ -552,6 +552,26 @@ def cmd_youtube(args) -> int:
     from esteira.modulos import m6_publicacao
 
     canal = Canal.carregar(args.canal)
+    if args.acao == "sincronizar":  # só lê o YouTube; atualiza o registro da esteira para o que está lá
+        from esteira import sincronizar_youtube as sy
+
+        youtube = m6_publicacao.servico(canal)
+        if args.projeto:
+            mudancas = [{**m, "projeto": _projeto(args.projeto).id}
+                        for m in sy.sincronizar_projeto(_projeto(args.projeto), canal, youtube)]
+            r = {"projetos": 1, "mudancas": mudancas, "ocupados": []}
+        else:
+            r = sy.sincronizar_canal(canal, youtube)
+        if args.json:
+            print(json.dumps(r, ensure_ascii=False, indent=2))
+            return 0
+        log.ok(f"{r['projetos']} live(s) conferida(s) no YouTube (só leitura); {len(r['mudancas'])} registro(s) atualizado(s).")
+        for m in r["mudancas"]:
+            print(f"  • {m['projeto']} · Short {m['indice']}: a esteira tinha como {m['antes']}; no YouTube está "
+                  f"{sy.ESTADOS[m['agora']]}")
+        for pid in r["ocupados"]:
+            log.aviso(f"{pid}: canal ocupado, não conferido agora.")
+        return 0
     if args.acao == "corrigir-textos":
         from esteira import textos_publicados
         from esteira.versoes_publicacao import versao_previa
@@ -981,9 +1001,9 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--canal", required=True)
     s.set_defaults(func=cmd_trilhas)
 
-    s = sub.add_parser("youtube", help="conexão com o YouTube (autenticar | agenda | perfil | restricoes)")
+    s = sub.add_parser("youtube", help="conexão com o YouTube (autenticar | agenda | perfil | restricoes | sincronizar)")
     s.add_argument("acao", choices=["autenticar", "agenda", "perfil", "restricoes", "reagendar", "reconciliar",
-                                    "corrigir-textos"],
+                                    "corrigir-textos", "sincronizar"],
                    help="restricoes: confere os Shorts enviados e tira da agenda (privado) os que tiverem restrição")
     s.add_argument("--canal", required=True)
     s.add_argument("--sem-navegador", action="store_true")
