@@ -12,6 +12,7 @@ import sqlite3
 import sys
 import tempfile
 import traceback
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -106,7 +107,7 @@ def senha_sessao_e_conexoes_cifradas():
     contas.encerrar_sessao(token)
     assert contas.usuario_da_sessao(token) is None
     contas.salvar_conexoes(u["id"], {"ANTHROPIC_API_KEY": "sk-ant-segredo-1234"})
-    with sqlite3.connect(contas.BANCO) as banco:
+    with closing(sqlite3.connect(contas.BANCO)) as banco, banco:
         bruto = banco.execute("SELECT valor FROM conexoes WHERE chave='ANTHROPIC_API_KEY'").fetchone()[0]
     assert "segredo" not in bruto, "a chave foi gravada sem cifrar"
     mascarada = next(c for c in contas.conexoes_mascaradas(u["id"]) if c["chave"] == "ANTHROPIC_API_KEY")
@@ -226,8 +227,10 @@ def copiloto_limpa_resposta_da_ia():
 def checagem_automatica_aponta_problemas():
     from painel import rotas_etapas as r
 
-    bom = {"indice": 1, "video": "/v.mp4", "duracao": 40, "gancho": "Que *jogada*", "trilha": "a.mp3"}
+    bom = {"indice": 1, "video": "/v.mp4", "duracao": 40, "gancho": "Que *jogada*", "trilha": "synthwave_01.mp3"}
     texto_bom = {"titulo": "Jogada insana", "descricao": "Corte da live de Canal X", "tags": ["jogo"]}
+    assert r._checar_short(bom, texto_bom, "Canal X", {"duracao_min": 20})["nivel"] == "aviso", "vídeo legado não tem verificação editorial"
+    bom["editorial"] = {"pendencias": [], "legenda_aplicada": True}
     assert r._checar_short(bom, texto_bom, "Canal X", {"duracao_min": 20})["nivel"] == "ok"
     ruim = r._checar_short({**bom, "video": None, "duracao": 200}, {**texto_bom, "titulo": "t" * 120}, "Canal X",
                            {"duracao_min": 20})
@@ -364,6 +367,78 @@ def legenda_editada_a_mao_e_refeita():
 
 
 @teste
+def reiniciar_cada_etapa_da_criacao():
+    from esteira.projeto import Projeto
+    from painel import rotas_etapas as r, servidor
+
+    with _ServidorIsolado() as raiz:
+        pasta = _projeto_falso(raiz, "pendente_revisao")
+        for sub in ("shorts", "cortes", "fonte"):
+            (pasta / sub).mkdir()
+        (pasta / "fonte" / "fonte.mp4").write_bytes(b"video")
+        (pasta / "analise" / "cortes.json").write_text(json.dumps([{"indice": 1, "inicio": 100.0, "fim": 130.0, "gancho": "g",
+            "titulo": "Título da equipe", "legenda_editada": True}]), encoding="utf-8")
+        (pasta / "cortes" / "corte_1_legenda_editada.json").write_text("{}", encoding="utf-8")
+        (pasta / "cortes" / "cache_edicao.json").write_text("{}", encoding="utf-8")
+        (pasta / "shorts" / "shorts.json").write_text(json.dumps([{"indice": 1, "inicio": 100.0, "titulo": "Título da equipe",
+            "gancho": "g", "arquivo": "shorts/corte_1.mp4", "duracao": 30.0}]), encoding="utf-8")
+        (pasta / "metadados.json").write_text(json.dumps({"shorts": [{"indice": 1, "inicio": 100.0, "selecionado": False,
+            "titulo": "Meu título", "descricao": "minha", "tags": ["x"], "editado": True, "instagram_legenda": "ig",
+            "destinos": ["youtube"]}]}), encoding="utf-8")
+        disparos = []
+        antigo = servidor._iniciar_processo
+        servidor._iniciar_processo = lambda canal, args, url, **extra: disparos.append((args, extra)) or {"id": "x"}
+        try:
+            _espera_http(r.reiniciar_etapa, 404, "canal_teste", pasta.name, "publicar")
+            r.reiniciar_etapa("canal_teste", pasta.name, "legenda")
+            assert not (pasta / "cortes" / "corte_1_legenda_editada.json").exists()
+            assert Projeto(pasta).ler("analise/cortes.json")[0]["legenda_editada"] is False
+            assert disparos[-1][0][:5] == ["cortes", "continuar", "--projeto", Projeto(pasta).id, "--a-partir-de"]
+            assert "automáticas" in _espera_http(r.reiniciar_etapa, 409, "canal_teste", pasta.name, "legenda")["mensagem"]
+            r.reiniciar_etapa("canal_teste", pasta.name, "editar")
+            assert not (pasta / "cortes" / "cache_edicao.json").exists() and "edicao" in disparos[-1][0]
+            r.reiniciar_etapa("canal_teste", pasta.name, "momentos")
+            assert disparos[-1][0][-4:] == ["analise", "--ate", "analise", "--sem-painel"]
+            n = len(disparos)
+            assert r.reiniciar_etapa("canal_teste", pasta.name, "textos")["envio"] is None and len(disparos) == n
+            short = Projeto(pasta).ler("metadados.json")["shorts"][0]
+            assert short["titulo"].startswith("Título da equipe") and "editado" not in short and "instagram_legenda" not in short
+            assert short["selecionado"] is False and short["destinos"] == ["youtube"]
+            r.reiniciar_etapa("canal_teste", pasta.name, "baixar")
+            assert disparos[-1][0][:2] == ["cortes", "processar"] and "projeto" not in disparos[-1][1]
+            assert Projeto(pasta).estado == "descartado"
+            assert not (pasta / "fonte" / "fonte.mp4").exists() and (pasta / "metadados.json").exists()  # vídeo sai, registros ficam
+            _espera_http(r.reiniciar_etapa, 409, "canal_teste", pasta.name, "momentos")
+            (pasta / "fonte").mkdir(exist_ok=True); (pasta / "fonte" / "fonte.mp4").write_bytes(b"video")  # o teste reaproveita a mesma pasta daqui em diante
+            # download travado ("em produção" sem ninguém trabalhando): ativo há pouco recusa; parado há muito recomeça
+            Projeto(pasta).definir_estado("em_producao", "baixando")
+            assert "fora do painel" in _espera_http(r.reiniciar_etapa, 409, "canal_teste", pasta.name, "baixar")["mensagem"]
+            antes = r._ultima_atividade
+            r._ultima_atividade = lambda p: 0.0
+            try:
+                r.reiniciar_etapa("canal_teste", pasta.name, "baixar")
+            finally:
+                r._ultima_atividade = antes
+            assert disparos[-1][0][:2] == ["cortes", "processar"]
+            # trabalho do painel em andamento: é interrompido antes de recomeçar
+            (pasta / "fonte").mkdir(exist_ok=True); (pasta / "fonte" / "fonte.mp4").write_bytes(b"video")
+            Projeto(pasta).definir_estado("em_producao", "editando")
+            interrompidos = []
+            proc = SimpleNamespace(poll=lambda: None, pid=1)
+            servidor._envios["teste"] = {"proc": proc, "projeto": Projeto(pasta).id}
+            antes = r._interromper
+            r._interromper = interrompidos.append
+            try:
+                r.reiniciar_etapa("canal_teste", pasta.name, "editar")
+            finally:
+                r._interromper = antes
+                servidor._envios.pop("teste", None)
+            assert interrompidos == [proc] and "edicao" in disparos[-1][0]
+        finally:
+            servidor._iniciar_processo = antigo
+
+
+@teste
 def cadastrar_canal_e_agenda_de_publicacao():
     from esteira.canal import Canal
     from painel import contas, rotas_agenda, rotas_conta, sessao
@@ -390,6 +465,35 @@ def cadastrar_canal_e_agenda_de_publicacao():
             _espera_http(rotas_agenda.salvar_agenda_do_canal, 404, "canal_de_outro", {"horarios": ["10:00"], "dias": ["seg"]})
         finally:
             caminho.write_text(original, encoding="utf-8")
+
+
+@teste
+def reedicao_recusa_previa_obsoleta():
+    from painel import servidor
+    from esteira.projeto import Projeto
+    from esteira.versoes_publicacao import versao_previa
+
+    with _ServidorIsolado() as raiz:
+        p = Projeto(_projeto_falso(raiz, "pendente_revisao"))
+        anterior = versao_previa(p)
+        p.salvar("metadados.json", {"shorts": [{"indice": 1, "titulo": "Texto alterado em outra aba"}]})
+        _espera_http(servidor._refazer_short, 409, p, "canal_teste", 1,
+                     {"gancho": "Ajuste antigo", "versao_previa": anterior})
+        assert not p.status.get("edicoes_pendentes"), "pedido obsoleto marcou reedição"
+
+
+@teste
+def painel_expoe_pendencia_da_automacao_do_canal():
+    from unittest.mock import patch
+    from painel import servidor
+    from esteira.projeto import Projeto
+
+    with _ServidorIsolado(), patch.object(Projeto, "listar", return_value=[]), \
+         patch.object(servidor, "_status_automacao", return_value={
+             "canal_teste": {"ativo": True, "pendencia_contexto": "Configure Conexões"}}):
+        dados = servidor.dados_do_painel()
+    c = next(c for c in dados["canais"] if c["id"] == "canal_teste")
+    assert c["automacao"]["pendencia"] == "Configure Conexões" and c["automacao"]["ativa"]
 
 
 def _pedido(host: str, cliente: str) -> SimpleNamespace:
@@ -476,13 +580,15 @@ def aba_apis_guarda_o_app_do_google_sem_mostrar_o_segredo():
     with tempfile.TemporaryDirectory() as tmp:
         arquivo = Path(tmp) / "credenciais" / "client_secret.json"  # nunca o credenciais/ de verdade
         original = m6_publicacao.caminho_segredo
-        m6_publicacao.caminho_segredo = lambda: arquivo
+        m6_publicacao.caminho_segredo = lambda canal=None: arquivo
         token = sessao.USUARIO.set(ana)
         try:
             antes = rotas_apis.ver_apis_youtube()
             assert antes["app"]["configurado"] is False and antes["pode_editar_app"] is True, antes
             por_id = {c["id"]: c for c in antes["canais"]}
             assert por_id["canal_apis_teste"]["conectado"] is False, por_id
+            assert por_id["canal_apis_teste"]["instagram"] == {"configurado": False, "conectado": False,
+                                                              "username": "", "erro": ""}, por_id
             _espera_http(rotas_apis.salvar_app_youtube, 400, {"client_id": "nao-e-um-id", "client_secret": segredo})
             _espera_http(rotas_apis.salvar_app_youtube, 400, {"client_id": id_valido, "client_secret": "curto"})
             assert not arquivo.exists(), "credenciais inválidas não podem ser gravadas"
@@ -526,6 +632,8 @@ def aba_apis_guarda_o_app_do_google_sem_mostrar_o_segredo():
 
 
 def main() -> int:
+    from esteira import log
+    log.preparar_console()
     falhas = 0
     for func in TESTES:
         try:

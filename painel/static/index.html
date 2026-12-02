@@ -92,6 +92,12 @@
         </div>
       </section>
 
+      <section class="equipe3d" aria-labelledby="titulo-equipe3d">
+        <div class="secao-topo"><h2 class="titulo-gta" id="titulo-equipe3d">Sua equipe agora</h2>
+          <span class="pequeno">Passe o mouse para girar · clique para abrir a etapa</span></div>
+        <div class="equipe-grade" id="equipe-grade"><div class="esqueleto" style="height:220px"></div></div>
+      </section>
+
       <section aria-labelledby="titulo-projetos">
         <div class="secao-topo"><h2 class="titulo-gta" id="titulo-projetos">Lives em produção <span class="contador" id="qtd-projetos">0</span></h2>
           <a class="pequeno link-agendados oculto" id="link-agendados" href="#/agendados"></a></div>
@@ -174,12 +180,14 @@
         <div class="ceu"></div><div class="sol"></div><div class="chao"></div>
         <div class="conteudo">
           <h1 class="titulo-gta">APIs dos canais</h1>
-          <p>Aqui a esteira ganha permissão para postar no seu YouTube. Cole o app do Google uma vez e autorize cada canal com o login dele. Sem isso, nada é agendado.</p>
+          <p>Aqui a esteira ganha permissão para postar no seu YouTube e no seu Instagram. Cole o app do Google uma vez e autorize cada canal com o login dele; o Instagram é conectado canal por canal, com o app da Meta. Sem isso, nada é agendado.</p>
         </div>
       </section>
       <div id="apis-resumo"></div>
       <div id="apis-app"></div>
       <div id="apis-canais"></div>
+      <div id="apis-instagram-app"></div>
+      <div id="apis-instagram-canais"></div>
     </div>
 
     <!-- ======================= SERVIÇOS ======================= -->
@@ -201,8 +209,8 @@
   </main>
 </div>
 
-<dialog class="dialogo" id="dialogo-youtube">
-  <h2 class="titulo-gta">Canal do YouTube</h2>
+<dialog class="dialogo largo" id="dialogo-youtube" aria-labelledby="youtube-titulo">
+  <h2 class="titulo-gta" id="youtube-titulo">Conectar YouTube</h2>
   <div id="youtube-corpo"></div>
   <div class="acoes"><button class="botao" type="button" id="btn-fechar-youtube">Fechar</button></div>
 </dialog>

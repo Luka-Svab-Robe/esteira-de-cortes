@@ -3,6 +3,7 @@
 import { $, avisar, comCarregando, el, gravar, postar } from "./base.js";
 import { renderAgendados } from "./agendados.js";
 import { abrirYoutube } from "./canal.js";
+import { abrirInstagram } from "./instagram.js";
 import { estado, guardarPreferencia } from "./estado.js";
 
 const DIAS = [["seg", "Seg"], ["ter", "Ter"], ["qua", "Qua"], ["qui", "Qui"], ["sex", "Sex"], ["sab", "Sáb"], ["dom", "Dom"]];
@@ -24,10 +25,10 @@ function montarCadastro() {
   const botao = el("button", { class: "botao cta", type: "submit", text: "＋ Cadastrar canal" });
   const form = el("form", { class: "form-cadastro", novalidate: true },
     el("div", { class: "grade-campos" },
-      el("label", { class: "campo" }, "Nome do canal (como está no YouTube)", nome),
+      el("label", { class: "campo" }, "Nome do canal de cortes", nome),
       el("label", { class: "campo" }, "Assunto (opcional)", nicho)),
     el("div", { class: "acoes" }, botao,
-      el("span", { class: "pequeno", text: "Depois é só conectar o YouTube dele e escolher os horários." })));
+      el("span", { class: "pequeno", text: "Depois conecte o YouTube, o Instagram ou ambos e escolha os horários." })));
   form.addEventListener("submit", (evento) => {
     evento.preventDefault();
     comCarregando(botao, "Cadastrando…", async () => {
@@ -53,7 +54,7 @@ export function renderCanaisPublicacao(forcar = false) {
   const lista = $("#lista-canais-publicacao");
   if (!lista) return;
   const canais = estado.dados ? estado.dados.canais : [];
-  const nova = JSON.stringify(canais.map((c) => [c.id, c.nome, c.avatar, c.horarios, c.dias, c.youtube]));
+  const nova = JSON.stringify(canais.map((c) => [c.id, c.nome, c.avatar, c.horarios, c.dias, c.youtube, c.instagram]));
   if (!forcar && (nova === assinatura || lista.contains(document.activeElement))) return;
   assinatura = nova;
   $("#caixa-cadastro").open = !canais.length;  // sem canal nenhum, o cadastro já aparece aberto
@@ -122,9 +123,12 @@ function cartaoCanal(c) {
         c.avatar ? el("img", { src: c.avatar, alt: "", class: "avatar" }) : el("div", { class: "avatar-letra", text: (c.nome || "?").slice(0, 1).toUpperCase() }),
         el("div", {}, el("strong", { text: c.nome }),
           el("div", { class: "pequeno", text: yt.conectado ? `YouTube conectado: ${yt.handle || yt.nome}`
-            : "YouTube ainda não conectado: os Shorts deste canal não podem ser agendados." }))),
-      conectar),
-    el("div", { class: "campo-agenda" }, el("span", { class: "rotulo-agenda", text: "Horários de publicação" }), chips,
+            : "YouTube ainda não conectado: conecte para publicar Shorts nesse destino." }))),
+      el("div", { class: "acoes" }, conectar,
+        el("button", { class: "botao pequeno", type: "button", text: c.instagram?.conectado ? `Instagram @${c.instagram.perfil?.username || ""}` : "Conectar Instagram",
+          onclick: () => abrirInstagram(c, recarregar) }))),
+    el("p", { class: "pequeno", text: c.instagram?.conectado ? `Reels: ${(c.instagram.horarios || []).join(", ")} · agenda local. Altere pelo botão Instagram.` : "Conecte o Instagram para também publicar os cortes como Reels." }),
+    el("div", { class: "campo-agenda" }, el("span", { class: "rotulo-agenda", text: "Horários de publicação no YouTube" }), chips,
       el("div", { class: "linha-hora" }, novaHora, adicionar)),
     el("div", { class: "campo-agenda" }, el("span", { class: "rotulo-agenda", text: "Dias da semana" }), botoesDias),
     el("div", { class: "acoes" }, salvar,

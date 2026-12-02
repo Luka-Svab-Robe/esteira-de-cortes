@@ -12,12 +12,12 @@ import re
 
 import requests
 
-from .. import log
+from .. import log, util
 from ..config import env
 
 IDIOMAS = {"en": "inglês", "es": "espanhol", "fr": "francês", "de": "alemão", "it": "italiano", "ja": "japonês",
            "ko": "coreano", "zh": "chinês", "ru": "russo", "ar": "árabe", "hi": "hindi", "pt": "português"}
-_cache_modelo: dict[str, str | None] = {}
+_cache_modelo: dict[tuple[str, str], str | None] = {}
 
 
 def nome_idioma(codigo: str | None) -> str:
@@ -30,8 +30,11 @@ def precisa_traduzir(idioma: str | None, destino: str = "pt") -> bool:
 
 def _modelo_ollama() -> str | None:
     """Maior modelo de texto instalado no Ollama (ou TRADUCAO_MODELO do .env)."""
-    if "modelo" in _cache_modelo:
-        return _cache_modelo["modelo"]
+    if env("ESTEIRA_CONTEXTO_USUARIO") and not env("OLLAMA_URL"):
+        return None
+    chave = (env("OLLAMA_URL", "http://localhost:11434/v1"), env("TRADUCAO_MODELO"))
+    if chave in _cache_modelo:
+        return _cache_modelo[chave]
     escolhido = env("TRADUCAO_MODELO") or None
     if not escolhido:
         from ..llm import modelos_ollama
@@ -44,7 +47,7 @@ def _modelo_ollama() -> str | None:
 
         candidatos = sorted(instalados, key=tamanho, reverse=True)
         escolhido = candidatos[0] if candidatos and tamanho(candidatos[0]) >= 1.5 else None
-    _cache_modelo["modelo"] = escolhido
+    _cache_modelo[chave] = escolhido
     return escolhido
 
 
@@ -102,6 +105,31 @@ def traduzir(linhas: list[str], origem: str, contexto: str = "") -> list[str] | 
                 return saida
             log.debug(f"Tradução veio com {len(saida)} de {len(linhas)} linhas; tentando de novo.")
     return None
+
+
+MAX_CACHE = 20  # traduções guardadas por Short (as mais recentes)
+
+
+def com_cache(arquivo, tipo: str, entrada, origem: str, contexto: str, funcao):
+    """Reaproveita uma tradução já feita para a mesma entrada, idioma, contexto e tradutor (provedor/modelo).
+
+    Só guarda resultados bem-sucedidos: uma falha continua pendente e é tentada de novo na próxima edição."""
+    if arquivo is None:
+        return funcao()
+    chave = util.hash_dados({"v": 1, "tipo": tipo, "entrada": entrada, "origem": origem, "contexto": contexto,
+                             "tradutor": disponivel()})
+    dados = util.ler_json(arquivo, {}) or {}
+    if not isinstance(dados, dict):
+        dados = {}
+    if chave in dados:
+        log.info(f"Tradução reaproveitada ({tipo}).")
+        return dados[chave]
+    resultado = funcao()
+    if resultado is not None:
+        dados.pop(chave, None)
+        dados[chave] = resultado
+        util.salvar_json(arquivo, dict(list(dados.items())[-MAX_CACHE:]))
+    return resultado
 
 
 def disponivel() -> str | None:

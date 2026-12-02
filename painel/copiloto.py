@@ -1,7 +1,7 @@
 """Copiloto de IA do painel: sugere gancho, título, descrição e tags de um Short a partir da fala do corte.
 
-Ordem dos motores: a IA que o usuário conectou na Conta (Claude ou endpoint compatível com OpenAI) →
-a IA da plataforma (.env) → Ollama local → regras simples (sempre funciona, sem custo).
+Ordem dos motores: a IA que o usuário conectou na Conta → Ollama cadastrado na mesma conta →
+regras simples (sempre funciona, sem custo). Não envia falas a conexões globais de outra pessoa.
 """
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ import re
 import requests
 
 from esteira import util
-from esteira.config import env
-from esteira.llm import PROVEDORES_COMPATIVEIS, ClienteLLM, ErroLLM, obter_cliente
+from esteira.config import ambiente_execucao, env
+from esteira.llm import ClienteLLM, ErroLLM, obter_cliente
 from painel import contas
 
 CAMPOS = {
@@ -36,19 +36,12 @@ SISTEMA = ("Você é o redator de uma equipe de cortes de lives para YouTube Sho
 
 
 def _cliente_do_usuario(usuario_id: int) -> ClienteLLM | None:
-    valores = contas.conexoes_do_usuario(usuario_id)
-    if valores.get("ANTHROPIC_API_KEY"):
-        cliente = ClienteLLM("anthropic", valores.get("ANTHROPIC_MODELO") or "claude-opus-5-5",
-                             chave=valores["ANTHROPIC_API_KEY"])
-    elif valores.get("OPENAI_API_KEY") or valores.get("OPENAI_BASE_URL"):
-        _, _, url_padrao, _, modelo_padrao = PROVEDORES_COMPATIVEIS["openai"]
-        cliente = ClienteLLM("openai", valores.get("OPENAI_MODELO") or modelo_padrao,
-                             valores.get("OPENAI_BASE_URL") or url_padrao, valores.get("OPENAI_API_KEY"))
-    else:
+    with ambiente_execucao(contas.ambiente_do_usuario(usuario_id)):
+        if env("LLM_PROVEDOR") in ("off", "ollama"):
+            return None  # o Ollama usa o caminho curto de sugestões
         cliente = obter_cliente()
-        if cliente is None or cliente.provedor == "ollama":  # o Ollama vai pelo caminho próprio (sem "pensar")
-            return None
-    cliente.esforco = "low"  # sugestões curtas: rápido e barato
+    if cliente:
+        cliente.esforco = "low"  # sugestões curtas: rápido e barato
     return cliente
 
 
@@ -72,11 +65,11 @@ def _pedido(campo: str, ctx: dict, fala_max: int = FALA_MAX_IA) -> str:
 def _via_ollama(campo: str, ctx: dict, usuario_id: int) -> list[str] | None:
     from esteira.cortes.traducao import _modelo_ollama
 
-    valores = contas.conexoes_do_usuario(usuario_id)
-    modelo = valores.get("TRADUCAO_MODELO") or _modelo_ollama()
+    with ambiente_execucao(contas.ambiente_do_usuario(usuario_id)):
+        modelo = _modelo_ollama()
+        raiz = env("OLLAMA_URL").rstrip("/").removesuffix("/v1")
     if not modelo:
         return None
-    raiz = (valores.get("OLLAMA_URL") or env("OLLAMA_URL", "http://localhost:11434/v1")).rstrip("/").removesuffix("/v1")
     try:
         resposta = requests.post(raiz + "/api/chat", timeout=TEMPO_OLLAMA, allow_redirects=False, json={
             "model": modelo, "stream": False, "think": False, "format": "json", "keep_alive": "15m",

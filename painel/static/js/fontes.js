@@ -8,6 +8,7 @@ import { PLATAFORMAS, cardLive } from "./lives.js";
 const TIPOS = { proprio: "Seu canal", autorizado: "Criador autorizou" };
 const ESQUELETOS = 3;
 const abertos = new Set();  // links dos canais com as lives à mostra
+const conferencias = new Map();  // link -> {carregando} | {proposta} | {erro}: reconfirmação da identidade
 let recarregar = async () => {};
 let assinatura = "";
 
@@ -115,6 +116,7 @@ export function renderFontes(forcar = false) {
   const rodando = livesRodando();
   const porLive = c ? projetosPorLive(c) : {};
   const nova = JSON.stringify([c && c.id, fontes, [...abertos], [...estado.lives.entries()], [...rodando].sort(),
+    [...conferencias.entries()],
     Object.entries(porLive).map(([k, p]) => [k, p.id, p.estado])]);
   if (!forcar && (nova === assinatura || raiz.contains(document.activeElement))) return;
   assinatura = nova;
@@ -153,8 +155,74 @@ function cartaoFonte(c, f, rodando, porLive) {
         el("span", { class: "pequeno", text: f.monitorar ? "Vigiado" : "Não vigiado" }),
         el("label", { class: "chave", title: "Vigiar no Modo automático" }, vigiar, el("span")))),
     f.autorizacao ? el("p", { class: "pequeno autorizacao", text: `Autorização: ${f.autorizacao}` }) : null,
+    blocoSituacao(c, f),
     el("div", { class: "acoes" }, ver, procurar, remover),
     aberto ? gradeLives(f, rodando, porLive) : null);
+}
+
+/* ------------------------------------------------------------ identidade de cadastros antigos */
+const SITUACOES = { atencao: ["⚠ Conferir identidade", "pendente_revisao"], reconfirmar: ["✖ Lives não reconhecidas", "erro"] };
+
+function blocoSituacao(c, f) {
+  const sit = f.situacao || { estado: "ok" };
+  if (sit.estado === "ok" && !conferencias.has(f.url)) return null;
+  const [rotulo, classe] = SITUACOES[sit.estado] || ["✔ Identidade conferida", "agendado"];
+  const conf = conferencias.get(f.url);
+  const id = `conferir-${btoa(unescape(encodeURIComponent(f.url))).replace(/[^a-z0-9]/gi, "")}`;
+  const filhos = [el("p", { class: "pequeno" }, el("span", { class: `pill ${classe}`, text: rotulo }), " ", sit.mensagem || "")];
+  if (!conf) {
+    filhos.push(el("button", { class: "botao pequeno", type: "button", text: "Conferir identidade",
+      onclick: () => consultarIdentidade(c, f) }));
+  } else if (conf.carregando) {
+    filhos.push(el("p", { class: "pequeno", role: "status" }, el("span", { class: "giro" }), " Lendo o canal…"));
+  } else if (conf.erro) {
+    filhos.push(el("p", { class: "pequeno texto-erro", role: "alert", id: `${id}-erro`, tabindex: "-1", text: conf.erro }),
+      el("button", { class: "botao pequeno", type: "button", text: "Tentar de novo", onclick: () => consultarIdentidade(c, f) }));
+  } else if (conf.proposta) {
+    const p = conf.proposta;
+    const mesmo = el("input", { type: "checkbox", id: `${id}-mesmo` });
+    const ok = el("button", { class: "botao pequeno cta", type: "button", text: "Confirmar identidade", disabled: true });
+    mesmo.addEventListener("change", () => { ok.disabled = !mesmo.checked; });
+    ok.addEventListener("click", () => confirmarIdentidade(c, f, p, ok));
+    filhos.push(el("dl", { class: "pequeno identidade" },
+        el("dt", { text: "Canal lido agora" }), el("dd", { text: p.nome_lido || "(sem nome)" }),
+        el("dt", { text: "Identidade atual" }), el("dd", { text: p.ids_atuais.join(", ") || "(nenhuma)" }),
+        el("dt", { text: "Passa a valer" }), el("dd", { text: p.ids_novos.join(", ") })),
+      el("label", { class: "marcar", for: `${id}-mesmo` }, mesmo,
+        `É o mesmo criador que autorizou os cortes (a autorização registrada não muda)`),
+      el("div", { class: "acoes" }, ok, el("button", { class: "botao pequeno", type: "button", text: "Cancelar",
+        onclick: () => { conferencias.delete(f.url); renderFontes(true); } })));
+  }
+  return el("div", { class: "bloco-identidade", "aria-live": "polite" }, ...filhos);
+}
+
+async function consultarIdentidade(c, f) {
+  conferencias.set(f.url, { carregando: true });
+  renderFontes(true);
+  try {
+    const r = await postar("/api/fontes/reconfirmar/consultar", { canal: c.id, url: f.url });
+    conferencias.set(f.url, { proposta: r.proposta });
+  } catch (e) {
+    conferencias.set(f.url, { erro: e.message });
+  }
+  renderFontes(true);
+  const foco = document.querySelector(`#lista-fontes [id$="-erro"], #lista-fontes input[id$="-mesmo"]`);
+  if (foco) foco.focus();
+}
+
+async function confirmarIdentidade(c, f, proposta, botao) {
+  botao.disabled = true;
+  botao.replaceChildren(el("span", { class: "giro" }), "Confirmando…");
+  try {
+    await postar("/api/fontes/reconfirmar", { canal: c.id, url: f.url, codigo: proposta.codigo, mesmo_criador: true });
+    conferencias.delete(f.url);
+    estado.lives.delete(f.url);
+    avisar(`Identidade de ${f.nome} conferida. A autorização continua a mesma.`, "ok");
+    await recarregar();
+  } catch (e) {
+    conferencias.set(f.url, { erro: e.message });
+    renderFontes(true);
+  }
 }
 
 function gradeLives(f, rodando, porLive) {

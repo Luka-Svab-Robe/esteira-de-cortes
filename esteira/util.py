@@ -7,6 +7,7 @@ import json
 import os
 import re
 import tempfile
+import time
 import unicodedata
 from pathlib import Path
 from typing import Any, Iterable
@@ -114,14 +115,23 @@ def ler_json(caminho: Path, padrao: Any = None) -> Any:
 
 
 def salvar_json(caminho: Path, dados: Any) -> None:
-    """Gravação atômica: escreve em arquivo temporário e substitui."""
+    """Gravação atômica, tolerando bloqueios breves de leitura no Windows."""
     caminho = Path(caminho)
     caminho.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".tmp_", suffix=".json", dir=str(caminho.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(dados, f, ensure_ascii=False, indent=2, default=str)
-        os.replace(tmp, caminho)
+        for tentativa in range(6):
+            try:
+                os.replace(tmp, caminho)
+                break
+            except PermissionError as exc:
+                # Painel/antivírus podem abrir o destino sem compartilhar exclusão.
+                # Mantém a troca atômica e o original intacto enquanto espera.
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or tentativa == 5:
+                    raise
+                time.sleep(0.05 * 2 ** tentativa)
     except Exception:
         try:
             os.unlink(tmp)

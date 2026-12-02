@@ -27,4 +27,17 @@ reação do público e transcrição). Tempos em segundos da live.
 ## Saída
 Grave `projetos/<P>/analise/cortes_agente.json` no esquema do pedido e rode:
 `python esteira.py cortes importar --projeto <P> --arquivo projetos/<P>/analise/cortes_agente.json --sem-painel`
-(segue para a edição). Depois chame o `editor-de-cortes` para conferir.
+(segue para a edição).
+Não escolha trechos com conteúdo adulto, violência real, ofensa a grupo protegido, música de terceiros tocando ou
+propaganda de patrocinador: o gerente `youtube-analyst` barra esses Shorts depois.
+
+## Ao terminar
+Você não chama outros agentes; quem coordena é a conversa principal (`/otimizar-youtube`). Termine com:
+```
+PASSAGEM
+PROJETO=<id>
+ETAPA=momentos
+FEITO=<quantos Shorts, índices e uma linha sobre cada>
+PENDENCIAS=<o que ficou duvidoso (ex.: palavrão no trecho, música no fundo)> ou nenhuma
+PROXIMO=editor-de-cortes
+```

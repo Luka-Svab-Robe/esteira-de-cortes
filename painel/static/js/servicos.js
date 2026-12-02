@@ -18,7 +18,7 @@ async function iaConectada() {
 export function esquecerConexoes() { conexoes = null; }
 
 const contar = (filtro) => (estado.dados ? estado.dados.projetos.filter(filtro).length : 0);
-const SERVICOS = [
+export const SERVICOS = [
   { id: "olheiro", nome: "Olheiro", papel: "Encontra as lives", icone: "🔭",
     descricao: "Lista as lives dos canais que você integrou (Twitch, Kick ou YouTube) e avisa quais ainda não foram cortadas.",
     status: () => `${((canal() || {}).fontes || []).length} canal(is) integrado(s)`, acao: "Ver os canais",
@@ -43,7 +43,7 @@ const SERVICOS = [
     status: () => `${contar((p) => p.estado === "pendente_revisao")} live(s) para revisar` },
   { id: "agendador", nome: "Agendador", papel: "Publica no horário", icone: "📅", etapa: "publicar",
     descricao: "Depois da sua aprovação, agenda os Shorts nos horários do canal. Nada vai ao ar sem você.",
-    status: () => { const a = (estado.dados || { agenda: [] }).agenda[0]; return a ? `Próximo: ${dataCurta(a.quando)}` : "Nada agendado"; },
+    status: () => { const a = (estado.dados?.agenda || [])[0]; return a ? `Próximo: ${dataCurta(a.quando)}` : "Nada agendado"; },
     acao: "Aprovar e agendar" },
 ];
 

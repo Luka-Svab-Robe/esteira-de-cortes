@@ -111,7 +111,7 @@ def rodadas_usam_as_sugestoes_que_sobraram():
     import json
     import os
 
-    from esteira import projeto as projeto_mod
+    from esteira import log, projeto as projeto_mod
     from esteira.cortes import orquestrador as orq
 
     class HistoricoFalso:  # não escreve no historico.db de verdade
@@ -159,6 +159,8 @@ def rodadas_usam_as_sugestoes_que_sobraram():
             textos.write_text(json.dumps({"cortes": [{"candidato": 1, "gancho": "x"}]}))
             assert not orq._tem_textos_para(textos, cands[2:]) and orq._tem_textos_para(textos, cands)
         finally:
+            for arquivo in Path(tmp).rglob("execucao.log"):
+                log.remover_arquivo(arquivo)
             projeto_mod.PASTA_PROJETOS, orq.Historico = original, historico
 
 
@@ -219,7 +221,7 @@ def short_com_restricao_sai_da_agenda():
             (pasta / "metadados.json").write_text(json.dumps({"shorts": [{"indice": 1, "selecionado": True},
                                                                          {"indice": 2, "selecionado": True}]}))
             yt = YouTubeFalso()
-            canal = SimpleNamespace(id="canal_r", caminho_db=Path(tmp) / "h.db")
+            canal = SimpleNamespace(id="canal_r", pasta=Path(tmp), caminho_db=Path(tmp) / "h.db")
             retirados = r.conferir(canal, yt)
             assert [x["id"] for x in retirados] == ["cid"] and HistoricoFalso.cancelados == ["cid"]
             assert yt.atualizados == [{"id": "cid", "status": {"embeddable": True, "privacyStatus": "private"}}]
@@ -282,7 +284,7 @@ def reagendar_poe_um_short_por_dia_no_mesmo_horario():
             shorts = [{"indice": n, "id": f"v{n}", "publicar_em": h} for n, h in
                       enumerate([em(20), em(10, 1), em(13, 1), em(17, 1)], 1)]
             (pasta / "status.json").write_text(json.dumps({"estado": "agendado", "youtube": {"shorts": shorts}}))
-            canal = SimpleNamespace(id="canal_a", caminho_db=Path(tmp) / "h.db", publicacao={
+            canal = SimpleNamespace(id="canal_a", pasta=Path(tmp), caminho_db=Path(tmp) / "h.db", publicacao={
                 "horarios_shorts": ["20:00"], "dias_semana": ["seg", "ter", "qua", "qui", "sex", "sab", "dom"],
                 "fuso_horario": fuso, "antecedencia_min_horas": 3, "intervalo_min_minutos": 60})
             yt = YouTubeFalso()
@@ -524,14 +526,13 @@ def cadastro_de_criador_autorizado_usa_os_dados_da_live():
             raise AssertionError("cadastrou criador de terceiros sem autorização")
         f = fontes.adicionar(canal, "https://kick.com/criador_c", "autorizado", nome="Criador C",
                              autorizacao="Confirmado no painel", monitorar=False, info=info)
-        assert f.plataforma == "kick" and "criador_c" in f.ids and not f.monitorar
-        # B01: nome de exibição igual não identifica o criador
+        assert f.plataforma == "kick" and "kick:id:1234567" in f.ids and not f.monitorar
+        assert fontes.localizar(canal, {"uploader_id": "Criador C"}) is None
+        assert fontes.localizar(canal, {**info, "webpage_url": "https://kick.com/criador_c/videos/abc"}) is not None
         assert fontes.localizar(canal, {"uploader_id": "Criador C"}, "kick") is None
         assert fontes.localizar(canal, {"channel": "Criador C", "uploader": "Criador C"}, "kick") is None
         assert fontes.localizar(canal, {"uploader_id": "criador_c"}, "kick") is not None
-        # mesmo ID numa plataforma diferente não é a mesma fonte
         assert fontes.localizar(canal, {"uploader_id": "criador_c"}, "twitch") is None
-        # um cadastro de outra plataforma com o mesmo ID não é substituído
         twitch = fontes.Fonte(nome="Criador C (Twitch)", url="https://www.twitch.tv/criador_c", plataforma="twitch",
                               tipo="autorizado", autorizacao="x", ids=["criador_c"])
         fontes.salvar(canal, fontes.carregar(canal) + [twitch])
@@ -751,20 +752,23 @@ def mapa_de_repeticao_fora_da_janela_nao_quebra_os_sinais():
     """B02: intervalos antes do trecho (início negativo) e depois dele não escrevem no fim da lista nem geram erro."""
     from esteira.cortes import analise
 
-    heatmap = [{"start_time": -40, "end_time": -5, "value": 9.0},   # totalmente antes do trecho
-               {"start_time": -3.5, "end_time": 2.2, "value": 4.0},  # cruza o início
+    heatmap = [{"start_time": -40, "end_time": -5, "value": 0.9},   # totalmente antes do trecho
+               {"start_time": -3.5, "end_time": 2.2, "value": 0.4},  # cruza o início
                {"start_time": 8, "end_time": 500, "value": 1.0}]     # cruza o fim
     sinais = analise.montar_sinais(10, [], heatmap, [])
     assert sinais["disponiveis"] == ["repetidos"], sinais
     combinado = sinais["combinado"]
     assert len(combinado) == 10
-    # o intervalo de -40..-5 (valor 9) não pode ter aparecido no fim da lista (índices 7..9)
+    assert [i for i, valor in enumerate(combinado) if valor > 0] == [0, 1, 2, 8, 9]
+    # o intervalo de -40..-5 não pode escrever no fim da lista nem reduzir o peso dos outros sinais
     sem_repeticao = analise.montar_sinais(10, [], [heatmap[0]], [])
-    assert sem_repeticao["disponiveis"] == ["repetidos"]
+    assert sem_repeticao["disponiveis"] == []
     assert all(abs(x) < 1e-9 for x in sem_repeticao["combinado"]), sem_repeticao["combinado"]
 
 
 def main() -> int:
+    from esteira import log
+    log.preparar_console()
     falhas = 0
     for func in TESTES:
         try:

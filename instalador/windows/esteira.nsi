@@ -59,6 +59,8 @@ Section "Programa" SecPrograma
   Pop $0
   StrCmp $0 "0" preparo_ok
     MessageBox MB_ICONEXCLAMATION|MB_OK "Parte da preparação não terminou (código $0).$\r$\n$\r$\nConfira a internet e rode o instalador de novo: ele continua de onde parou. Detalhes em $INSTDIR\logs\instalacao.log"
+    SetErrorLevel 1
+    Abort "Preparação incompleta. Rode o instalador novamente para continuar."
   preparo_ok:
 
   CreateDirectory "$SMPROGRAMS\${APP}"

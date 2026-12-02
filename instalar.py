@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Instalador automático da Esteira Canal Dark (Windows, macOS e Linux).
 
-Uso:  python instalar.py [--sem-modelos] [--whisper small] [--kokoro int8|completo]
+Uso:  python instalar.py [--sem-modelos] [--whisper small] [--kokoro int8|completo] [--versoes-validadas]
 
 Passos: verifica o Python -> cria .venv -> instala dependências -> instala o
 Chromium do Playwright -> verifica/instala o FFmpeg -> baixa fontes -> baixa
@@ -91,10 +91,18 @@ def criar_venv() -> None:
     sys.exit(f"✖ Não foi possível criar o .venv. Dica: {dica} (ou instale o uv: https://docs.astral.sh/uv/)")
 
 
-def instalar_dependencias() -> None:
+VALIDADAS = RAIZ / "instalador" / "versoes-validadas.txt"
+
+
+def instalar_dependencias(validadas: bool = False) -> None:
     passo("Dependências Python (pode levar alguns minutos)")
     rodar([PY_VENV, "-m", "pip", "install", "--upgrade", "pip", "wheel"])
-    if rodar([PY_VENV, "-m", "pip", "install", "-r", RAIZ / "requirements.txt"]) != 0:
+    comando = [PY_VENV, "-m", "pip", "install", "-r", RAIZ / "requirements.txt"]
+    if validadas:
+        if not VALIDADAS.is_file():
+            sys.exit("✖ Não há conjunto validado (instalador/versoes-validadas.txt). Rode sem --versoes-validadas.")
+        comando += ["-c", VALIDADAS]  # mesmas versões que passaram nos testes offline
+    if rodar(comando) != 0:
         sys.exit("✖ Falha ao instalar as dependências. Verifique a conexão e rode novamente.")
     ok("pacotes instalados")
     passo("Navegador headless (Chromium do Playwright)")
@@ -117,7 +125,12 @@ def garantir_ffmpeg() -> None:
         return
     if SISTEMA == "Windows" and shutil.which("winget"):
         rodar(["winget", "install", "--id", "Gyan.FFmpeg", "-e", "--accept-source-agreements", "--accept-package-agreements"])
-        aviso("Feche e reabra o terminal para o FFmpeg entrar no PATH.")
+        # O winget só atualiza o PATH dos terminais novos: usa o atalho dele já nesta instalação (e no diagnóstico).
+        links = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links"
+        if (links / "ffmpeg.exe").is_file():
+            os.environ["PATH"] = f"{links}{os.pathsep}{os.environ.get('PATH', '')}"
+        else:
+            aviso("Feche e reabra o terminal para o FFmpeg entrar no PATH.")
     elif SISTEMA == "Darwin" and shutil.which("brew"):
         rodar(["brew", "install", "ffmpeg"])
     else:
@@ -178,11 +191,13 @@ def criar_env() -> None:
         (RAIZ / pasta).mkdir(exist_ok=True)
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(description="Instalador da Esteira Canal Dark")
     parser.add_argument("--sem-modelos", action="store_true", help="não baixa Kokoro/Whisper agora")
     parser.add_argument("--whisper", help="tamanho do modelo Whisper (tiny, base, small, medium)")
     parser.add_argument("--kokoro", default="int8", choices=["int8", "completo"])
+    parser.add_argument("--versoes-validadas", action="store_true",
+                        help="instala exatamente as versões de instalador/versoes-validadas.txt")
     args = parser.parse_args()
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
@@ -192,19 +207,20 @@ def main() -> None:
     passo("Python")
     garantir_python_compativel()
     criar_venv()
-    instalar_dependencias()
+    instalar_dependencias(args.versoes_validadas)
     garantir_ffmpeg()
     baixar_fontes()
     criar_env()
     baixar_modelos(args)
     passo("Diagnóstico final")
-    # F13: só anuncia conclusão se o diagnóstico não achou problema crítico (ele sai com código 1 nesse caso)
-    if rodar([PY_VENV, RAIZ / "esteira.py", "diagnostico"], env={**os.environ, "ESTEIRA_SEM_VENV": "1"}) != 0:
-        sys.exit("\n✖ Instalação INCOMPLETA: há problema(s) crítico(s) listados acima. Corrija-o(s) e rode "
-                 "python instalar.py de novo.")
+    resultado = rodar([PY_VENV, RAIZ / "esteira.py", "diagnostico"], env={**os.environ, "ESTEIRA_SEM_VENV": "1"})
+    if resultado != 0:
+        aviso("Instalação incompleta: resolva os problemas críticos do diagnóstico e rode o instalador novamente.")
+        return resultado
     print("\nPronto! Abra esta pasta no Claude Code (ou outro agente) e peça, por exemplo:\n"
           "  “Crie um canal novo para mim” e depois “Crie um vídeo sobre o mistério do navio Mary Celeste”.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

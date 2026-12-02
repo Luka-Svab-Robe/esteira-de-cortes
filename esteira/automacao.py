@@ -35,9 +35,22 @@ def _estado() -> dict:
 
 
 def _salvar_estado(canal_id: str, **dados) -> None:
-    estado = _estado()
-    estado[canal_id] = {**estado.get(canal_id, {}), **dados, "atualizado_em": util.agora_iso()}
-    util.salvar_json(PASTA_AUTOMACAO / "estado.json", estado)
+    from types import SimpleNamespace
+    from .trava_publicacao import CanalOcupado, trava_publicacao
+
+    PASTA_AUTOMACAO.mkdir(parents=True, exist_ok=True)
+    for tentativa in range(300):
+        try:
+            # A mesma coordenação de arquivo protege toda a leitura/alteração, inclusive entre processos.
+            with trava_publicacao(SimpleNamespace(pasta=PASTA_AUTOMACAO)):
+                estado = _estado()
+                estado[canal_id] = {**estado.get(canal_id, {}), **dados, "atualizado_em": util.agora_iso()}
+                util.salvar_json(PASTA_AUTOMACAO / "estado.json", estado)
+                return
+        except CanalOcupado as exc:
+            if tentativa == 299:
+                raise RuntimeError("O estado da automação está ocupado; tente novamente.") from exc
+            time.sleep(0.05)
 
 
 def _script(canal_id: str) -> Path:
@@ -93,7 +106,7 @@ def _ativar_linux(canal_id: str, h: int, m: int, script: Path, intervalo: int | 
         pasta.mkdir(parents=True, exist_ok=True)
         nome = f"esteira-{canal_id}"
         (pasta / f"{nome}.service").write_text(
-            f"[Unit]\nDescription=Esteira Canal Dark - worker {canal_id}\n\n[Service]\nType=oneshot\n"
+            f"[Unit]\nDescription=Esteira Canal Dark - {_descricao(canal_id)}\n\n[Service]\nType=oneshot\n"
             f'ExecStart="{script}"\n', encoding="utf-8")  # aspas: a pasta "Esteira de Cortes" tem espaços
         (pasta / f"{nome}.timer").write_text(
             f"[Unit]\nDescription=Esteira Canal Dark - agenda {canal_id}\n\n[Timer]\n"
@@ -120,6 +133,11 @@ def _calendario_cron(h: int, m: int, intervalo: int | None) -> str:
     if not intervalo:
         return f"{m} {h} * * *"
     return f"*/{intervalo} * * * *" if intervalo < 60 else f"0 */{max(1, intervalo // 60)} * * *"
+
+
+def _descricao(nome: str) -> str:
+    """Rótulo legível da unidade: vigia dos agendados (`vigia@C`) ou worker de produção do canal."""
+    return f"vigia dos agendados {nome.split('@', 1)[1]}" if nome.startswith("vigia@") else f"worker {nome}"
 
 
 def _systemd_usuario_disponivel() -> bool:
@@ -244,53 +262,107 @@ def status() -> dict:
 # ------------------------------------------------------------------ worker
 class Trava:
     def __init__(self, canal: Canal, validade_horas: float = 6):
-        self.caminho = canal.pasta / ".worker.lock"
-        self.validade = validade_horas * 3600
+        from .trava_publicacao import trava_publicacao
 
-    def _ativa(self) -> bool:
-        if not self.caminho.exists():
-            return False
-        if time.time() - self.caminho.stat().st_mtime > self.validade:
-            return False
-        try:
-            pid = int(self.caminho.read_text().strip() or 0)
-        except ValueError:
-            return False
-        if os.name != "nt" and pid:
-            try:
-                os.kill(pid, 0)
-            except OSError:
-                return False
-        return True
+        self.caminho = canal.pasta / ".worker.lock"
+        # validade_horas é aceito por compatibilidade; idade não prova que um worker morreu.
+        # A trava permanente nunca é removida. A marca separada serve ao inventário de espaço.
+        self._trava = trava_publicacao(canal, nome_arquivo=".worker.execucao.lock", reentrante=False)
 
     def __enter__(self):
-        if self._ativa():
-            raise RuntimeError("Já existe um worker rodando para este canal.")
-        self.caminho.write_text(str(os.getpid()))
+        from .trava_publicacao import CanalOcupado
+
+        try:
+            self._trava.__enter__()
+        except CanalOcupado:
+            raise RuntimeError("Já existe um worker rodando para este canal.") from None
+        try:
+            self.caminho.write_text(str(os.getpid()))
+        except BaseException:
+            self._trava.__exit__(*sys.exc_info())
+            raise
         return self
 
     def __exit__(self, *exc):
-        self.caminho.unlink(missing_ok=True)
+        try:
+            self.caminho.unlink(missing_ok=True)
+        except OSError:
+            if not exc[0]:
+                raise
+            log.aviso("Não consegui remover a marca do worker; confira o canal antes de limpar intermediários.")
+        finally:
+            self._trava.__exit__(*exc)
 
 
 def executar_worker(canal_id: str, quantidade: int | None = None) -> list:
+    from painel import contas
+    from .config import ambiente_execucao
+
+    try:
+        ambiente = contas.ambiente_do_canal(canal_id)
+    except ValueError as exc:
+        _salvar_estado(canal_id, pendencia_contexto=str(exc))
+        raise RuntimeError(str(exc)) from exc
+    pendencia = ("Configure a IA em Conta → Conexões; tradução e sugestões de IA ficam indisponíveis."
+                 if ambiente.get("LLM_PROVEDOR") == "off" else "")
+    _salvar_estado(canal_id, pendencia_contexto=pendencia)
+    with ambiente_execucao(ambiente):
+        try:
+            return _executar_worker(canal_id, quantidade)
+        finally:
+            log.remover_arquivo(PASTA_LOGS / f"worker_{canal_id}.log")
+
+
+def _executar_worker(canal_id: str, quantidade: int | None = None) -> list:
     from . import orquestrador
     from .modulos.m1_roteiro import TemaDuplicado
-    from .modulos.m6_publicacao import ErroPublicacao, publicar
+    from .modulos.m6_publicacao import ErroPublicacao, cancelar_agendamento, publicar, recuperar_canal
     from .projeto import Projeto
 
     canal = Canal.carregar(canal_id)
     log.anexar_arquivo(PASTA_LOGS / f"worker_{canal_id}.log")
     log.etapa(f"Worker do canal '{canal.nome}' — {util.agora_iso()}")
+    from .config import env
+
+    if env("ESTEIRA_CONTEXTO_USUARIO"):
+        provedor = env("LLM_PROVEDOR")
+        modelo = env({"anthropic": "ANTHROPIC_MODELO", "openai": "OPENAI_MODELO", "ollama": "OLLAMA_MODELO"}.get(
+            provedor, "LLM_PROVEDOR"), "padrão do provedor")
+        log.info(f"Proprietário {env('ESTEIRA_CONTEXTO_USUARIO')} · IA: {provedor} · modelo: {modelo}")
+        if provedor == "off":
+            log.aviso("Configure a IA em Conta → Conexões; nenhuma conexão global será usada neste trabalho.")
     produzidos = []
     with Trava(canal):
+        from .vigia import ciclo_instagram
+        ciclo_instagram(canal_id)
+        try:
+            recuperar_canal(canal)
+        except ErroPublicacao as exc:
+            log.aviso(f"Recuperação dos envios pendente: {exc}")
+        for projeto in Projeto.listar(canal_id):
+            if projeto.ler("cancelamento.json"):
+                try:
+                    cancelar_agendamento(projeto, canal)
+                except ErroPublicacao as exc:
+                    log.aviso(f"Cancelamento de {projeto.id} ainda pendente: {exc}")
         for projeto in Projeto.listar(canal_id, ("aprovado", "erro_publicacao")):
+            if projeto.status.get("aguardando_agendamento_manual"):
+                continue
             log.info(f"Tentando publicar novamente: {projeto.id}")
             try:
                 publicar(projeto, canal)
             except ErroPublicacao as exc:
                 log.aviso(f"Publicação de {projeto.id} ainda falhou: {exc}")
         revisao = bool(canal.automacao.get("revisao_humana_obrigatoria", True))
+        if canal.editorial.get("tipo_canal") == "cortes":
+            from .modulos import restricoes_youtube
+            from .trava_publicacao import trava_publicacao
+
+            try:  # manter a vigilância mesmo se a fila estiver cheia de revisões
+                with trava_publicacao(canal):
+                    restricoes_youtube.conferir(canal)
+            except Exception as exc:
+                log.aviso(f"Não consegui conferir as restrições no YouTube agora ({exc}).")
         pendentes = Projeto.listar(canal_id, ("pendente_revisao", "reprovado", "aguardando_roteiro"))
         limite = int(canal.automacao.get("max_pendentes_revisao", 3))
         if revisao and len(pendentes) >= limite:
@@ -298,12 +370,6 @@ def executar_worker(canal_id: str, quantidade: int | None = None) -> list:
             return produzidos
         if canal.editorial.get("tipo_canal") == "cortes":
             from .cortes.orquestrador import monitorar
-            from .modulos import restricoes_youtube
-
-            try:  # Short que o YouTube restringiu (direitos, idade, país) sai da agenda antes de ir ao ar
-                restricoes_youtube.conferir(canal)
-            except Exception as exc:
-                log.aviso(f"Não consegui conferir as restrições no YouTube agora ({exc}).")
 
             projeto = monitorar(canal_id)  # olheiro: processa a live nova mais recente das fontes
             return [projeto] if projeto else []

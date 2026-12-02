@@ -1,6 +1,7 @@
 /* Aba Conta: perfil (e o que fica visível), senha, conexões (chaves de IA e endpoints), canais e usuários. */
 import { $, api, avisar, comCarregando, confirmar, el, gravar, postar } from "./base.js";
 import { abrirYoutube } from "./canal.js";
+import { abrirInstagram } from "./instagram.js";
 import { estado, guardarPreferencia } from "./estado.js";
 import { seletorModelo } from "./lives.js";
 import { esquecerConexoes } from "./servicos.js";
@@ -29,7 +30,79 @@ export async function renderConta() {
       ? secao("Entrar com senha", "Hoje o painel abre direto neste computador, sem senha. Se outras pessoas usam este PC ou se você quer ter uma equipe, proteja com e-mail e senha.", formProteger())
       : secao("Senha e acesso", "", formSenha(), conta.papel === "admin" ? formSemSenha() : null),
     conta.papel === "admin" && !aberto ? secao("Equipe", "Crie contas para quem trabalha com você. Cada um vê só os próprios canais.", usuarios()) : null,
+    conta.papel === "admin" ? secao("Espaço em disco", "Quanto as lives ocupam. Só os arquivos de trabalho antigos (renderizações e trechos em HD) de lives já agendadas ou descartadas podem ser limpos; lives, vídeos prontos e registros ficam.", espaco()) : null,
+    conta.papel === "admin" ? secao("Backup dos registros", "Cópia das configurações, históricos, contas e registros de publicação (sem vídeos nem senhas de acesso). Fica na pasta backups deste computador.", backups()) : null,
   ].filter(Boolean));
+}
+
+/* ------------------------------------------------------------ espaço em disco (administrador) */
+const tamanhoMB = (bytes) => `${(bytes / 1048576).toFixed(bytes >= 10485760 ? 0 : 1)} MB`;
+
+function espaco() {
+  const raiz = el("div", { "aria-live": "polite" }, el("div", { class: "esqueleto", style: "height:60px" }));
+  const carregar = async () => {
+    let d;
+    try { d = await api("/api/espaco?dias=30"); }
+    catch (e) { return raiz.replaceChildren(el("div", { class: "aviso erro", role: "alert", text: e.message })); }
+    const maiores = d.projetos.slice(0, 5).map((p) => el("li", {},
+      el("div", {}, el("strong", { text: p.projeto.split("/")[1] }), el("div", { class: "pequeno", text: `${tamanhoMB(p.total_bytes)} · ${p.estado}` }))));
+    const filhos = [el("p", {}, el("strong", { text: `${tamanhoMB(d.total_bytes)} ` }), `em ${d.projetos.length} live(s).`),
+      maiores.length ? el("ul", { class: "lista" }, ...maiores) : null];
+    if (d.codigo) {
+      const limpar = el("button", { class: "botao perigo", type: "button", text: `Limpar ${tamanhoMB(d.candidatos_bytes)} de arquivos de trabalho` });
+      limpar.addEventListener("click", () => comCarregando(limpar, "Limpando…", async () => {
+        if (!(await confirmar(`Apagar ${tamanhoMB(d.candidatos_bytes)} de arquivos de trabalho antigos?`, { ok: "Apagar", perigo: true,
+          detalhe: `Só renderizações e trechos em HD com ${d.dias}+ dias de lives agendadas ou descartadas. As lives, os vídeos prontos e os registros continuam. Se refizer um Short, o trecho em HD é baixado de novo.` }))) return;
+        try {
+          const r = await postar("/api/espaco/limpar", { dias: d.dias, codigo: d.codigo });
+          avisar(`${tamanhoMB(r.bytes_removidos)} liberados${r.preservados ? `; ${r.preservados} arquivo(s) mantidos por estarem em uso` : ""}.`, "ok");
+        } catch (e) { avisar(e.message, "erro"); }
+        carregar();
+      }));
+      filhos.push(el("div", { class: "acoes" }, limpar));
+    } else {
+      filhos.push(el("p", { class: "pequeno", text: `Nada para limpar: nenhum arquivo de trabalho com ${d.dias}+ dias em lives já agendadas ou descartadas.` }));
+    }
+    raiz.replaceChildren(...filhos.filter(Boolean));
+  };
+  carregar();
+  return raiz;
+}
+
+/* ------------------------------------------------------------ backup (administrador) */
+function backups() {
+  const lista = el("ul", { class: "lista backups", "aria-live": "polite" }, el("li", { class: "esqueleto", style: "height:40px" }));
+  const tamanho = (bytes) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const carregar = async () => {
+    try {
+      const { copias } = await api("/api/backups");
+      if (!copias.length) return lista.replaceChildren(el("li", { class: "pequeno", text: "Nenhuma cópia ainda." }));
+      lista.replaceChildren(...copias.map((c) => {
+        const conferir = el("button", { class: "botao pequeno", type: "button", text: "Conferir",
+          "aria-label": `Conferir a cópia de ${new Date(c.criado_em).toLocaleString("pt-BR")}` });
+        conferir.addEventListener("click", () => comCarregando(conferir, "Conferindo…", async () => {
+          try {
+            const r = await postar(`/api/backups/${encodeURIComponent(c.nome)}/conferir`);
+            avisar(`Cópia íntegra: ${r.arquivos} registros conferidos.`, "ok");
+          } catch (e) { avisar(e.message, "erro"); }
+        }));
+        return el("li", {}, el("div", {},
+          el("strong", { text: new Date(c.criado_em).toLocaleString("pt-BR") }),
+          el("div", { class: "pequeno", text: `${c.arquivos} registros · ${tamanho(c.bytes)} · backups/${c.nome}` })), conferir);
+      }));
+    } catch (e) { lista.replaceChildren(el("li", { class: "aviso erro", role: "alert", text: e.message })); }
+  };
+  const criar = el("button", { class: "botao turquesa", type: "button", text: "＋ Criar cópia agora" });
+  criar.addEventListener("click", () => comCarregando(criar, "Copiando…", async () => {
+    try {
+      const r = await postar("/api/backups");
+      avisar(`Cópia criada: ${r.copia.arquivos} registros de ${r.canais} canal(is) e ${r.projetos} live(s).`, "ok");
+      carregar();
+    } catch (e) { avisar(e.message, "erro"); }
+  }));
+  carregar();
+  return el("div", {}, lista, el("div", { class: "acoes" }, criar),
+    el("p", { class: "pequeno", text: "A chave que protege as conexões de IA (dados/.chave_plataforma) não entra na cópia: guarde-a em outro lugar seguro. Para restaurar, peça ao assistente — sempre numa pasta nova, sem apagar a instalação atual." }));
 }
 
 /* ------------------------------------------------------------ modo de acesso (com ou sem senha) */
@@ -200,6 +273,8 @@ function canais() {
         el("div", {}, el("strong", { text: c.nome }), el("div", { class: "pequeno", text: yt.conectado ? `YouTube: ${yt.handle || yt.nome}` : "YouTube não conectado" })),
         el("button", { class: "botao pequeno", type: "button", text: yt.conectado ? "YouTube" : "Conectar YouTube", onclick: () => {
           estado.canalId = c.id; guardarPreferencia("canal", c.id); abrirYoutube(); } })),
+      el("div", { class: "acoes" }, el("button", { class: "botao pequeno", type: "button", text: c.instagram?.conectado ? `Instagram @${c.instagram.perfil?.username || ""}` : "Conectar Instagram",
+        onclick: () => abrirInstagram(c, recarregar) })),
       el("h4", { class: "subtitulo", text: "Modelo visual padrão" }),
       seletorModelo(modelo, (m) => (modelo = m), c.id),
       el("div", { class: "grade-campos" },

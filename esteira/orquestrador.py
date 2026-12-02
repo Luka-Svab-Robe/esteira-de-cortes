@@ -16,6 +16,7 @@ from .config import PASTA_LOGS, RAIZ, env_bool, env_int
 from .historico import Historico
 from .modulos import m1_roteiro, m2_narracao, m3_montagem, m4_shorts, m4_thumbnails, m6_publicacao
 from .projeto import ETAPAS_PRODUCAO, Projeto
+from .trava_publicacao import trava_publicacao, ErroPublicacao
 
 
 def _indice(etapa: str) -> int:
@@ -93,7 +94,15 @@ def importar_roteiro(projeto: Projeto, arquivo, continuar_producao: bool = True,
 # ---------------------------------------------------------------- decisões
 def salvar_edicoes(projeto: Projeto, edicoes: dict) -> dict:
     canal = Canal.carregar(projeto.canal_id)
+    with trava_publicacao(canal):
+        return _salvar_edicoes(projeto, edicoes, canal)
+
+
+def _salvar_edicoes(projeto: Projeto, edicoes: dict, canal: Canal) -> dict:
+    from . import versoes_publicacao as versoes
+
     meta = projeto.ler("metadados.json", {}) or {}
+    anteriores = versoes.descrever(projeto, canal, meta) if projeto.status.get("tipo") == "cortes" else None
     for campo in ("titulo", "descricao_base", "tags", "hashtags", "capitulos", "frases_thumbnail"):
         if campo in edicoes and edicoes[campo] is not None:
             meta[campo] = edicoes[campo]
@@ -104,31 +113,75 @@ def salvar_edicoes(projeto: Projeto, edicoes: dict) -> dict:
         for short in meta.get("shorts", []):
             novo = por_indice.get(int(short["indice"]))
             if novo:
-                antes = (short.get("titulo"), short.get("descricao"), short.get("tags"), short.get("selecionado"))
+                antes = (short.get("titulo"), short.get("descricao"), short.get("tags"), short.get("selecionado"),
+                         short.get("destinos"), short.get("instagram_legenda"))
                 short["selecionado"] = bool(novo.get("selecionado", short.get("selecionado", True)))
                 short["titulo"] = str(novo.get("titulo", short.get("titulo", "")))[:100]
                 if "descricao" in novo:  # Shorts de cortes têm descrição e tags próprias
                     short["descricao"] = metadados._limpar_youtube(str(novo["descricao"]))[:4900]
                 if isinstance(novo.get("tags"), list):
                     short["tags"] = metadados.limitar_tags([str(t) for t in novo["tags"]])
-                if antes != (short.get("titulo"), short.get("descricao"), short.get("tags"), short.get("selecionado")):
+                if "destinos" in novo:
+                    from .destinos_publicacao import destinos
+                    short["destinos"] = destinos(novo)
+                if "instagram_legenda" in novo:
+                    if not isinstance(novo["instagram_legenda"], (str, type(None))):
+                        raise ErroPublicacao("Escreva um texto válido para a legenda do Instagram.")
+                    short["instagram_legenda"] = novo["instagram_legenda"]
+                if antes != (short.get("titulo"), short.get("descricao"), short.get("tags"), short.get("selecionado"),
+                             short.get("destinos"), short.get("instagram_legenda")):
                     short["editado"] = True
+    if anteriores is not None and anteriores != versoes.descrever(projeto, canal, meta):
+        from .contas_publicacao import configurado, editavel
+        if configurado(projeto) and not editavel(projeto):
+            raise ErroPublicacao('Este projeto tem envios ativos: conclua o cancelamento antes de editar os textos ou a seleção.')
+        if (projeto.tem_envios_youtube() or projeto.ler("cancelamento.json")
+                or any(i.get("estado") != "cancelado" for i in projeto.ler("instagram_fila.json", []) or [])):
+            raise ErroPublicacao("Este projeto tem envios ativos: cancele o agendamento antes de editar os textos ou a seleção.")
     meta["editado_em"] = util.agora_iso()
     projeto.salvar("metadados.json", meta)
-    return metadados.atualizar(projeto, canal)
+    resultado = metadados.atualizar(projeto, canal)
+    if anteriores is not None:
+        versoes.sincronizar(projeto, canal)
+    return resultado
 
 
-def aprovar(projeto: Projeto, edicoes: dict | None = None, publicar: bool = True) -> dict:
+def aprovar(projeto: Projeto, edicoes: dict | None = None, publicar: bool = True,
+            versao_previa: str | None = None, *, aceitar_avisos_editoriais=False, revisor=None) -> dict:
     canal = Canal.carregar(projeto.canal_id)
+    from .contas_publicacao import configurado, travas
+    with (travas(projeto) if configurado(projeto) else trava_publicacao(canal)):
+        return _aprovar(projeto, canal, edicoes, publicar, versao_previa,
+                        aceitar_avisos_editoriais=aceitar_avisos_editoriais, revisor=revisor)
+
+
+def _aprovar(projeto: Projeto, canal: Canal, edicoes: dict | None, publicar: bool, versao_previa: str | None,
+             *, aceitar_avisos_editoriais=False, revisor=None) -> dict:
+    from . import versoes_publicacao as versoes
+
+    if versao_previa is not None and versao_previa != versoes.versao_previa(projeto):
+        raise ErroPublicacao("A prévia foi alterada desde que você abriu esta tela. Atualize e revise antes de aprovar.")
+    if projeto.ler("cancelamento.json"):
+        raise ErroPublicacao("Conclua o cancelamento pendente antes de aprovar uma nova versão.")
+    from . import contas_publicacao as contas
+    contas_antes = {v.conta['chave']: contas.descrever(v, Canal.carregar(v.canal_id))
+                    for v in contas.visoes(projeto)} if contas.configurado(projeto) else None
     if edicoes:
         salvar_edicoes(projeto, edicoes)
+    if contas_antes is not None and contas_antes != {v.conta['chave']: contas.descrever(v, Canal.carregar(v.canal_id)) for v in contas.visoes(projeto)}:
+        raise ErroPublicacao('Os textos ou a seleção foram alterados. Revise a prévia final antes de aprovar.')
+    if projeto.status.get("tipo") == "cortes":
+        if projeto.tem_envios_youtube():
+            versoes.validar_envios_existentes(projeto, versoes.descrever(projeto, canal))
+        versoes.sincronizar(projeto, canal, aprovar=True,
+                            aceitar_avisos_editoriais=aceitar_avisos_editoriais, revisor=revisor)
     projeto.definir_estado("aprovado")
     Historico(canal.caminho_db).atualizar(projeto.id, estado="aprovado")
     if not publicar:
         return {"estado": "aprovado"}
     try:
         resultado = m6_publicacao.publicar(projeto, canal)
-        return {"estado": "agendado", "youtube": resultado}
+        return {"estado": projeto.estado, "youtube": resultado}
     except m6_publicacao.ErroPublicacao as exc:
         log.erro(str(exc))
         if projeto.estado in ("aprovado", "publicando"):
@@ -145,10 +198,25 @@ def reprovar(projeto: Projeto, motivo: str, etapas: list[str] | None = None, blo
     return registro
 
 
-def descartar(projeto: Projeto) -> None:
+def descartar(projeto: Projeto) -> dict:
+    """Tira a live do painel e apaga os vídeos dela; os registros dos envios já feitos ficam guardados.
+    Recusa enquanto houver Short agendado para o futuro, Reel na fila ou envio em andamento/incerto."""
+    from . import descarte
+    from .trava_publicacao import ErroPublicacao
+
     canal = Canal.carregar(projeto.canal_id)
-    projeto.definir_estado("descartado")
-    Historico(canal.caminho_db).atualizar(projeto.id, estado="descartado")
+    with trava_publicacao(canal):
+        motivos = descarte.pendencias(projeto)
+        if motivos:
+            raise ErroPublicacao(descarte.mensagem_pendencias(motivos))
+        enviados = descarte.houve_envios(projeto)
+        projeto.definir_estado("descartado", "registros dos envios já feitos guardados" if enviados else "")
+        Historico(canal.caminho_db).atualizar(projeto.id, estado="descartado")
+        limpeza = descarte.limpar_arquivos(projeto.pasta)
+    if limpeza["removidos"]:
+        projeto.evento(f"Descarte: {limpeza['removidos']} arquivo(s) apagado(s), "
+                       f"{limpeza['bytes'] / 1e9:.1f} GB liberados")
+    return {**limpeza, "envios_guardados": enviados}
 
 
 # ---------------------------------------------------------------- painel

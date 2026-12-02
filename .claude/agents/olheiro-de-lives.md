@@ -28,4 +28,12 @@ Nunca use `--forcar` sem o usuário pedir.
 5. Acompanhe pelas linhas `▶ ✔ ⚠ ✖` do log (`projetos/<P>/logs/execucao.log`). Erros comuns:
    403 do YouTube → a esteira tenta o HLS sozinha; "live ainda no ar" → espere terminar e use o link do VOD;
    "trecho em HD não baixou" → o Short sai na resolução da análise (avise o usuário).
-6. Ao terminar, passe o `PROJETO=` para o próximo da fila (analista no modo agente; senão o `revisor-de-qualidade`).
+6. Ao terminar, você não chama outros agentes; quem coordena é a conversa principal (`/otimizar-youtube`). Termine com:
+```
+PASSAGEM
+PROJETO=<id>
+ETAPA=download
+FEITO=<estado final e o que o log mostrou>
+PENDENCIAS=<código 5, erro de download, trecho em HD que não baixou> ou nenhuma
+PROXIMO=<analista-de-momentos no modo agente | editor-de-cortes | usuario>
+```

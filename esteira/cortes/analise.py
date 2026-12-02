@@ -18,7 +18,7 @@ import subprocess
 from pathlib import Path
 
 from .. import ffmpeg, log, util
-from ..config import PASTA_MODELOS, env
+from ..config import PASTA_MODELOS, ambiente_subprocesso, env
 
 REACOES = ("kkk", "haha", "hahaha", "risos", "laughter", "meu deus", "caramba", "nossa", "não acredito",
            "nao acredito", "olha isso", "socorro", "mano", "gente", "sério", "serio", "absurdo", "inacreditável",
@@ -107,7 +107,7 @@ def transcrever(video: Path, idioma: str | None, inicio: float = 0.0, fim: float
     log.info("Transcrevendo a live para a análise (pode levar um tempo em lives longas)…")
     bruto = subprocess.run([ffmpeg.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", *_janela_ffmpeg(inicio, fim),
                             "-i", str(video), "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
-                           stdout=subprocess.PIPE, check=True).stdout
+                           stdout=subprocess.PIPE, check=True, env=ambiente_subprocesso(False)).stdout
     audio = np.frombuffer(bruto, dtype="<i2").astype(np.float32) / 32768.0
     segmentos, _ = modelo.transcribe(audio, language=idioma or None, vad_filter=True, beam_size=1,
                                      condition_on_previous_text=False)
@@ -121,7 +121,7 @@ def energia_por_segundo(video: Path, inicio: float = 0.0, fim: float | None = No
     taxa = 4000
     proc = subprocess.Popen([ffmpeg.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", *_janela_ffmpeg(inicio, fim),
                              "-i", str(video), "-vn", "-ac", "1", "-ar", str(taxa), "-f", "s16le", "-"],
-                            stdout=subprocess.PIPE)
+                            stdout=subprocess.PIPE, env=ambiente_subprocesso(False))
     valores = []
     while True:
         bloco = proc.stdout.read(taxa * 2)
@@ -157,7 +157,9 @@ def _zscore(valores: list[float]) -> list[float]:
     return [max(-2.0, min(4.0, (v - media) / desvio)) for v in valores]
 
 
-def montar_sinais(duracao: int, chat: list[float], heatmap: list[dict], energia: list[float]) -> dict:
+def montar_sinais(duracao: int, chat: list[float], heatmap: list[dict], energia: list[float],
+                  *, deslocamento: float = 0.0) -> dict:
+    """Recorta o mapa à janela; deslocamento é o início da janela no tempo da live."""
     sinais: dict[str, list[float]] = {}
     if len(chat) >= 30:
         contagem = [0.0] * duracao
@@ -165,16 +167,28 @@ def montar_sinais(duracao: int, chat: list[float], heatmap: list[dict], energia:
             if 0 <= int(t) < duracao:
                 contagem[int(t)] += 1
         sinais["chat"] = _zscore(_suavizar(contagem, 15))
-    if heatmap:
+    if isinstance(heatmap, (list, tuple)) and heatmap:
         valores = [0.0] * duracao
+        tem_intervalo = False
         for h in heatmap:
-            # B02: o trecho pode começar depois de intervalos que já estão antes da janela (índices negativos
-            # escreveriam no fim da lista). Recorta nas duas pontas e ignora o que não cai dentro da duração.
-            ini = max(0, math.floor(float(h.get("start_time", 0))))
-            fim = min(duracao, math.ceil(float(h.get("end_time", 0))))
-            for s in range(ini, fim):
-                valores[s] = float(h.get("value", 0))
-        sinais["repetidos"] = _zscore(valores)
+            if not isinstance(h, dict):
+                continue
+            try:
+                inicio, fim, valor = (float(h[campo]) for campo in ("start_time", "end_time", "value"))
+                inicio -= deslocamento
+                fim -= deslocamento
+            except (KeyError, TypeError, ValueError, OverflowError):
+                continue
+            if not all(math.isfinite(v) for v in (inicio, fim, valor)) or not 0 <= valor <= 1:
+                continue
+            inicio, fim = max(0.0, inicio), min(duracao, fim)
+            if fim <= inicio:
+                continue
+            tem_intervalo = True
+            for s in range(math.floor(inicio), math.ceil(fim)):
+                valores[s] = valor
+        if tem_intervalo:
+            sinais["repetidos"] = _zscore(valores)
     if energia:
         sinais["energia"] = _zscore(_suavizar((energia + [energia[-1]] * duracao)[:duracao], 5))
     pesos = {"chat": 0.45, "repetidos": 0.35, "energia": 0.2}

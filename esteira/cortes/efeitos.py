@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 from .. import ffmpeg
+from ..config import ambiente_subprocesso
 
 PASSO = 0.05                 # janela de volume (s)
 MEDIA_CURTA = 0.3            # suavização do volume (s)
@@ -33,7 +34,8 @@ def volume_db(arquivo: Path, taxa: int = 8000) -> list[float]:
     import numpy as np
 
     bruto = subprocess.run([ffmpeg.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-i", str(arquivo), "-vn",
-                            "-ac", "1", "-ar", str(taxa), "-f", "s16le", "-"], stdout=subprocess.PIPE, check=True).stdout
+                            "-ac", "1", "-ar", str(taxa), "-f", "s16le", "-"], stdout=subprocess.PIPE, check=True,
+                           env=ambiente_subprocesso(False)).stdout
     amostras = np.frombuffer(bruto, dtype="<i2").astype(np.float32) / 32768.0
     tamanho = int(taxa * PASSO)
     janelas = len(amostras) // tamanho
