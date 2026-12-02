@@ -15,15 +15,16 @@ from fastapi import HTTPException
 
 
 class GuardasPublicacao(AmbientePublicacao):
-    def test_descarte_recusa_envio_parcial_e_resultado_incerto(self):
-        for incerto in (False, True):
-            p = self.projeto(nome=str(incerto), estado="erro_publicacao")
-            if incerto:
+    def test_descarte_recusa_resultado_incerto_e_agendamento_futuro(self):
+        # envio parcial já feito (sem data) pode ser descartado: veja teste_descarte.py
+        for caso in ("incerto", "agendado"):
+            p = self.projeto(nome=caso, estado="erro_publicacao")
+            if caso == "incerto":
                 p.salvar("publicacao/intencoes.json", {"short_1": {"estado": "enviando"}})
             else:
-                p.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "antigo"}]})
+                p.atualizar_status(youtube={"shorts": [{"indice": 1, "id": "antigo", "publicar_em": "2999-01-01T00:00:00+00:00"}]})
             with patch.object(orq.Canal, "carregar", return_value=self.canal), patch.object(orq, "Historico", HistoricoFalso):
-                with self.assertRaisesRegex(m6.ErroPublicacao, "cancele|cancelamento"):
+                with self.assertRaisesRegex(m6.ErroPublicacao, "Ainda não dá para descartar"):
                     orq.descartar(p)
             self.assertEqual(p.estado, "erro_publicacao")
 

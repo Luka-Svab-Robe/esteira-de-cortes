@@ -407,7 +407,9 @@ def reiniciar_cada_etapa_da_criacao():
             r.reiniciar_etapa("canal_teste", pasta.name, "baixar")
             assert disparos[-1][0][:2] == ["cortes", "processar"] and "projeto" not in disparos[-1][1]
             assert Projeto(pasta).estado == "descartado"
+            assert not (pasta / "fonte" / "fonte.mp4").exists() and (pasta / "metadados.json").exists()  # vídeo sai, registros ficam
             _espera_http(r.reiniciar_etapa, 409, "canal_teste", pasta.name, "momentos")
+            (pasta / "fonte").mkdir(exist_ok=True); (pasta / "fonte" / "fonte.mp4").write_bytes(b"video")  # o teste reaproveita a mesma pasta daqui em diante
             # download travado ("em produção" sem ninguém trabalhando): ativo há pouco recusa; parado há muito recomeça
             Projeto(pasta).definir_estado("em_producao", "baixando")
             assert "fora do painel" in _espera_http(r.reiniciar_etapa, 409, "canal_teste", pasta.name, "baixar")["mensagem"]
@@ -419,6 +421,7 @@ def reiniciar_cada_etapa_da_criacao():
                 r._ultima_atividade = antes
             assert disparos[-1][0][:2] == ["cortes", "processar"]
             # trabalho do painel em andamento: é interrompido antes de recomeçar
+            (pasta / "fonte").mkdir(exist_ok=True); (pasta / "fonte" / "fonte.mp4").write_bytes(b"video")
             Projeto(pasta).definir_estado("em_producao", "editando")
             interrompidos = []
             proc = SimpleNamespace(poll=lambda: None, pid=1)

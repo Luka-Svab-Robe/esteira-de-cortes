@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import re
+import sys
 import threading
 import webbrowser
 from pathlib import Path
@@ -24,7 +25,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from esteira import log, orquestrador, util, youtube_conexao
+from esteira import descarte, log, orquestrador, util, youtube_conexao
 from esteira.canal import Canal
 from esteira.config import PASTA_PAINEL, PASTA_PROJETOS, env, env_bool, env_int
 from esteira.projeto import ESTADOS, Projeto
@@ -412,6 +413,7 @@ def _resumo_cortes(p: Projeto) -> dict:
             "trabalhando": bool(rodando), "opcoes": st.get("opcoes") or {},
             "edicao_desatualizada": bool(st.get("edicao_desatualizada")),
             "cancelamento": p.ler("cancelamento.json"),
+            "descartar_bloqueio": descarte.pendencias(p), "envios_feitos": descarte.houve_envios(p),
             "alertas": [a.get("mensagem", "") for a in st.get("alertas", [])], "shorts": shorts,
             "publicando": p.id in _trabalhos and _trabalhos[p.id].is_alive()}
 
@@ -784,14 +786,15 @@ def cancelar_agendamento(canal: str, pasta: str):
 
 @app.post("/api/projetos/{canal}/{pasta}/descartar")
 def descartar_projeto(canal: str, pasta: str):
+    """Tira a live do painel e apaga os vídeos dela; os registros dos envios já feitos ficam guardados."""
     p = _projeto(canal, pasta)
-    if p.estado in ("publicando", "agendado"):
-        raise HTTPException(409, {"mensagem": "Cancele o agendamento antes de descartar."})
+    if rotas_etapas._processos_da_live(sys.modules[__name__], p) or (p.id in _trabalhos and _trabalhos[p.id].is_alive()):
+        raise HTTPException(409, {"mensagem": "A equipe ainda está trabalhando nesta live. Espere terminar para descartar."})
     try:
-        orquestrador.descartar(p)
+        r = orquestrador.descartar(p)
     except RuntimeError as exc:
         raise HTTPException(409, {"mensagem": str(exc)}) from exc
-    return {"ok": True}
+    return {"ok": True, **r}
 
 
 _cache_lives: dict[tuple[str, str], tuple[float, list]] = {}  # (canal, link da fonte) -> (quando, lives)

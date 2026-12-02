@@ -198,14 +198,25 @@ def reprovar(projeto: Projeto, motivo: str, etapas: list[str] | None = None, blo
     return registro
 
 
-def descartar(projeto: Projeto) -> None:
-    from .guarda_edicao import exigir_sem_publicacao
+def descartar(projeto: Projeto) -> dict:
+    """Tira a live do painel e apaga os vídeos dela; os registros dos envios já feitos ficam guardados.
+    Recusa enquanto houver Short agendado para o futuro, Reel na fila ou envio em andamento/incerto."""
+    from . import descarte
+    from .trava_publicacao import ErroPublicacao
 
     canal = Canal.carregar(projeto.canal_id)
     with trava_publicacao(canal):
-        exigir_sem_publicacao(projeto)
-        projeto.definir_estado("descartado")
+        motivos = descarte.pendencias(projeto)
+        if motivos:
+            raise ErroPublicacao(descarte.mensagem_pendencias(motivos))
+        enviados = descarte.houve_envios(projeto)
+        projeto.definir_estado("descartado", "registros dos envios já feitos guardados" if enviados else "")
         Historico(canal.caminho_db).atualizar(projeto.id, estado="descartado")
+        limpeza = descarte.limpar_arquivos(projeto.pasta)
+    if limpeza["removidos"]:
+        projeto.evento(f"Descarte: {limpeza['removidos']} arquivo(s) apagado(s), "
+                       f"{limpeza['bytes'] / 1e9:.1f} GB liberados")
+    return {**limpeza, "envios_guardados": enviados}
 
 
 # ---------------------------------------------------------------- painel

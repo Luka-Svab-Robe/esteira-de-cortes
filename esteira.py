@@ -504,8 +504,17 @@ def cmd_reprovar(args) -> int:
 def cmd_descartar(args) -> int:
     from esteira import orquestrador
 
-    orquestrador.descartar(_projeto(args.projeto))
-    log.ok("Projeto descartado (o tema volta a ficar disponível para o canal).")
+    try:
+        r = orquestrador.descartar(_projeto(args.projeto))
+    except RuntimeError as exc:
+        log.erro(str(exc))
+        return 1
+    log.ok(f"Projeto descartado: {r['removidos']} arquivo(s) apagado(s), {r['bytes'] / 1e9:.1f} GB liberados "
+           "(o tema volta a ficar disponível para o canal).")
+    if r["envios_guardados"]:
+        log.info("Os registros dos envios já feitos (links, datas e textos) continuam guardados.")
+    if r["mantidos_em_uso"]:
+        log.aviso(f"{r['mantidos_em_uso']} arquivo(s) estavam em uso e ficaram; descarte de novo depois para apagá-los.")
     return 0
 
 

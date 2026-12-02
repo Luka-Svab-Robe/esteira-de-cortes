@@ -176,9 +176,13 @@ function cardProjeto(p) {
   card.append(trilha, painel);
   abrirEtapa(painel, p, aberta);
   const rodape = el("div", { class: "acoes rodape" });
-  if (!p.tem_envios && !p.cancelamento && !["agendado", "publicacao_incerta", "cancelamento_pendente"].includes(p.estado)
-      && !p.shorts.some((s) => s.youtube?.id) && !sit.rodando) {
-    rodape.append(el("button", { class: "botao pequeno perigo", type: "button", text: "Descartar esta live", onclick: () => descartar(p) }));
+  if (!sit.rodando && !p.trabalhando && !p.publicando) {
+    const bloqueio = p.descartar_bloqueio || [];
+    const botao = el("button", { class: "botao pequeno perigo", type: "button", text: "Descartar esta live", onclick: () => descartar(p),
+      title: bloqueio.length ? `Ainda não dá: ${bloqueio.join("; ")}.` : "Tira a live do painel e apaga os vídeos dela do computador." });
+    botao.disabled = bloqueio.length > 0;
+    rodape.append(botao);
+    if (bloqueio.length) rodape.append(el("span", { class: "pequeno", text: `Ainda não dá para descartar: ${bloqueio.join("; ")}.` }));
   }
   card.append(rodape);
   return card;
@@ -467,11 +471,16 @@ function botaoCancelar(p, aoMudar) {
 }
 
 async function descartar(p) {
-  if (!(await confirmar("Descartar os cortes desta live?", { ok: "Descartar", perigo: true, detalhe: "Eles somem da lista e não serão publicados. A live pode ser cortada de novo depois." }))) return;
+  const enviados = p.envios_feitos || p.tem_envios;
+  const detalhe = "A live sai do painel e os vídeos dela (live baixada, trechos e Shorts) são apagados do computador para liberar espaço. "
+    + (enviados ? "Os registros dos envios já feitos (links, datas e textos) continuam guardados, e esses trechos não são enviados de novo. Nada muda no YouTube nem no Instagram."
+      : "Os Shorts não serão publicados. A live pode ser cortada de novo depois.");
+  if (!(await confirmar("Descartar esta live?", { ok: "Descartar e apagar os vídeos", perigo: true, detalhe }))) return;
   try {
-    await postar(`${projetoUrl(p)}/descartar`);
+    const r = await postar(`${projetoUrl(p)}/descartar`);
     limparRascunho(p);
-    avisar("Cortes descartados.");
+    const gb = (r.bytes || 0) / 1e9;
+    avisar(`Live descartada${gb >= 0.1 ? ` · ${gb.toFixed(1).replace(".", ",")} GB liberados` : ""}.`, "ok");
     recarregar(true);
   } catch (e) { avisar(e.message, "erro"); }
 }

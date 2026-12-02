@@ -364,6 +364,9 @@ def _reiniciar(srv, p, c, canal: str, etapa: str) -> dict:
         from esteira.historico import Historico
 
         Historico(c.caminho_db).atualizar(p.id, estado="descartado")
+        from esteira import descarte
+
+        descarte.limpar_arquivos(p.pasta)  # a versão antiga sai do disco; os registros (envios, textos) ficam
         args = ["cortes", "processar", "--canal", canal, "--url", live["url"], "--sem-painel", "--forcar"]
         if p.status.get("trecho"):
             args += ["--trecho", p.status["trecho"]]

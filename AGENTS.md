@@ -246,7 +246,7 @@ avisar o usuário.
 | "Conecte meu canal ao YouTube" | Garanta `credenciais/client_secret.json` (guia em `credenciais/LEIA-ME.md`) e rode `python esteira.py youtube autenticar --canal C` — o navegador abre para o usuário autorizar. |
 | "Quando vai sair?" / "agenda" | `python esteira.py youtube agenda --canal C` ou `publicar --projeto P --simular` |
 | "Pode aprovar e publicar" (explícito) | `python esteira.py aprovar --projeto P` |
-| "Descarte este vídeo" | `python esteira.py descartar --projeto P` (libera o tema) |
+| "Descarte este vídeo/live" | painel → "Descartar esta live", ou `python esteira.py descartar --projeto P` (libera o tema). Tira do painel e **apaga os vídeos** (live baixada, trechos HD, Shorts, cenas); ficam só os registros em texto (IDs/datas do YouTube, fila do Instagram, textos, momentos), que seguram a anti-duplicidade e a vigia. Vale também para live com envios já feitos. Recusa enquanto houver Short agendado para o futuro, Reel na fila, envio incerto ou cancelamento pela metade |
 | "Cancele o agendamento / não publique mais" (explícito) | `python esteira.py cancelar-agendamento --projeto P` — os envios ficam **privados** no YouTube (nada é apagado), a agenda é liberada e o projeto volta para revisão |
 | "Troque a voz / a cor / o horário" | edite `canais/C/identidade.yaml` (vozes: `pm_alex`, `pm_santa`, `pf_dora` / `pt-BR-AntonioNeural`, `pt-BR-FranciscaNeural`) |
 | "Baixe os modelos de voz" | `python esteira.py modelos baixar` |
