@@ -1,9 +1,12 @@
-"""Aba APIs: o app do YouTube (Google Cloud) e a autorização de cada canal de cortes.
+"""Aba APIs: o app do YouTube (Google Cloud), a autorização de cada canal de cortes e a situação do Instagram.
 
 A esteira só agenda Shorts no YouTube depois de duas coisas:
   1. o app OAuth do Google, padrão da instalação ou configurado no assistente de cada canal;
   2. a autorização de cada canal, feita com o login da conta do YouTube dele (token em
      canais/<c>/credenciais/token_youtube.json). Não existe uma "API por canal".
+
+O Instagram não tem app padrão: o ID e a chave do app da Meta ficam em cada canal (assistente
+Conectar Instagram). Aqui só aparece se o perfil está conectado, nunca o app_id, tokens ou segredos.
 
 O segredo nunca sai pela API: a resposta mostra só os últimos caracteres.
 """
@@ -56,6 +59,18 @@ def _situacao_app() -> dict:
             "segredo": _mascarar(segredo) if configurado else "", "erro": erro}
 
 
+def _instagram(canal: Canal) -> dict:
+    from esteira.instagram_conexao import situacao
+
+    try:
+        info = situacao(canal)
+    except Exception:
+        return {"configurado": False, "conectado": False, "username": "",
+                "erro": "Confira a configuração do Instagram deste canal."}
+    return {"configurado": bool(info.get("configurado")), "conectado": bool(info.get("conectado")),
+            "username": str((info.get("perfil") or {}).get("username", "")), "erro": str(info.get("erro", "") or "")}
+
+
 def _canais_do_usuario(usuario: dict) -> list[dict]:
     from painel import youtube_config
 
@@ -74,7 +89,8 @@ def _canais_do_usuario(usuario: dict) -> list[dict]:
         info = configuracao.get("perfil_atual", {})
         canais.append({"id": c.id, "nome": c.nome, "conectado": c.caminho_token_youtube.exists(),
                        "app_configurado": configuracao["configurado"], "origem_app": configuracao["origem"],
-                       "canal_youtube": info.get("titulo", ""), "handle": info.get("handle", "")})
+                       "canal_youtube": info.get("titulo", ""), "handle": info.get("handle", ""),
+                       "instagram": _instagram(c)})
     return canais
 
 

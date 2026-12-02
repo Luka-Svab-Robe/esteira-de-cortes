@@ -6,7 +6,7 @@ Cada perfil do Instagram fica vinculado a um único canal da Esteira nesta insta
 
 ## Conectar pelo assistente
 
-1. Abra **Conta → Canais** ou **Agendados → Seus canais de publicação** e clique em **Conectar Instagram**.
+1. Abra **APIs → Perfis do Instagram**, **Conta → Canais** ou **Agendados → Seus canais de publicação** e clique em **Conectar Instagram**. A aba **APIs** também mostra, em **App da Meta (Instagram)**, o passo a passo na Meta resumido abaixo.
 2. Em **Preparar**, siga os links oficiais para conferir o perfil profissional (Criador ou Empresa), vinculá-lo a uma Página do Facebook e preparar o aplicativo Meta com Facebook Login for Business. A conta que autoriza precisa administrar a Página e poder publicar.
 3. Informe o ID e o segredo **do seu aplicativo Meta**, nunca a senha do Facebook ou Instagram. O segredo fica somente na pasta privada deste canal, neste computador. Se já houver uma configuração de Facebook Login for Business, o assistente também aceita o ID dela.
 4. Em **Conectar**, abra a [ferramenta oficial de tokens da Meta](https://developers.facebook.com/tools/explorer/). Em **Aplicativo Meta (Meta App)**, selecione o mesmo aplicativo cadastrado no painel. Em **Usuário ou Página (User or Page)**, escolha **Obter token de acesso do usuário (Get User Access Token)**. Adicione `instagram_basic`, `instagram_content_publish`, `pages_show_list` e `pages_read_engagement` em **Permissões**. Gere o token, autorize a Página vinculada ao Instagram e cole somente o token em **Token de usuário da Meta** no assistente. Clique em **Conferir perfis**. Não compartilhe esse token pelo chat.

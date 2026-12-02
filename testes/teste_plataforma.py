@@ -584,6 +584,8 @@ def aba_apis_guarda_o_app_do_google_sem_mostrar_o_segredo():
             assert antes["app"]["configurado"] is False and antes["pode_editar_app"] is True, antes
             por_id = {c["id"]: c for c in antes["canais"]}
             assert por_id["canal_apis_teste"]["conectado"] is False, por_id
+            assert por_id["canal_apis_teste"]["instagram"] == {"configurado": False, "conectado": False,
+                                                              "username": "", "erro": ""}, por_id
             _espera_http(rotas_apis.salvar_app_youtube, 400, {"client_id": "nao-e-um-id", "client_secret": segredo})
             _espera_http(rotas_apis.salvar_app_youtube, 400, {"client_id": id_valido, "client_secret": "curto"})
             assert not arquivo.exists(), "credenciais inválidas não podem ser gravadas"

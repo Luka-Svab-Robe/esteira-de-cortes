@@ -24,10 +24,12 @@ def testar():
               <meta name="viewport" content="width=device-width,initial-scale=1">
               <link rel="stylesheet" href="/painel/static/estilo.css">
               <div id="apis-resumo"></div><div id="apis-app"></div><div id="apis-canais"></div>
+              <div id="apis-instagram-app"></div><div id="apis-instagram-canais"></div>
               <dialog class="dialogo largo" id="dialogo-youtube"><div id="youtube-corpo"></div></dialog><div id="toast"></div>'''))
             dados = {"app": {"configurado": False, "erro": ""}, "pode_editar_app": True, "pronto": False,
                      "canais": [{"id": "ana", "nome": "Canal Ana", "conectado": False,
-                                 "app_configurado": True, "origem_app": "canal"}]}
+                                 "app_configurado": True, "origem_app": "canal",
+                                 "instagram": {"configurado": False, "conectado": False, "username": "", "erro": ""}}]}
 
             def api(route):
                 pedidos.append((route.request.method, route.request.url))
@@ -48,6 +50,10 @@ def testar():
               estado.dados={canais:[{id:'ana',nome:'Canal Ana',youtube:{},horarios:['20:00'],dias:['seg']}]};
               window.apis=await import('/painel/static/js/apis.js'); await apis.renderApis();
             }''')
+            assert pagina.get_by_role("heading", name="App da Meta (Instagram)", exact=True).is_visible()
+            assert pagina.get_by_text("Passo a passo na Meta", exact=True).is_visible()
+            assert pagina.get_by_role("link", name="Abrir o Explorador da Graph API").get_attribute("rel") == "noopener noreferrer"
+            assert pagina.get_by_role("button", name="Conectar Instagram", exact=True).is_enabled()
             conectar = pagina.get_by_role("button", name="Conectar YouTube", exact=True)
             assert conectar.is_enabled(), "cliente próprio do canal foi bloqueado por falta de app global"
             conectar.click()
@@ -57,8 +63,11 @@ def testar():
             pagina.get_by_label("Segredo do cliente", exact=True).fill("segredo-sintetico-local")
             dados.update(pronto=True)
             dados["canais"][0]["conectado"] = True
+            dados["canais"][0]["instagram"] = {"configurado": True, "conectado": True, "username": "ana.cortes", "erro": ""}
             pagina.evaluate("() => apis.atualizarApis()")
             assert "pronto" in pagina.locator("#apis-resumo").inner_text()
+            assert "@ana.cortes" in pagina.locator("#apis-instagram-canais").inner_text()
+            assert pagina.get_by_role("button", name="Reconectar Instagram", exact=True).is_visible()
             assert pagina.get_by_label("ID do cliente", exact=True).input_value() == "rascunho-do-id"
             assert pagina.get_by_label("Segredo do cliente", exact=True).input_value() == "segredo-sintetico-local"
             assert all(metodo == "GET" for metodo, _ in pedidos), pedidos
@@ -71,4 +80,4 @@ def testar():
 
 if __name__ == "__main__":
     testar()
-    print("OK: aba APIs usa assistente por canal e preserva rascunhos sem publicar.")
+    print("OK: aba APIs usa assistente por canal, mostra o passo a passo do Instagram e preserva rascunhos sem publicar.")
